@@ -4,24 +4,33 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="4dp"
-    android:paddingBottom="4dp">
+    android:paddingLeft="20dp"
+    android:paddingTop="8dp"
+    android:paddingRight="20dp"
+    android:paddingBottom="8dp">
 
     <TextView
+        android:id="@+id/tvQuotaEditorHint"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="14dp"
-        android:text="১ থেকে ১৮০ মিনিটের মধ্যে অ্যাপের কোটা ঠিক করো।"
-        android:textColor="?attr/colorOnSurface"
+        android:layout_marginBottom="12dp"
+        android:text="Set app daily quota between 1 and 180 minutes."
+        android:textColor="@color/text_secondary"
         android:textSize="13sp" />
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/tilQuotaMinutes"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="অ্যাপ কোটা"
+        android:hint="Daily quota"
+        app:boxBackgroundColor="@color/bg_input"
         app:boxBackgroundMode="outline"
-        app:suffixText="মিনিট">
+        app:boxCornerRadiusBottomEnd="14dp"
+        app:boxCornerRadiusBottomStart="14dp"
+        app:boxCornerRadiusTopEnd="14dp"
+        app:boxCornerRadiusTopStart="14dp"
+        app:boxStrokeColor="@color/border_card"
+        app:suffixText="min">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/etQuotaMinutes"
@@ -33,6 +42,7 @@
             android:maxLength="3"
             android:selectAllOnFocus="true"
             android:singleLine="true"
+            android:textColor="@color/text_primary"
             android:textSize="20sp" />
     </com.google.android.material.textfield.TextInputLayout>
 </LinearLayout>

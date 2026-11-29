@@ -3,18 +3,22 @@ package com.sakib.portebo.ui.adapter;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import com.sakib.portebo.util.IconCache;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import com.sakib.portebo.R;
 import com.sakib.portebo.model.AppItem;
+import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.util.AnimUtils;
+import com.sakib.portebo.util.BengaliDateFormat;
+import com.sakib.portebo.util.IconCache;
 import java.util.List;
+import java.util.Locale;
 
 public class HomeAppAdapter extends RecyclerView.Adapter<HomeAppAdapter.ViewHolder> {
     private final Context context;
@@ -44,36 +48,36 @@ public class HomeAppAdapter extends RecyclerView.Adapter<HomeAppAdapter.ViewHold
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         AppItem item = apps.get(position);
         holder.tvName.setText(item.getName());
-
         IconCache.load(context, item.getPackageName(), holder.ivIcon);
 
         switch (item.getTier()) {
             case WHITELIST:
-                holder.tvBadge.setText("খোলা");
-                holder.tvBadge.setTextColor(context.getResources().getColor(R.color.tier_whitelist));
+                holder.tvBadge.setText(LanguageManager.text(context, "Open", "খোলা"));
+                holder.tvBadge.setTextColor(ContextCompat.getColor(context, R.color.tier_whitelist));
                 break;
             case GREYLIST:
                 int rem = Math.max(0, item.getQuotaSeconds() - item.getUsedSeconds());
-                holder.tvBadge.setText(String.format("%02d:%02d", rem / 60, rem % 60));
-                holder.tvBadge.setTextColor(context.getResources().getColor(R.color.tier_greylist));
+                String raw = String.format(Locale.US, "%02d:%02d", rem / 60, rem % 60);
+                holder.tvBadge.setText(BengaliDateFormat.digits(context, raw));
+                holder.tvBadge.setTextColor(ContextCompat.getColor(context, R.color.tier_greylist));
                 break;
             case BLACKLIST:
-                holder.tvBadge.setText("ব্লক");
-                holder.tvBadge.setTextColor(context.getResources().getColor(R.color.tier_blacklist));
+                holder.tvBadge.setText("Block");
+                holder.tvBadge.setTextColor(ContextCompat.getColor(context, R.color.tier_blacklist));
                 break;
         }
 
-        holder.itemView.setOnClickListener(v -> {
-            AnimUtils.pressFeedback(v, () -> {
-                try {
-                    Intent launchIntent = pm.getLaunchIntentForPackage(item.getPackageName());
-                    if (launchIntent != null) {
-                        context.startActivity(launchIntent);
+        holder.itemView.setOnClickListener(v ->
+                AnimUtils.pressFeedback(v, () -> {
+                    try {
+                        Intent launchIntent = pm.getLaunchIntentForPackage(item.getPackageName());
+                        if (launchIntent != null) {
+                            context.startActivity(launchIntent);
+                        }
+                    } catch (Exception ignored) {
                     }
-                } catch (Exception ignored) {
-                }
-            });
-        });
+                })
+        );
 
         if (firstLoad) {
             AnimUtils.fadeInSlideUp(holder.itemView, position * 25);
@@ -87,9 +91,9 @@ public class HomeAppAdapter extends RecyclerView.Adapter<HomeAppAdapter.ViewHold
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
-        ImageView ivIcon;
-        TextView tvName;
-        TextView tvBadge;
+        final ImageView ivIcon;
+        final TextView tvName;
+        final TextView tvBadge;
 
         ViewHolder(View itemView) {
             super(itemView);

@@ -1,19 +1,34 @@
-<resources xmlns:tools="http://schemas.android.com/tools" xmlns:app="http://schemas.android.com/apk/res-auto">
-    <!-- Dark application theme with rounded shapes -->
+<resources>
     <style name="Theme.PorteBo" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">@color/primary_red</item>
         <item name="colorPrimaryVariant">@color/primary_red_dark</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="android:statusBarColor">@color/bg_app</item>
+        <item name="colorSecondary">@color/primary_red</item>
+        <item name="colorSurface">@color/bg_card</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="android:colorBackground">@color/bg_app</item>
+        <item name="android:statusBarColor">@color/bg_card</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:navigationBarColor">@color/bg_app</item>
         <item name="materialCardViewStyle">@style/Widget.PorteBo.CardView</item>
         <item name="materialButtonStyle">@style/Widget.PorteBo.Button</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.PorteBo.Dialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.PorteBo.Dialog</item>
+    </style>
+
+    <style name="ThemeOverlay.PorteBo.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorSurface">@color/bg_card</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="android:colorBackground">@color/bg_card</item>
+        <item name="android:background">@color/bg_card</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
     </style>
 
     <style name="Widget.PorteBo.CardView" parent="Widget.MaterialComponents.CardView">
         <item name="cardCornerRadius">20dp</item>
-        <item name="cardElevation">2dp</item>
+        <item name="cardElevation">1dp</item>
+        <item name="cardBackgroundColor">@color/bg_card</item>
         <item name="strokeColor">@color/border_card</item>
         <item name="strokeWidth">1dp</item>
     </style>

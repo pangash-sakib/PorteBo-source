@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_app">
 
-    <!-- Top app bar -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
@@ -20,12 +18,13 @@
             android:id="@+id/ivAppLogo"
             android:layout_width="32dp"
             android:layout_height="32dp"
-            android:src="@drawable/ic_logo_porte"
+            android:contentDescription="@string/app_name"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_logo_porte_glyph"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <!-- Excluded from language switching -->
         <TextView
             android:id="@+id/tvAppTitle"
             android:layout_width="wrap_content"
@@ -33,30 +32,35 @@
             android:layout_marginStart="10dp"
             android:text="@string/app_name"
             android:textColor="@color/text_primary"
-            android:textSize="18sp"
+            android:textSize="17sp"
             android:textStyle="bold"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toEndOf="@id/ivAppLogo"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <!-- Excluded from language switching -->
         <TextView
             android:id="@+id/tvAppSubTag"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_pill_toggle"
+            android:paddingLeft="8dp"
+            android:paddingTop="2dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="2dp"
             android:text="@string/app_sub_tag"
             android:textColor="?attr/colorPrimary"
-            android:textSize="12sp"
+            android:textSize="10sp"
             android:textStyle="bold"
-            app:layout_constraintBaseline_toBaselineOf="@id/tvAppTitle"
-            app:layout_constraintStart_toEndOf="@id/tvAppTitle" />
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toEndOf="@id/tvAppTitle"
+            app:layout_constraintTop_toTopOf="parent" />
 
         <FrameLayout
             android:id="@+id/btnNotificationBell"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginEnd="4dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@id/btnDeveloperInbox"
@@ -64,10 +68,12 @@
 
             <ImageView
                 android:id="@+id/ivBellIcon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:layout_gravity="center"
-                android:src="@drawable/ic_notification_bell" />
+                android:contentDescription="@string/notifications_title"
+                android:src="@drawable/ic_notification_bell"
+                app:tint="@color/text_primary" />
 
             <TextView
                 android:id="@+id/tvBellBadge"
@@ -97,39 +103,49 @@
 
             <ImageView
                 android:id="@+id/ivDeveloperInboxIcon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:layout_gravity="center"
+                android:contentDescription="@string/dev_inbox_title"
                 android:src="@drawable/ic_inbox"
                 app:tint="@color/text_primary" />
         </FrameLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- Main content -->
+    <View
+        android:id="@+id/topBarDivider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/divider_subtle"
+        app:layout_constraintTop_toBottomOf="@id/topBar" />
+
     <FrameLayout
         android:id="@+id/fragmentContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topBar" />
+        app:layout_constraintTop_toBottomOf="@id/topBarDivider" />
 
-    <!-- Bottom navigation -->
     <FrameLayout
         android:id="@+id/floatingNavContainer"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="58dp"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
         android:background="@drawable/bg_floating_pill_nav"
-        android:elevation="8dp"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        android:elevation="12dp"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
         app:layout_constraintBottom_toBottomOf="parent">
 
         <View
             android:id="@+id/navPillIndicator"
             android:layout_width="60dp"
-            android:layout_height="40dp"
-            android:layout_gravity="center_vertical"
+            android:layout_height="44dp"
+            android:layout_gravity="center_vertical|start"
             android:background="@drawable/bg_pill_indicator" />
 
         <LinearLayout
@@ -150,9 +166,10 @@
                     android:id="@+id/tvNavHome"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxLines="1"
                     android:text="@string/nav_home"
-                    android:textColor="?attr/colorPrimary"
-                    android:textSize="12sp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -168,9 +185,10 @@
                     android:id="@+id/tvNavTiers"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxLines="1"
                     android:text="@string/nav_app_tiers"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -186,9 +204,10 @@
                     android:id="@+id/tvNavRoutine"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxLines="1"
                     android:text="@string/nav_routine"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -204,9 +223,10 @@
                     android:id="@+id/tvNavAbout"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:maxLines="1"
                     android:text="@string/nav_about"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>

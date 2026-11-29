@@ -1,19 +1,26 @@
 package com.sakib.portebo.ui;
-
+import com.sakib.portebo.util.BengaliDateFormat;
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
-
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentTransaction;
-
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.message.MessageManager;
@@ -21,10 +28,14 @@ import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.util.AnimUtils;
 
 public class MainActivity extends PaletteActivity {
+    private static final int REQ_POST_NOTIFICATIONS = 1091;
 
     private View indicator;
+    private View floatingNavContainer;
     private View devInbox;
-    private TextView[] navLabels = new TextView[4];
+    private ImageView logo;
+    private TextView subTag;
+    private final TextView[] navLabels = new TextView[4];
     private FrameLayout bell;
     private TextView badge;
     private ImageView bellIcon;
@@ -48,25 +59,17 @@ public class MainActivity extends PaletteActivity {
 
     @Override
     protected void onCreate(Bundle state) {
-        super.onCreate(state);
-
         PrefsManager.init(this);
-
         AppCompatDelegate.setDefaultNightMode(
                 PrefsManager.isDarkMode()
                         ? AppCompatDelegate.MODE_NIGHT_YES
                         : AppCompatDelegate.MODE_NIGHT_NO
         );
-
+        super.onCreate(state);
         setContentView(R.layout.activity_main);
         bind();
 
-        guardianAccess = new GuardianAccessController(
-                this,
-                this::refreshGuardianGates
-        );
-
-        View logo = findViewById(R.id.ivAppLogo);
+        guardianAccess = new GuardianAccessController(this, this::refreshGuardianGates);
         logo.setOnLongClickListener(view -> {
             guardianAccess.openHiddenEntry();
             return true;
@@ -78,27 +81,89 @@ public class MainActivity extends PaletteActivity {
 
         setupTabs();
         ensureFragments();
+        applyTopAndNavColors();
         showTab(currentTab, false);
+        requestNotificationPermissionIfNeeded();
 
         MessageManager.refreshReleases(this);
         updateBell();
-
         badgeHandler.postDelayed(badgeRefresh, 5000);
         MessageManager.pollLikeResponses(this);
     }
 
     private void bind() {
         indicator = findViewById(R.id.navPillIndicator);
-
+        floatingNavContainer = findViewById(R.id.floatingNavContainer);
+        logo = findViewById(R.id.ivAppLogo);
+        subTag = findViewById(R.id.tvAppSubTag);
         navLabels[0] = findViewById(R.id.tvNavHome);
         navLabels[1] = findViewById(R.id.tvNavTiers);
         navLabels[2] = findViewById(R.id.tvNavRoutine);
         navLabels[3] = findViewById(R.id.tvNavAbout);
-
         bell = findViewById(R.id.btnNotificationBell);
         devInbox = findViewById(R.id.btnDeveloperInbox);
         badge = findViewById(R.id.tvBellBadge);
         bellIcon = findViewById(R.id.ivBellIcon);
+
+        if (floatingNavContainer != null) {
+            floatingNavContainer.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+            floatingNavContainer.setClipToOutline(true);
+        }
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(
+                    this,
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    REQ_POST_NOTIFICATIONS
+            );
+        }
+    }
+
+    public void applyTopAndNavColors() {
+        if (logo != null) {
+            ThemePaletteManager.applyLogo(logo, 10);
+        }
+        if (subTag != null) {
+            ThemePaletteManager.applyAccentText(subTag);
+        }
+        if (badge != null) {
+            ThemePaletteManager.applyAccentBackground(badge, 8);
+        }
+        if (navLabels[0] != null) navLabels[0].setText(LanguageManager.text(this, "Home", "হোম"));
+        if (navLabels[1] != null) navLabels[1].setText(LanguageManager.text(this, "App list", "App লিস্ট"));
+        if (navLabels[2] != null) navLabels[2].setText(LanguageManager.text(this, "Routine", "রুটিন"));
+        if (navLabels[3] != null) navLabels[3].setText(LanguageManager.text(this, "Settings", "সেটিংস"));
+
+        if (indicator != null) {
+            int primary = ThemePaletteManager.resolvePrimaryColor(this);
+            GradientDrawable pillBg = new GradientDrawable();
+            pillBg.setShape(GradientDrawable.RECTANGLE);
+            pillBg.setCornerRadius(ThemePaletteManager.dpToPx(this, 22));
+            pillBg.setColor(PrefsManager.isDarkMode()
+                    ? 0xFF1E293B
+                    : ColorUtils.setAlphaComponent(primary, 26));
+            indicator.setBackground(pillBg);
+        }
+        updateNavColors(currentTab);
+    }
+
+    private void updateNavColors(int activeIndex) {
+        int activeColor = ThemePaletteManager.resolvePrimaryColor(this);
+        int inactiveColor = ContextCompat.getColor(this, R.color.text_secondary);
+        for (int i = 0; i < navLabels.length; i++) {
+            if (navLabels[i] != null) {
+                navLabels[i].setTextColor(i == activeIndex ? activeColor : inactiveColor);
+            }
+        }
+    }
+
+    public void recreateSmoothly() {
+        recreate();
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
     }
 
     private void setupTabs() {
@@ -108,56 +173,28 @@ public class MainActivity extends PaletteActivity {
                 R.id.navTabRoutine,
                 R.id.navTabAbout
         };
-
         for (int index = 0; index < navigationIds.length; index++) {
             final int tabIndex = index;
-
             findViewById(navigationIds[index]).setOnClickListener(view ->
-                    AnimUtils.pressFeedback(
-                            view,
-                            () -> switchFragment(tabIndex)
-                    )
+                    AnimUtils.pressFeedback(view, () -> switchFragment(tabIndex))
             );
         }
-
         bell.setOnClickListener(view ->
-                AnimUtils.pressFeedback(
-                        view,
-                        () -> startActivity(
-                                new android.content.Intent(
-                                        this,
-                                        NotificationsActivity.class
-                                )
-                        )
-                )
+                AnimUtils.pressFeedback(view, () ->
+                        startActivity(new Intent(this, NotificationsActivity.class)))
         );
-
         devInbox.setOnClickListener(view ->
-                AnimUtils.pressFeedback(
-                        view,
-                        () -> startActivity(
-                                new android.content.Intent(
-                                        this,
-                                        DevInboxActivity.class
-                                )
-                        )
-                )
+                AnimUtils.pressFeedback(view, () ->
+                        startActivity(new Intent(this, DevInboxActivity.class)))
         );
     }
 
     private Fragment create(int index) {
         switch (index) {
-            case 0:
-                return new HomeFragment();
-
-            case 1:
-                return new AppTiersFragment();
-
-            case 2:
-                return new RoutineFragment();
-
-            default:
-                return new SettingsFragment();
+            case 0: return new HomeFragment();
+            case 1: return new AppTiersFragment();
+            case 2: return new RoutineFragment();
+            default: return new SettingsFragment();
         }
     }
 
@@ -167,26 +204,15 @@ public class MainActivity extends PaletteActivity {
 
     private void ensureFragments() {
         FragmentManager manager = getSupportFragmentManager();
-
-        FragmentTransaction transaction = manager
-                .beginTransaction()
-                .setReorderingAllowed(true);
-
+        FragmentTransaction transaction = manager.beginTransaction().setReorderingAllowed(true);
         for (int index = 0; index < 4; index++) {
             Fragment fragment = manager.findFragmentByTag(tag(index));
-
             if (fragment == null) {
                 fragment = create(index);
-                transaction.add(
-                        R.id.fragmentContainer,
-                        fragment,
-                        tag(index)
-                );
+                transaction.add(R.id.fragmentContainer, fragment, tag(index));
             }
-
             transaction.hide(fragment);
         }
-
         transaction.commitNow();
     }
 
@@ -194,27 +220,17 @@ public class MainActivity extends PaletteActivity {
         if (index < 0 || index > 3 || switching || index == currentTab) {
             return;
         }
-
         showTab(index, true);
     }
 
     private void showTab(int index, boolean animate) {
         FragmentManager manager = getSupportFragmentManager();
-
-        FragmentTransaction transaction = manager
-                .beginTransaction()
-                .setReorderingAllowed(true);
-
+        FragmentTransaction transaction = manager.beginTransaction().setReorderingAllowed(true);
         if (animate && AnimUtils.areAnimationsEnabled(this)) {
-            transaction.setCustomAnimations(
-                    R.anim.slide_in_right,
-                    R.anim.slide_out_left
-            );
+            transaction.setCustomAnimations(R.anim.slide_in_right, R.anim.slide_out_left);
         }
-
         for (int tabIndex = 0; tabIndex < 4; tabIndex++) {
             Fragment fragment = manager.findFragmentByTag(tag(tabIndex));
-
             if (fragment != null) {
                 if (tabIndex == index) {
                     transaction.show(fragment);
@@ -223,54 +239,35 @@ public class MainActivity extends PaletteActivity {
                 }
             }
         }
-
         switching = true;
-        transaction.runOnCommit(() -> switching = false);
+        transaction.runOnCommit(() -> {
+            switching = false;
+            refreshGuardianGates();
+        });
         transaction.commit();
-
         currentTab = index;
-        updateNav(index);
+        updateNavColors(index);
+        moveNavIndicator(index, animate);
     }
 
-    private void updateNav(int index) {
-        int accentColor = ThemePaletteManager.resolvePrimaryColor(this);
-        int secondaryColor = ContextCompat.getColor(
-                this,
-                R.color.text_secondary
-        );
-
-        for (int tabIndex = 0; tabIndex < 4; tabIndex++) {
-            navLabels[tabIndex].setTextColor(
-                    tabIndex == index
-                            ? accentColor
-                            : secondaryColor
-            );
-        }
-
-        indicator.post(() -> {
-            View items = findViewById(R.id.layoutNavItems);
-
-            if (items == null || items.getWidth() <= 0) {
-                return;
+    private void moveNavIndicator(int index, boolean animate) {
+        View navItems = findViewById(R.id.layoutNavItems);
+        if (navItems == null || indicator == null) return;
+        navItems.post(() -> {
+            int totalWidth = navItems.getWidth();
+            if (totalWidth <= 0) return;
+            float tabWidth = totalWidth / 4f;
+            int pillWidth = Math.max(ThemePaletteManager.dpToPx(this, 60), Math.round(tabWidth) - ThemePaletteManager.dpToPx(this, 6));
+            if (indicator.getLayoutParams().width != pillWidth) {
+                indicator.getLayoutParams().width = pillWidth;
+                indicator.requestLayout();
             }
-
-            int width = items.getWidth() / 4;
-            float x = width * index
-                    + width / 2f
-                    - indicator.getWidth() / 2f;
-
-            if (AnimUtils.areAnimationsEnabled(this)) {
+            float x = tabWidth * index + (tabWidth - pillWidth) / 2f;
+            if (animate && AnimUtils.areAnimationsEnabled(this)) {
                 indicator.animate()
                         .translationX(x)
-                        .setDuration(240)
-                        .setInterpolator(
-                                new android.view.animation.PathInterpolator(
-                                        0.25f,
-                                        0.1f,
-                                        0.25f,
-                                        1f
-                                )
-                        )
+                        .setDuration(220)
+                        .setInterpolator(new PathInterpolator(0.25f, 0.1f, 0.25f, 1f))
                         .start();
             } else {
                 indicator.setTranslationX(x);
@@ -279,54 +276,33 @@ public class MainActivity extends PaletteActivity {
     }
 
     private void refreshGuardianGates() {
-        if (isFinishing()) {
-            return;
-        }
-
+        if (isFinishing()) return;
         guardianHandler.removeCallbacks(guardianExpiry);
-
         FragmentManager manager = getSupportFragmentManager();
-
+        Fragment home = manager.findFragmentByTag(tag(0));
         Fragment tiers = manager.findFragmentByTag(tag(1));
         Fragment routine = manager.findFragmentByTag(tag(2));
-        Fragment home = manager.findFragmentByTag(tag(0));
-
-        if (tiers instanceof AppTiersFragment) {
-            ((AppTiersFragment) tiers).refreshAccess();
-        }
-
-        if (routine instanceof RoutineFragment) {
-            ((RoutineFragment) routine).refreshAccess();
-        }
-
-        if (home instanceof HomeFragment) {
-            ((HomeFragment) home).refreshAccess();
-        }
+        Fragment settings = manager.findFragmentByTag(tag(3));
+        if (home instanceof HomeFragment) ((HomeFragment) home).refreshAccess();
+        if (tiers instanceof AppTiersFragment) ((AppTiersFragment) tiers).refreshAccess();
+        if (routine instanceof RoutineFragment) ((RoutineFragment) routine).refreshAccess();
+        if (settings instanceof SettingsFragment) ((SettingsFragment) settings).refreshAccess();
 
         if (ParentControlManager.isEnabled(this)) {
             long remaining = ParentControlManager.sessionRemainingMs();
-
             if (remaining > 0L) {
-                guardianHandler.postDelayed(
-                        guardianExpiry,
-                        remaining + 100L
-                );
+                guardianHandler.postDelayed(guardianExpiry, remaining + 100L);
             }
         }
     }
 
     private void updateBell() {
-        if (badge == null) {
-            return;
-        }
-
+        if (badge == null) return;
         MessageManager.pollLikeResponses(this);
-
         int count = MessageManager.getUnreadCount(this);
         badge.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
-
         if (count > 0) {
-            badge.setText(count > 99 ? "99+" : String.valueOf(count));
+            badge.setText(count > 99 ? "99+" : BengaliDateFormat.digits(this, String.valueOf(count)));
             AnimUtils.shake(bellIcon);
         }
     }
@@ -334,26 +310,19 @@ public class MainActivity extends PaletteActivity {
     @Override
     protected void onResume() {
         super.onResume();
-
+        applyTopAndNavColors();
         if (badge != null) {
             updateBell();
         }
-
         if (devInbox != null) {
-            devInbox.setVisibility(
-                    PrefsManager.isDevModeEnabled()
-                            ? View.VISIBLE
-                            : View.GONE
-            );
+            devInbox.setVisibility(PrefsManager.isDevModeEnabled() ? View.VISIBLE : View.GONE);
         }
-
         refreshGuardianGates();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-
         if (ParentControlManager.isEnabled(this)) {
             ParentControlManager.lock();
             guardianHandler.removeCallbacks(guardianExpiry);

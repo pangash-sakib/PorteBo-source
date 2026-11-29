@@ -2,39 +2,46 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:fillViewport="false"
-    android:scrollbars="vertical">
+    android:layout_height="wrap_content">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp">
+        android:paddingLeft="20dp"
+        android:paddingTop="10dp"
+        android:paddingRight="20dp"
+        android:paddingBottom="8dp">
 
         <TextView
+            android:id="@+id/tvPublishDesc"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="14dp"
-            android:text="রিলিজের তথ্য দাও। এরপর APK বেছে নিয়ে প্রকাশ করো।"
-            android:textColor="?attr/colorOnSurface"
+            android:layout_marginBottom="12dp"
+            android:text="Enter release details, then select the APK to publish."
+            android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tilReleaseVersion"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="ভার্সন নম্বর"
-            app:boxBackgroundMode="outline">
+            android:hint="Version number"
+            app:boxBackgroundColor="@color/bg_input"
+            app:boxBackgroundMode="outline"
+            app:boxCornerRadiusBottomEnd="14dp"
+            app:boxCornerRadiusBottomStart="14dp"
+            app:boxCornerRadiusTopEnd="14dp"
+            app:boxCornerRadiusTopStart="14dp"
+            app:boxStrokeColor="@color/border_card">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etReleaseVersion"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="যেমন 1.2.1"
                 android:inputType="text"
-                android:singleLine="true" />
+                android:singleLine="true"
+                android:textColor="@color/text_primary" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.textfield.TextInputLayout
@@ -42,15 +49,22 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:hint="রিলিজের শিরোনাম"
-            app:boxBackgroundMode="outline">
+            android:hint="Release title"
+            app:boxBackgroundColor="@color/bg_input"
+            app:boxBackgroundMode="outline"
+            app:boxCornerRadiusBottomEnd="14dp"
+            app:boxCornerRadiusBottomStart="14dp"
+            app:boxCornerRadiusTopEnd="14dp"
+            app:boxCornerRadiusTopStart="14dp"
+            app:boxStrokeColor="@color/border_card">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etReleaseTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="textCapSentences"
-                android:singleLine="true" />
+                android:singleLine="true"
+                android:textColor="@color/text_primary" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.textfield.TextInputLayout
@@ -58,8 +72,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:hint="রিলিজ নোট"
-            app:boxBackgroundMode="outline">
+            android:hint="Release notes"
+            app:boxBackgroundColor="@color/bg_input"
+            app:boxBackgroundMode="outline"
+            app:boxCornerRadiusBottomEnd="14dp"
+            app:boxCornerRadiusBottomStart="14dp"
+            app:boxCornerRadiusTopEnd="14dp"
+            app:boxCornerRadiusTopStart="14dp"
+            app:boxStrokeColor="@color/border_card">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etReleaseNotes"
@@ -67,8 +87,9 @@
                 android:layout_height="wrap_content"
                 android:gravity="top|start"
                 android:inputType="textCapSentences|textMultiLine"
+                android:maxLines="5"
                 android:minLines="3"
-                android:maxLines="5" />
+                android:textColor="@color/text_primary" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.textfield.TextInputLayout
@@ -77,7 +98,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:hint="GitHub token"
+            app:boxBackgroundColor="@color/bg_input"
             app:boxBackgroundMode="outline"
+            app:boxCornerRadiusBottomEnd="14dp"
+            app:boxCornerRadiusBottomStart="14dp"
+            app:boxCornerRadiusTopEnd="14dp"
+            app:boxCornerRadiusTopStart="14dp"
+            app:boxStrokeColor="@color/border_card"
             app:endIconMode="password_toggle">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -86,15 +113,17 @@
                 android:layout_height="wrap_content"
                 android:autofillHints="password"
                 android:inputType="textPassword"
-                android:singleLine="true" />
+                android:singleLine="true"
+                android:textColor="@color/text_primary" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <TextView
+            android:id="@+id/tvPublishTokenNote"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="টোকেন সেভ হবে না; শুধু এই রিলিজ আপলোডে ব্যবহার হবে।"
-            android:textColor="?android:attr/textColorSecondary"
+            android:text="Token is not saved; used only for this release upload."
+            android:textColor="@color/text_secondary"
             android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>

@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
+    android:background="@color/bg_app"
     android:fillViewport="true">
 
     <LinearLayout
@@ -12,42 +12,46 @@
         android:gravity="center_horizontal"
         android:orientation="vertical"
         android:paddingLeft="24dp"
-        android:paddingTop="36dp"
+        android:paddingTop="40dp"
         android:paddingRight="24dp"
         android:paddingBottom="28dp">
 
         <ImageView
-            android:layout_width="58dp"
-            android:layout_height="58dp"
-            android:contentDescription="পড়তে ব! লোগো"
-            android:src="@drawable/ic_logo_porte" />
+            android:id="@+id/ivDevLogo"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:contentDescription="@string/app_name"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_logo_porte_glyph" />
 
         <TextView
+            android:id="@+id/tvDevTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="Developer mode login"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="22sp"
+            android:textColor="@color/text_primary"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/tvDevSubtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:gravity="center"
-            android:text="শুধু অনুমোদিত ডেভেলপার অ্যাকাউন্ট দিয়ে লগইন করো।"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textSize="14sp" />
+            android:text="Sign in with an authorized developer account."
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="26dp"
-            app:cardBackgroundColor="?attr/colorSurface"
+            android:layout_marginTop="24dp"
+            app:cardBackgroundColor="@color/bg_card"
             app:cardCornerRadius="22dp"
-            app:cardElevation="2dp"
-            app:strokeColor="@color/border_subtle"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/border_card"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -60,8 +64,14 @@
                     android:id="@+id/tilDevEmail"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="ইমেইল"
-                    app:boxBackgroundMode="outline">
+                    android:hint="Email"
+                    app:boxBackgroundColor="@color/bg_input"
+                    app:boxBackgroundMode="outline"
+                    app:boxCornerRadiusBottomEnd="14dp"
+                    app:boxCornerRadiusBottomStart="14dp"
+                    app:boxCornerRadiusTopEnd="14dp"
+                    app:boxCornerRadiusTopStart="14dp"
+                    app:boxStrokeColor="@color/border_card">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etDevEmail"
@@ -70,16 +80,23 @@
                         android:autofillHints="emailAddress"
                         android:imeOptions="actionNext"
                         android:inputType="textEmailAddress"
-                        android:singleLine="true" />
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary" />
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/tilDevPassword"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:hint="পাসওয়ার্ড"
+                    android:layout_marginTop="12dp"
+                    android:hint="Password"
+                    app:boxBackgroundColor="@color/bg_input"
                     app:boxBackgroundMode="outline"
+                    app:boxCornerRadiusBottomEnd="14dp"
+                    app:boxCornerRadiusBottomStart="14dp"
+                    app:boxCornerRadiusTopEnd="14dp"
+                    app:boxCornerRadiusTopStart="14dp"
+                    app:boxStrokeColor="@color/border_card"
                     app:endIconMode="password_toggle">
 
                     <com.google.android.material.textfield.TextInputEditText
@@ -89,7 +106,8 @@
                         android:autofillHints="password"
                         android:imeOptions="actionDone"
                         android:inputType="textPassword"
-                        android:singleLine="true" />
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary" />
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <TextView
@@ -97,38 +115,50 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:textColor="@color/tier_blacklist"
-                    android:textSize="13sp"
+                    android:textColor="#EF4444"
+                    android:textSize="12sp"
                     android:visibility="gone" />
 
                 <ProgressBar
                     android:id="@+id/progressDevLogin"
-                    style="?android:attr/progressBarStyleSmall"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:layout_gravity="center"
-                    android:layout_marginTop="14dp"
-                    android:indeterminateTint="?attr/colorPrimary"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="12dp"
                     android:visibility="gone" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnDevLogin"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="48dp"
                     android:layout_marginTop="16dp"
-                    android:text="লগইন"
+                    android:backgroundTint="@null"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="Login"
                     android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@null"
                     app:cornerRadius="14dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnDevCancel"
                     style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="8dp"
-                    android:text="বাতিল"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="Cancel"
                     android:textAllCaps="false"
-                    app:cornerRadius="14dp" />
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="@color/border_card"
+                    app:strokeWidth="1dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

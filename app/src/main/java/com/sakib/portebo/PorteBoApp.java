@@ -1,6 +1,7 @@
 package com.sakib.portebo;
 
 import android.app.Application;
+import androidx.appcompat.app.AppCompatDelegate;
 import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.update.UpdateManager;
@@ -15,41 +16,34 @@ import java.util.concurrent.Executors;
 
 public class PorteBoApp extends Application {
     private static PorteBoApp instance;
-    private static final long MAX_CRASH_LOG_BYTES = 32 * 1024; // 32KB silent crash file size cap
+    private static final long MAX_CRASH_LOG_BYTES = 32 * 1024;
 
     @Override
     public void onCreate() {
         super.onCreate();
         instance = this;
-
-        // Silent crash handler with file size cap (Requirement 1 - no UI)
         final Thread.UncaughtExceptionHandler defaultHandler = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
             try {
                 File crashFile = new File(getFilesDir(), "last_crash.txt");
-                if (crashFile.exists() && crashFile.length() > MAX_CRASH_LOG_BYTES) {
-                    crashFile.delete();
-                }
+                if (crashFile.exists() && crashFile.length() > MAX_CRASH_LOG_BYTES) crashFile.delete();
                 StringWriter sw = new StringWriter();
-                PrintWriter pw = new PrintWriter(sw);
-                throwable.printStackTrace(pw);
+                throwable.printStackTrace(new PrintWriter(sw));
                 String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
                 String crashLog = "=== Crash Report (" + timestamp + ") ===\n"
-                    + "Thread: " + thread.getName() + " (id " + thread.getId() + ")\n"
-                    + "Exception: " + throwable.getClass().getName() + "\n"
-                    + "Message: " + throwable.getMessage() + "\n\n"
-                    + "Stack Trace:\n" + sw.toString() + "\n";
+                        + "Thread: " + thread.getName() + " (id " + thread.getId() + ")\n"
+                        + "Exception: " + throwable.getClass().getName() + "\n"
+                        + "Message: " + throwable.getMessage() + "\n\nStack Trace:\n" + sw + "\n";
                 FileWriter writer = new FileWriter(crashFile, false);
                 writer.write(crashLog);
                 writer.close();
-            } catch (Exception ignored) {
-            }
-            if (defaultHandler != null) {
-                defaultHandler.uncaughtException(thread, throwable);
-            }
+            } catch (Exception ignored) { }
+            if (defaultHandler != null) defaultHandler.uncaughtException(thread, throwable);
         });
 
         PrefsManager.init(this);
+        AppCompatDelegate.setDefaultNightMode(
+                PrefsManager.isDarkMode() ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
 
         Executors.newSingleThreadExecutor().execute(() -> {
             AppTierManager.init(getApplicationContext());
@@ -57,7 +51,5 @@ public class PorteBoApp extends Application {
         });
     }
 
-    public static PorteBoApp getInstance() {
-        return instance;
-    }
+    public static PorteBoApp getInstance() { return instance; }
 }

@@ -11,7 +11,10 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.sakib.portebo.R;
 import com.sakib.portebo.model.ExamItem;
 import com.sakib.portebo.security.ParentControlManager;
+import com.sakib.portebo.ui.LanguageManager;
+import com.sakib.portebo.ui.ThemePaletteManager;
 import com.sakib.portebo.util.AnimUtils;
+import com.sakib.portebo.util.BengaliDateFormat;
 import java.util.List;
 
 public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
@@ -34,16 +37,20 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         ExamItem item = examList.get(position);
         holder.tvSubject.setText(item.getSubject());
-        holder.tvDate.setText("তারিখ: " + item.getDate());
+        holder.tvDate.setText(LanguageManager.text(
+                context,
+                item.getDate(),
+                "তারিখ: " + BengaliDateFormat.digits(context, item.getDate())
+        ));
+        holder.btnDelete.setColorFilter(ThemePaletteManager.resolvePrimaryColor(context));
         boolean canEdit = ParentControlManager.canEdit(context);
         holder.btnDelete.setEnabled(canEdit);
         holder.btnDelete.setAlpha(canEdit ? 1f : 0.45f);
-
         holder.btnDelete.setOnClickListener(v -> {
             if (!ParentControlManager.requireEditAccess(context)) return;
             AnimUtils.pressFeedback(v, () -> {
                 if (!ParentControlManager.requireEditAccess(context)) return;
-                int pos = holder.getAdapterPosition();
+                int pos = holder.getBindingAdapterPosition();
                 if (pos != RecyclerView.NO_POSITION) {
                     examList.remove(pos);
                     notifyItemRemoved(pos);
@@ -58,8 +65,8 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView tvSubject, tvDate;
-        ImageButton btnDelete;
+        final TextView tvSubject, tvDate;
+        final ImageButton btnDelete;
 
         ViewHolder(View itemView) {
             super(itemView);

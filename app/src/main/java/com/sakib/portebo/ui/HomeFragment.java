@@ -1,10 +1,305 @@
 package com.sakib.portebo.ui;
-import android.content.Intent;import android.os.Bundle;import android.os.Handler;import android.os.Looper;import android.provider.Settings;import android.view.LayoutInflater;import android.view.View;import android.view.ViewGroup;import android.widget.TextView;import androidx.annotation.NonNull;import androidx.annotation.Nullable;import androidx.fragment.app.Fragment;import androidx.recyclerview.widget.GridLayoutManager;import androidx.recyclerview.widget.RecyclerView;import com.google.android.material.button.MaterialButton;import com.sakib.portebo.R;import com.sakib.portebo.data.AppTierManager;import com.sakib.portebo.lockdown.LockdownManager;import com.sakib.portebo.model.AppItem;import com.sakib.portebo.security.ParentControlManager;import com.sakib.portebo.ui.adapter.HomeAppAdapter;import com.sakib.portebo.ui.adapter.GreylistMonitorAdapter;import com.sakib.portebo.util.AnimUtils;import com.sakib.portebo.service.AlarmScheduler;import com.sakib.portebo.util.BengaliDateFormat;import java.util.ArrayList;import java.util.List;
-public class HomeFragment extends Fragment {private RecyclerView rvApps,rvGrey;private HomeAppAdapter home;private GreylistMonitorAdapter grey;private TextView status,diagnostic,nextLockdown;private long lastNextUpdate;private View badge,toggleLockdown;private MaterialButton seeMore;private TextView greySeeMore;private boolean expanded,greyExpanded;private List<AppItem> greyApps=new ArrayList<>();private static final int GREY_COLLAPSED_COUNT=6;private final Handler h=new Handler(Looper.getMainLooper());private final Runnable refresh= new Runnable(){public void run(){if(isAdded()){updateStatus();if(grey!=null)grey.notifyDataSetChanged();h.postDelayed(this,1000);}}};
- @Nullable @Override public View onCreateView(@NonNull LayoutInflater i,@Nullable ViewGroup c,@Nullable Bundle b){View r=i.inflate(R.layout.fragment_home,c,false);rvApps=r.findViewById(R.id.rvHomeApps);rvGrey=r.findViewById(R.id.rvGreylistTrackers);status=r.findViewById(R.id.tvLockdownStatus);diagnostic=r.findViewById(R.id.tvDiagnosticLine);nextLockdown=r.findViewById(R.id.tvNextLockdown);badge=r.findViewById(R.id.tvNoCancelBadge);toggleLockdown=r.findViewById(R.id.btnToggleLockdown);seeMore=r.findViewById(R.id.btnSeeMore);greySeeMore=r.findViewById(R.id.btnGreylistSeeMore);r.findViewById(R.id.btnGoToTiers).setOnClickListener(v->{if(getActivity() instanceof MainActivity)((MainActivity)getActivity()).switchFragment(1);});r.findViewById(R.id.btnTestBatteryOverlay).setOnClickListener(v->startActivity(new Intent(requireContext(),FakeBatteryOverlayActivity.class)));toggleLockdown.setOnClickListener(v->{if(!ParentControlManager.requireEditAccess(requireContext()))return;if(!LockdownManager.isLockdownActive())LockdownManager.startLockdown(requireContext(),60,LockdownManager.LockdownSource.QUICK);updateStatus();});seeMore.setOnClickListener(v->{expanded=!expanded;refreshApps();});greySeeMore.setOnClickListener(v->{greyExpanded=!greyExpanded;showGreyApps();});rvApps.setLayoutManager(new GridLayoutManager(requireContext(),4));home=new HomeAppAdapter(requireContext(),new ArrayList<>());rvApps.setAdapter(home);rvGrey.setLayoutManager(new GridLayoutManager(requireContext(),2));grey=new GreylistMonitorAdapter(requireContext(),new ArrayList<>());rvGrey.setAdapter(grey);return r;}
- private void refreshApps(){List<AppItem>a=AppTierManager.getAllApps();List<AppItem>d=(!expanded&&a.size()>12)?a.subList(0,12):a;home.updateData(d);greyApps=new ArrayList<>();for(AppItem x:a)if(x.getTier()==AppItem.Tier.GREYLIST)greyApps.add(x);showGreyApps();seeMore.setVisibility(a.size()>12?View.VISIBLE:View.GONE);seeMore.setText(expanded?"See less":"See more");}private void showGreyApps(){if(grey==null||greySeeMore==null)return;List<AppItem> visible=(!greyExpanded&&greyApps.size()>GREY_COLLAPSED_COUNT)?greyApps.subList(0,GREY_COLLAPSED_COUNT):greyApps;grey.updateData(new ArrayList<>(visible));greySeeMore.setVisibility(greyApps.size()>GREY_COLLAPSED_COUNT?View.VISIBLE:View.GONE);greySeeMore.setText(greyExpanded?"See less":"See more");}
- private void updateStatus(){boolean active=LockdownManager.isLockdownActive(requireContext());badge.setVisibility(active?View.VISIBLE:View.GONE);status.setText(active?String.format(java.util.Locale.US,"লকডাউন চলছে · বাকি %02d:%02d",LockdownManager.getRemainingSeconds(requireContext())/60,LockdownManager.getRemainingSeconds(requireContext())%60):"লকডাউন বন্ধ। পড়তে বসলে চালু করো।");nextLockdown.setVisibility(active?View.GONE:View.VISIBLE);long now=System.currentTimeMillis();if(!active&&(lastNextUpdate==0||now-lastNextUpdate>=60000)){lastNextUpdate=now;updateNextLockdown(now);}diagnostic.setText("ওভারলে পারমিশন: "+(Settings.canDrawOverlays(requireContext())?"চালু":"বন্ধ"));}
- private void updateNextLockdown(long now){long at=AlarmScheduler.getNextLockdownStart(requireContext());if(at<=0){nextLockdown.setText("কোনো লকডাউন ঠিক করা নেই। রুটিন সেভ করো।");return;}java.util.Calendar target=java.util.Calendar.getInstance(),today=java.util.Calendar.getInstance();target.setTimeInMillis(at);today.setTimeInMillis(now);java.util.Calendar tomorrow=(java.util.Calendar)today.clone();tomorrow.add(java.util.Calendar.DAY_OF_YEAR,1);String day;if(target.get(java.util.Calendar.YEAR)==today.get(java.util.Calendar.YEAR)&&target.get(java.util.Calendar.DAY_OF_YEAR)==today.get(java.util.Calendar.DAY_OF_YEAR))day="আজ";else if(target.get(java.util.Calendar.YEAR)==tomorrow.get(java.util.Calendar.YEAR)&&target.get(java.util.Calendar.DAY_OF_YEAR)==tomorrow.get(java.util.Calendar.DAY_OF_YEAR))day="আগামীকাল";else day=BengaliDateFormat.formatDateOnly(at);int hour=target.get(java.util.Calendar.HOUR_OF_DAY),h=hour%12;if(h==0)h=12;String period=hour<5||hour>=20?"রাত":hour<6?"ভোর":hour<12?"সকাল":hour<16?"দুপুর":hour<18?"বিকেল":"সন্ধ্যা";String clock=com.sakib.portebo.util.BengaliDateFormat.formatTime(hour,target.get(java.util.Calendar.MINUTE));long mins=Math.max(1,(at-now+59999)/60000);String wait=mins<60?com.sakib.portebo.util.BengaliDateFormat.toBengaliDigits(mins+" মিনিট পরে"):((mins/60)+" ঘণ্টা"+(mins%60==0?"":" "+(mins%60)+" মিনিট")+" পরে");wait=com.sakib.portebo.util.BengaliDateFormat.toBengaliDigits(wait);nextLockdown.setText("পরবর্তী লকডাউন: "+day+" "+period+" "+clock+" ("+wait+")");}
- public void refreshAccess(){if(isAdded()&&toggleLockdown!=null){boolean edit=ParentControlManager.canEdit(requireContext());toggleLockdown.setEnabled(edit);toggleLockdown.setAlpha(edit?1f:.45f);}}
- @Override public void onResume(){super.onResume();refreshAccess();lastNextUpdate=0;refreshApps();h.postDelayed(this::refreshApps,900);updateStatus();h.removeCallbacks(refresh);h.post(refresh);}@Override public void onPause(){h.removeCallbacks(refresh);super.onPause();}
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import com.google.android.material.button.MaterialButton;
+import com.sakib.portebo.R;
+import com.sakib.portebo.data.AppTierManager;
+import com.sakib.portebo.lockdown.LockdownManager;
+import com.sakib.portebo.model.AppItem;
+import com.sakib.portebo.security.ParentControlManager;
+import com.sakib.portebo.service.AlarmScheduler;
+import com.sakib.portebo.ui.adapter.GreylistMonitorAdapter;
+import com.sakib.portebo.ui.adapter.HomeAppAdapter;
+import com.sakib.portebo.util.BengaliDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Locale;
+
+public class HomeFragment extends Fragment {
+    private static final int APPS_COLLAPSED_COUNT = 8;
+    private static final int GREY_COLLAPSED_COUNT = 4;
+    private static final int COLOR_ACTIVE_GREEN = 0xFF10B981;
+    private static final int COLOR_OFF_RED = 0xFFEF4444;
+
+    private RecyclerView rvApps, rvGrey;
+    private HomeAppAdapter home;
+    private GreylistMonitorAdapter grey;
+    private TextView status, diagnostic, nextLockdown;
+    private TextView appsHeader, goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
+    private View badge;
+    private MaterialButton toggleLockdown, seeMore, testStopButton;
+    private boolean expanded, greyExpanded;
+    private long lastNextUpdate;
+    private List<AppItem> greyApps = new ArrayList<>();
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable refreshTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!isAdded()) return;
+            boolean active = LockdownManager.isLockdownActive(requireContext());
+            if (active) {
+                updateLockdownTimerText();
+                if (grey != null) grey.refreshCountdownOnly();
+            }
+            handler.postDelayed(this, 1000L);
+        }
+    };
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        View r = inflater.inflate(R.layout.fragment_home, container, false);
+        rvApps = r.findViewById(R.id.rvHomeApps);
+        rvGrey = r.findViewById(R.id.rvGreylistTrackers);
+        status = r.findViewById(R.id.tvLockdownStatus);
+        diagnostic = r.findViewById(R.id.tvDiagnosticLine);
+        nextLockdown = r.findViewById(R.id.tvNextLockdown);
+        badge = r.findViewById(R.id.tvNoCancelBadge);
+        toggleLockdown = r.findViewById(R.id.btnToggleLockdown);
+        seeMore = r.findViewById(R.id.btnSeeMore);
+        testStopButton = r.findViewById(R.id.btnTestBatteryOverlay);
+        appsHeader = r.findViewById(R.id.tvHomeAppsHeader);
+        goToTiers = r.findViewById(R.id.btnGoToTiers);
+        stopTitle = r.findViewById(R.id.tvStopTestTitle);
+        stopSubtitle = r.findViewById(R.id.tvStopTestSubtitle);
+        greyTitle = r.findViewById(R.id.tvGreylistTitle);
+        greyDesc = r.findViewById(R.id.tvGreylistDesc);
+        greySeeMore = r.findViewById(R.id.btnGreylistSeeMore);
+
+        goToTiers.setOnClickListener(v -> {
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).switchFragment(1);
+            }
+        });
+        testStopButton.setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), FakeBatteryOverlayActivity.class))
+        );
+        toggleLockdown.setOnClickListener(v -> {
+            if (!ParentControlManager.requireEditAccess(requireContext())) return;
+            if (!LockdownManager.isLockdownActive(requireContext())) {
+                LockdownManager.startLockdown(requireContext(), 60, LockdownManager.LockdownSource.QUICK);
+            }
+            updateStatus();
+        });
+        seeMore.setOnClickListener(v -> {
+            expanded = !expanded;
+            refreshApps();
+        });
+        greySeeMore.setOnClickListener(v -> {
+            greyExpanded = !greyExpanded;
+            showGreyApps();
+        });
+
+        rvApps.setLayoutManager(new GridLayoutManager(requireContext(), 4));
+        rvApps.setItemAnimator(null);
+        home = new HomeAppAdapter(requireContext(), new ArrayList<>());
+        rvApps.setAdapter(home);
+
+        rvGrey.setLayoutManager(new GridLayoutManager(requireContext(), 2));
+        rvGrey.setItemAnimator(null);
+        grey = new GreylistMonitorAdapter(requireContext(), new ArrayList<>());
+        rvGrey.setAdapter(grey);
+
+        applyBrandingAndCopy();
+        return r;
+    }
+
+    private void applyBrandingAndCopy() {
+        if (!isAdded()) return;
+        ThemePaletteManager.applyAccentBackground(toggleLockdown, 14);
+        ThemePaletteManager.applyAccentBackground(testStopButton, 12);
+        ThemePaletteManager.applyAccentBackground(badge, 12);
+        ThemePaletteManager.applyAccentText(goToTiers, greySeeMore);
+        ThemePaletteManager.applyNeutralOutline(seeMore, 14);
+
+        appsHeader.setText(LanguageManager.text(requireContext(), "Installed apps", "ফোনের সব App"));
+        goToTiers.setText(LanguageManager.text(requireContext(), "Change app rules", "Rule চেঞ্জ করো"));
+        stopTitle.setText(LanguageManager.text(requireContext(), "Stop screen test", "Block স্ক্রিন টেস্ট"));
+        stopSubtitle.setText(LanguageManager.text(requireContext(), "Preview the app block screen", "App ব্লক স্ক্রিন কেমন দেখায় চেক করো"));
+        testStopButton.setText(LanguageManager.text(requireContext(), "Preview stop screen", "Block স্ক্রিন দেখো"));
+        greyTitle.setText(LanguageManager.text(requireContext(), "Greylist timers", "Greylist টাইমার"));
+        greyDesc.setText(LanguageManager.text(
+                requireContext(),
+                "Only the currently open app timer runs. Other app timers remain paused.",
+                "যে App এখন খোলা থাকবে, শুধু সেটার Timer চলবে। বাকিগুলো Pause থাকবে।"
+        ));
+    }
+
+    private void refreshApps() {
+        if (!isAdded()) return;
+        List<AppItem> all = AppTierManager.getAllApps();
+        List<AppItem> visibleApps = (!expanded && all.size() > APPS_COLLAPSED_COUNT)
+                ? new ArrayList<>(all.subList(0, APPS_COLLAPSED_COUNT))
+                : new ArrayList<>(all);
+        home.updateData(visibleApps);
+
+        greyApps = new ArrayList<>();
+        for (AppItem item : all) {
+            if (item.getTier() == AppItem.Tier.GREYLIST) {
+                greyApps.add(item);
+            }
+        }
+        showGreyApps();
+
+        seeMore.setVisibility(all.size() > APPS_COLLAPSED_COUNT ? View.VISIBLE : View.GONE);
+        seeMore.setText(expanded
+                ? LanguageManager.text(requireContext(), "See less", "কম দেখো")
+                : LanguageManager.text(requireContext(), "See more", "আরও দেখো"));
+    }
+
+    private void showGreyApps() {
+        if (!isAdded() || grey == null || greySeeMore == null) return;
+        List<AppItem> visible = (!greyExpanded && greyApps.size() > GREY_COLLAPSED_COUNT)
+                ? new ArrayList<>(greyApps.subList(0, GREY_COLLAPSED_COUNT))
+                : new ArrayList<>(greyApps);
+        grey.updateData(visible);
+        greySeeMore.setVisibility(greyApps.size() > GREY_COLLAPSED_COUNT ? View.VISIBLE : View.GONE);
+        greySeeMore.setText(greyExpanded
+                ? LanguageManager.text(requireContext(), "See less", "কম দেখো")
+                : LanguageManager.text(requireContext(), "See more", "আরও দেখো"));
+    }
+
+    private void updateStatus() {
+        if (!isAdded()) return;
+        boolean active = LockdownManager.isLockdownActive(requireContext());
+        badge.setVisibility(active ? View.VISIBLE : View.GONE);
+        nextLockdown.setVisibility(active ? View.GONE : View.VISIBLE);
+
+        if (active) {
+            updateLockdownTimerText();
+            toggleLockdown.setText(LanguageManager.text(
+                    requireContext(),
+                    "Study lockdown active",
+                    "Lockdown অন আছে"
+            ));
+        } else {
+            status.setText(LanguageManager.text(
+                    requireContext(),
+                    "Put the phone aside and focus on your studies.",
+                    "Lockdown এখন বন্ধ। পড়তে বসলে অন করো।"
+            ));
+            toggleLockdown.setText(LanguageManager.text(
+                    requireContext(),
+                    "Turn on study lockdown",
+                    "পড়ার জন্য Lockdown অন করো"
+            ));
+            long now = System.currentTimeMillis();
+            if (lastNextUpdate == 0 || now - lastNextUpdate >= 60000L) {
+                lastNextUpdate = now;
+                updateNextLockdown(now);
+            }
+        }
+
+        boolean overlayOn = Settings.canDrawOverlays(requireContext());
+        diagnostic.setTextColor(overlayOn ? COLOR_ACTIVE_GREEN : COLOR_OFF_RED);
+        diagnostic.setText(LanguageManager.text(
+                requireContext(),
+                "Overlay permission: " + (overlayOn ? "Active" : "Off"),
+                "Overlay পারমিশন: " + (overlayOn ? "অন আছে" : "অফ আছে")
+        ));
+    }
+
+    private void updateLockdownTimerText() {
+        long sec = LockdownManager.getRemainingSeconds(requireContext());
+        String clock = String.format(Locale.US, "%02d:%02d", sec / 60L, sec % 60L);
+        status.setText(LanguageManager.text(
+                requireContext(),
+                "Lockdown running · " + clock,
+                "Lockdown চলছে · বাকি " + BengaliDateFormat.toBengaliDigits(clock)
+        ));
+    }
+
+    private void updateNextLockdown(long now) {
+        long at = AlarmScheduler.getNextLockdownStart(requireContext());
+        if (at <= 0L) {
+            nextLockdown.setText(LanguageManager.text(
+                    requireContext(),
+                    "No lockdown scheduled. Save a routine.",
+                    "কোনো Lockdown সেট করা নেই। Routine সেভ করো।"
+            ));
+            return;
+        }
+
+        Calendar target = Calendar.getInstance();
+        target.setTimeInMillis(at);
+        Calendar today = Calendar.getInstance();
+        today.setTimeInMillis(now);
+        Calendar tomorrow = (Calendar) today.clone();
+        tomorrow.add(Calendar.DAY_OF_YEAR, 1);
+
+        boolean isToday = target.get(Calendar.YEAR) == today.get(Calendar.YEAR)
+                && target.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR);
+        boolean isTomorrow = target.get(Calendar.YEAR) == tomorrow.get(Calendar.YEAR)
+                && target.get(Calendar.DAY_OF_YEAR) == tomorrow.get(Calendar.DAY_OF_YEAR);
+
+        int hour = target.get(Calendar.HOUR_OF_DAY);
+        int minute = target.get(Calendar.MINUTE);
+        long mins = Math.max(1L, (at - now + 59999L) / 60000L);
+        long hrs = mins / 60L;
+        long remMins = mins % 60L;
+
+        if (!LanguageManager.isBangla(requireContext())) {
+            String day = isToday ? "Today" : (isTomorrow ? "Tomorrow" : BengaliDateFormat.formatDateOnly(requireContext(), at));
+            String clock = BengaliDateFormat.formatTime(requireContext(), hour, minute);
+            String wait = mins < 60L
+                    ? mins + " min later"
+                    : hrs + " hr" + (remMins == 0 ? "" : " " + remMins + " min") + " later";
+            nextLockdown.setText("Next lockdown: " + day + " at " + clock + " (" + wait + ")");
+            return;
+        }
+
+        String dayBn = isToday ? "আজ" : (isTomorrow ? "আগামীকাল" : BengaliDateFormat.formatDateOnly(requireContext(), at));
+        String periodBn = (hour < 5 || hour >= 20) ? "রাত"
+                : hour < 6 ? "ভোর"
+                : hour < 12 ? "সকাল"
+                : hour < 16 ? "দুপুর"
+                : hour < 18 ? "বিকেল"
+                : "সন্ধ্যা";
+        String clockBn = BengaliDateFormat.formatTime(requireContext(), hour, minute);
+        String waitBn = mins < 60L
+                ? BengaliDateFormat.toBengaliDigits(mins + " মিনিট পরে")
+                : BengaliDateFormat.toBengaliDigits(hrs + " ঘণ্টা" + (remMins == 0 ? "" : " " + remMins + " মিনিট") + " পরে");
+        nextLockdown.setText("নেক্সট Lockdown: " + dayBn + " " + periodBn + " " + clockBn + " (" + waitBn + ")");
+    }
+
+    public void refreshAccess() {
+        if (isAdded() && toggleLockdown != null) {
+            boolean edit = ParentControlManager.canEdit(requireContext());
+            toggleLockdown.setEnabled(edit);
+            toggleLockdown.setAlpha(edit ? 1f : 0.45f);
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        applyBrandingAndCopy();
+        refreshAccess();
+        lastNextUpdate = 0L;
+        refreshApps();
+        updateStatus();
+        handler.removeCallbacks(refreshTick);
+        handler.postDelayed(refreshTick, 1000L);
+    }
+
+    @Override
+    public void onPause() {
+        handler.removeCallbacks(refreshTick);
+        super.onPause();
+    }
 }

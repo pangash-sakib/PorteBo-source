@@ -3,50 +3,60 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_card_dark"
+    android:background="@drawable/bg_dialog_rounded"
     android:orientation="vertical"
     android:padding="20dp">
 
     <TextView
+        android:id="@+id/tvAddExamTitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="পরীক্ষা যোগ করো"
+        android:text="Add exam"
         android:textColor="@color/text_primary"
-        android:textSize="16sp"
+        android:textSize="17sp"
         android:textStyle="bold" />
 
     <EditText
         android:id="@+id/etExamSubject"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:layout_marginTop="12dp"
+        android:layout_height="46dp"
+        android:layout_marginTop="14dp"
         android:background="@drawable/bg_pill_toggle"
-        android:hint="বিষয়ের নাম (যেমন: Physics 1st Paper)"
-        android:paddingLeft="14dp" android:paddingRight="14dp"
+        android:hint="Subject (e.g. Physics 1st Paper)"
+        android:paddingLeft="14dp"
+        android:paddingRight="14dp"
+        android:singleLine="true"
         android:textColor="@color/text_primary"
         android:textColorHint="@color/text_muted"
-        android:textSize="12sp" />
+        android:textSize="13sp" />
 
     <EditText
         android:id="@+id/etExamDate"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="46dp"
         android:layout_marginTop="10dp"
         android:background="@drawable/bg_pill_toggle"
-        android:hint="তারিখ (YYYY-MM-DD)"
-        android:paddingLeft="14dp" android:paddingRight="14dp"
+        android:hint="Date (YYYY-MM-DD)"
+        android:paddingLeft="14dp"
+        android:paddingRight="14dp"
+        android:singleLine="true"
         android:textColor="@color/text_primary"
         android:textColorHint="@color/text_muted"
-        android:textSize="12sp" />
+        android:textSize="13sp" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnSaveExam"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="46dp"
         android:layout_marginTop="16dp"
-        android:text="সেভ করো"
+        android:backgroundTint="@null"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:text="Save"
+        android:textAllCaps="false"
         android:textColor="#FFFFFF"
         android:textSize="13sp"
-        app:backgroundTint="?attr/colorPrimary"
+        android:textStyle="bold"
+        app:backgroundTint="@null"
         app:cornerRadius="14dp" />
 </LinearLayout>

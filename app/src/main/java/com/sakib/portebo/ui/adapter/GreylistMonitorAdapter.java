@@ -8,14 +8,20 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
 import com.sakib.portebo.model.AppItem;
+import com.sakib.portebo.ui.ThemePaletteManager;
 import com.sakib.portebo.util.AnimUtils;
+import com.sakib.portebo.util.BengaliDateFormat;
 import java.util.List;
+import java.util.Locale;
 
 public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitorAdapter.ViewHolder> {
+    private static final String PAYLOAD_TICK = "TICK";
+
     private final Context context;
     private List<AppItem> greylistApps;
     private final PackageManager pm;
@@ -31,6 +37,12 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
         notifyDataSetChanged();
     }
 
+    public void refreshCountdownOnly() {
+        if (!greylistApps.isEmpty()) {
+            notifyItemRangeChanged(0, greylistApps.size(), PAYLOAD_TICK);
+        }
+    }
+
     @NonNull
     @Override
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -39,32 +51,46 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
     }
 
     @Override
+    public void onBindViewHolder(@NonNull ViewHolder holder, int position, @NonNull List<Object> payloads) {
+        if (!payloads.isEmpty() && payloads.contains(PAYLOAD_TICK)) {
+            bindCountdown(holder, greylistApps.get(position));
+            return;
+        }
+        onBindViewHolder(holder, position);
+    }
+
+    @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         AppItem item = greylistApps.get(position);
         holder.tvName.setText(item.getName());
+        bindCountdown(holder, item);
 
-        int rem = Math.max(0, item.getQuotaSeconds() - item.getUsedSeconds());
-        holder.tvRemaining.setText(String.format("%02d:%02d", rem / 60, rem % 60));
-
-        if (rem <= 15) {
-            holder.tvRemaining.setTextColor(context.getResources().getColor(R.color.tier_blacklist));
-        } else if (rem <= 60) {
-            holder.tvRemaining.setTextColor(context.getResources().getColor(R.color.tier_greylist));
-        } else {
-            holder.tvRemaining.setTextColor(context.getResources().getColor(R.color.tier_whitelist));
-        }
-
-        holder.btnLaunch.setOnClickListener(v -> {
-            AnimUtils.pressFeedback(v, () -> {
-                try {
-                    Intent launchIntent = pm.getLaunchIntentForPackage(item.getPackageName());
-                    if (launchIntent != null) {
-                        context.startActivity(launchIntent);
+        ThemePaletteManager.applyAccentBackground(holder.btnLaunch, 12);
+        holder.btnLaunch.setText("Open");
+        holder.btnLaunch.setOnClickListener(v ->
+                AnimUtils.pressFeedback(v, () -> {
+                    try {
+                        Intent launchIntent = pm.getLaunchIntentForPackage(item.getPackageName());
+                        if (launchIntent != null) {
+                            context.startActivity(launchIntent);
+                        }
+                    } catch (Exception ignored) {
                     }
-                } catch (Exception ignored) {
-                }
-            });
-        });
+                })
+        );
+    }
+
+    private void bindCountdown(ViewHolder holder, AppItem item) {
+        int rem = Math.max(0, item.getQuotaSeconds() - item.getUsedSeconds());
+        String raw = String.format(Locale.US, "%02d:%02d", rem / 60, rem % 60);
+        holder.tvRemaining.setText(BengaliDateFormat.digits(context, raw));
+        if (rem <= 15) {
+            holder.tvRemaining.setTextColor(ContextCompat.getColor(context, R.color.tier_blacklist));
+        } else if (rem <= 60) {
+            holder.tvRemaining.setTextColor(ContextCompat.getColor(context, R.color.tier_greylist));
+        } else {
+            holder.tvRemaining.setTextColor(ContextCompat.getColor(context, R.color.tier_whitelist));
+        }
     }
 
     @Override
@@ -73,8 +99,8 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView tvName, tvRemaining;
-        MaterialButton btnLaunch;
+        final TextView tvName, tvRemaining;
+        final MaterialButton btnLaunch;
 
         ViewHolder(View itemView) {
             super(itemView);

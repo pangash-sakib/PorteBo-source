@@ -1,22 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Rounded 20dp card for app tier items with smooth sliding segmented toggle -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginHorizontal="16dp"
-    android:layout_marginVertical="6dp"
+    android:layout_marginVertical="5dp"
     app:cardBackgroundColor="@color/bg_card"
     app:cardCornerRadius="20dp"
-    app:cardElevation="2dp"
-    app:strokeColor="@color/border_subtle"
+    app:cardElevation="0dp"
+    app:strokeColor="@color/border_card"
     app:strokeWidth="1dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="14dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -28,46 +26,81 @@
                 android:id="@+id/ivAppIcon"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:src="@drawable/ic_logo_porte" />
+                android:src="@drawable/ic_logo_porte_glyph" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
                     android:id="@+id/tvAppName"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:textColor="@color/text_primary"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvAppRole"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <TextView
                 android:id="@+id/tvProtectedBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_pill_indicator"
-                android:paddingLeft="8dp" android:paddingRight="8dp"
-                android:paddingTop="3dp" android:paddingBottom="3dp"
-                android:text="বাদ দেওয়া যাবে না"
+                android:background="@drawable/bg_pill_toggle"
+                android:paddingLeft="10dp"
+                android:paddingTop="4dp"
+                android:paddingRight="10dp"
+                android:paddingBottom="4dp"
+                android:text="Protected"
                 android:textColor="?attr/colorPrimary"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/btnMuteApp"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_pill_toggle"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp">
+
+                <ImageView
+                    android:id="@+id/ivMuteIcon"
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:src="@drawable/ic_notification_bell" />
+
+                <TextView
+                    android:id="@+id/tvMuteLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:text="Mute"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- Requirement 2: Segmented Pill Toggle with Smooth Sliding Indicator View -->
         <FrameLayout
             android:id="@+id/pillToggleContainer"
             android:layout_width="match_parent"
@@ -76,14 +109,12 @@
             android:background="@drawable/bg_pill_toggle"
             android:padding="3dp">
 
-            <!-- Smooth Animated Sliding Pill Highlight -->
             <View
                 android:id="@+id/pillIndicatorView"
                 android:layout_width="100dp"
                 android:layout_height="match_parent"
                 android:background="@drawable/bg_pill_segment_selected" />
 
-            <!-- 3 Pill Segment Clickable Buttons -->
             <LinearLayout
                 android:id="@+id/layoutPillButtons"
                 android:layout_width="match_parent"
@@ -96,9 +127,9 @@
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:gravity="center"
-                    android:text="হোয়াইটলিস্ট"
+                    android:text="Whitelist"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -107,9 +138,9 @@
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:gravity="center"
-                    android:text="গ্রেলিস্ট"
+                    android:text="Greylist"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -118,61 +149,79 @@
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:gravity="center"
-                    android:text="ব্ল্যাকলিস্ট"
+                    android:text="Blacklist"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Greylist Quota Configuration -->
         <LinearLayout
             android:id="@+id/layoutQuotaConfig"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:background="@drawable/bg_pill_toggle"
             android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:paddingLeft="12dp"
+            android:paddingTop="6dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="6dp"
             android:visibility="gone">
 
             <TextView
+                android:id="@+id/tvDailyQuotaLabel"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="দৈনিক ব্যবহারের কোটা:"
+                android:text="Daily quota:"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnQuotaDecrease"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
                 android:padding="0dp"
                 android:text="-"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
-                app:cornerRadius="14dp" />
+                android:textSize="15sp"
+                app:cornerRadius="10dp"
+                app:strokeColor="@color/border_card"
+                app:strokeWidth="1dp" />
 
             <TextView
-                android:id="@+id/tvQuotaValue" android:clickable="true" android:focusable="true"
+                android:id="@+id/tvQuotaValue"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="12dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFeatureSettings="tnum"
                 android:textColor="@color/tier_greylist"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnQuotaIncrease"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
                 android:padding="0dp"
                 android:text="+"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
-                app:cornerRadius="14dp" />
+                android:textSize="15sp"
+                app:cornerRadius="10dp"
+                app:strokeColor="@color/border_card"
+                app:strokeWidth="1dp" />
         </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

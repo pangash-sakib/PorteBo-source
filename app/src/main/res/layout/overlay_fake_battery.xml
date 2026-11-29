@@ -11,28 +11,30 @@
     <TextView
         android:layout_width="96dp"
         android:layout_height="96dp"
-        android:contentDescription="থামার চিহ্ন"
+        android:contentDescription="Stop icon"
         android:gravity="center"
         android:text="✋"
         android:textSize="68sp" />
 
     <TextView
+        android:id="@+id/tvOverlayBlockTitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="28dp"
-        android:id="@+id/tvOverlayBlockTitle"
+        android:layout_marginTop="24dp"
+        android:gravity="center"
         android:text="@string/fake_battery_title"
         android:textColor="#EF4444"
-        android:textSize="22sp"
+        android:textSize="21sp"
         android:textStyle="bold" />
 
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="28dp"
+        android:layout_marginTop="24dp"
         app:cardBackgroundColor="#0D1117"
         app:cardCornerRadius="20dp"
-        app:strokeColor="#261012"
+        app:cardElevation="0dp"
+        app:strokeColor="#2A161B"
         app:strokeWidth="1dp">
 
         <LinearLayout
@@ -43,6 +45,7 @@
             android:padding="20dp">
 
             <TextView
+                android:id="@+id/tvOverlayBlockBoxTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center"
@@ -52,27 +55,31 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvOverlayBlockDesc"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:gravity="center"
-                android:id="@+id/tvOverlayBlockDesc"
-                    android:text="@string/fake_battery_box_desc"
+                android:lineSpacingExtra="2dp"
+                android:text="@string/fake_battery_box_desc"
                 android:textColor="#94A3B8"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnCloseBlockedApp"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginTop="28dp"
+        android:layout_height="50dp"
+        android:layout_marginTop="24dp"
+        android:backgroundTint="@null"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
         android:text="@string/fake_battery_btn_close"
+        android:textAllCaps="false"
         android:textColor="#FFFFFF"
         android:textSize="14sp"
         android:textStyle="bold"
-        app:backgroundTint="?attr/colorPrimary"
+        app:backgroundTint="@null"
         app:cornerRadius="14dp" />
-
 </LinearLayout>

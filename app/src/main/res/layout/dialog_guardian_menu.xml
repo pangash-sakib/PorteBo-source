@@ -20,38 +20,45 @@
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnGuardianChangePin"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="46dp"
         android:layout_marginBottom="8dp"
-        android:text="PIN বদলাও"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:text="Change PIN"
         android:textAllCaps="false"
         android:textColor="@color/text_primary"
-        app:backgroundTint="@color/bg_card"
+        android:textStyle="bold"
         app:cornerRadius="14dp"
-        app:strokeColor="@color/border_subtle"
+        app:strokeColor="@color/border_card"
         app:strokeWidth="1dp" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnGuardianToggle"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="46dp"
         android:layout_marginBottom="8dp"
+        android:backgroundTint="@null"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
         android:textAllCaps="false"
         android:textColor="#FFFFFF"
-        app:backgroundTint="?attr/colorPrimary"
+        android:textStyle="bold"
+        app:backgroundTint="@null"
         app:cornerRadius="14dp" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnGuardianLockNow"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="46dp"
         android:layout_marginBottom="8dp"
-        android:text="এখনই লক করো"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:text="Lock now"
         android:textAllCaps="false"
-        android:textColor="?attr/colorPrimary"
-        app:backgroundTint="@color/bg_card"
+        android:textStyle="bold"
         app:cornerRadius="14dp"
-        app:strokeColor="?attr/colorPrimary"
         app:strokeWidth="1dp" />
-
 </LinearLayout>

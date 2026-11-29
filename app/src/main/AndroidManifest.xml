@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    package="com.sakib.portebo">
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Permissions: Offline-first with network for update/message checks via HttpsURLConnection -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -11,12 +9,10 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" 
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
-    <!-- NEW: Required for muting app notifications (Do Not Disturb access) -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
-    <!-- Package visibility queries for safe external intents -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -33,7 +29,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PorteBo">
 
-        <!-- Main Activity: singleTop to resume without recreation -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
@@ -44,7 +39,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Fullscreen Fake Battery Test Activity (Always Pure AMOLED Black) -->
         <activity
             android:name=".ui.FakeBatteryOverlayActivity"
             android:exported="false"
@@ -66,7 +60,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-        <!-- App Monitor Accessibility Service -->
+
         <service
             android:name=".service.AppMonitorService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
@@ -79,7 +73,16 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-        <!-- Boot Receiver for Alarm and Lockdown Re-scheduling -->
+        <service
+            android:name=".service.PorteBoNotificationListener"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".service.BootReceiver"
             android:enabled="true"
@@ -94,7 +97,5 @@
                 <data android:scheme="package" />
             </intent-filter>
         </receiver>
-
     </application>
-
 </manifest>

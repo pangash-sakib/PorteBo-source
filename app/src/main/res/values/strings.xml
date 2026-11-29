@@ -1,16 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The top app name is intentionally not translated. -->
-    <string name="app_name">পড়তে ব!</string>
-    <string name="app_sub_tag">Porte Bo!</string>
+    <!-- Intentionally kept consistent across locales -->
+    <string name="app_name" translatable="false">পড়তে ব!</string>
+    <string name="app_sub_tag" translatable="false">Porte Bo!</string>
+    <string name="footer_instagram_handle" translatable="false">@pangash.sakib</string>
 
     <string name="nav_home">Home</string>
     <string name="nav_app_tiers">App list</string>
     <string name="nav_routine">Routine</string>
+    <string name="nav_settings">Settings</string>
     <string name="nav_about">About</string>
 
+    <string name="notifications_title">Notifications</string>
+    <string name="dev_inbox_title">Developer Inbox</string>
+
     <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Customize language and appearance</string>
+    <string name="settings_subtitle">Customize language, appearance, and permissions</string>
     <string name="settings_theme_title">Theme</string>
     <string name="settings_theme_desc">Switch between light and dark mode</string>
     <string name="settings_language_title">Language</string>
@@ -23,27 +28,24 @@
     <string name="btn_edit_tiers">Change app rules</string>
     <string name="btn_see_more">See more</string>
     <string name="btn_see_less">See less</string>
-
     <string name="fake_battery_test_banner">Preview stop screen</string>
     <string name="greylist_trackers_title">Greylist timers</string>
     <string name="greylist_trackers_desc">Only the currently open app timer runs. Other app timers remain paused.</string>
 
     <string name="no_cancel_rule_title">NO CANCEL rule</string>
     <string name="no_cancel_rule_desc">Once lockdown starts, it cannot be stopped until the timer finishes.</string>
-
     <string name="daily_focus_title">Daily routine</string>
     <string name="daily_focus_how_it_works">Choose a start and end time, then save the routine.</string>
     <string name="btn_save_routine">Save routine</string>
-
     <string name="btn_1_hour">1 hour</string>
     <string name="btn_2_hour">2 hours</string>
     <string name="btn_4_hour">4 hours</string>
-
+    <string name="quick_lockdown_title">Quick lockdown</string>
+    <string name="quick_lockdown_desc">Choose a duration and start lockdown when you begin studying.</string>
     <string name="instant_study_block_title">Quick lockdown</string>
     <string name="instant_study_block_desc">Choose a duration and start lockdown when you begin studying.</string>
-
     <string name="exam_routine_title">Exam routine</string>
-    <string name="exam_routine_desc">Four hours before each exam, a lockdown starts at 6 PM.</string>
+    <string name="exam_routine_desc">The evening before each exam, a 4-hour lockdown starts at 6 PM.</string>
     <string name="btn_add_exam_date">Add exam</string>
 
     <string name="fake_battery_title">Stop — this app is now closed</string>

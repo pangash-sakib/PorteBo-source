@@ -5,18 +5,23 @@
     <color name="primary_red_dark">#B80710</color>
     <color name="primary_red_glow">#33E50914</color>
 
-    <!-- Light Theme Palette -->
-    <color name="bg_app">#F8FAFC</color>
+    <!-- Light Theme Palette (Matched to Simulation) -->
+    <color name="bg_app">#F4F6FA</color>
     <color name="bg_card">#FFFFFF</color>
-    <color name="bg_card_elevated">#F1F5F9</color>
+    <color name="bg_card_subtle">#F8FAFC</color>
+    <color name="bg_card_elevated">#EDF2F7</color>
     <color name="border_card">#E2E8F0</color>
-    <color name="input_bg">#F5F5F7</color>
+    <color name="divider_subtle">#E8EDF3</color>
+    <color name="border_subtle">#E8EDF3</color>
+    <color name="bg_input">#F1F5F9</color>
+    <color name="input_bg">#F1F5F9</color>
 
     <!-- Floating Pill & Segment Toggles -->
     <color name="bg_floating_nav">#FFFFFF</color>
-    <color name="pill_indicator_bg">#E2E8F0</color>
-    <color name="pill_toggle_bg">#F1F5F9</color>
+    <color name="pill_indicator_bg">#EEF2F6</color>
+    <color name="pill_toggle_bg">#EEF2F6</color>
 
+    <!-- Text Colors -->
     <color name="text_primary">#0F172A</color>
     <color name="text_secondary">#475569</color>
     <color name="text_muted">#94A3B8</color>
@@ -24,10 +29,9 @@
     <!-- Tier Indicators -->
     <color name="tier_whitelist">#10B981</color>
     <color name="tier_greylist">#F59E0B</color>
+    <color name="tier_amber">#F59E0B</color>
     <color name="tier_blacklist">#EF4444</color>
 
-    <!-- AMOLED Pure Black (Always #000000 in both themes) -->
+    <!-- AMOLED Pure Black -->
     <color name="bg_pure_black">#000000</color>
-    <color name="border_subtle">#33475566</color>
-    <color name="tier_amber">#F59E0B</color>
 </resources>
