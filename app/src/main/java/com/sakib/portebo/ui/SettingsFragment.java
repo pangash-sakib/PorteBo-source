@@ -54,20 +54,23 @@ public class SettingsFragment extends Fragment {
     private static final int COLOR_RED = 0xFFEF4444;
 
     private ImageView logoView, eyeComfortBtn, attachImageView, feedbackPreviewView;
-    private View colorPreviewView, devToolsCard, aboutExpandedLayout, feedbackCard, previewRow;
+    private View colorPreviewView, messagesExpandedLayout, devToolsCard, aboutExpandedLayout, feedbackCard, previewRow;
     private AnimatedThemeToggleView themeToggle;
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
-    private MaterialButton allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn;
+    private MaterialButton allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn;
     private MaterialButton devDebugBtn, devInboxBtn, devPublishBtn, devLogoutBtn;
     private MaterialButton sendFeedbackBtn, collapseAboutBtn, checkUpdatesBtn;
     private TextView settingsTitle, settingsSubtitle, themeTitle, themeDesc, langTitle, langDesc;
     private TextView appColorTitle, appColorDesc, permTitle, permDesc, permLockedBadge, mutePermLabel;
     private TextView accStatus, overlayStatus, muteStatus, devToolsTitle;
+    private TextView messagesTitle, messagesSubtitle, messagesLockedBadge, messagesChevron;
+    private TextView greyWarningLabel, blackWarningLabel, doomscrollLabel;
     private TextView aboutTitle, aboutSubtitle, aboutChevron, versionPill;
     private TextView guideWhiteTitle, guideWhiteDesc, guideGreyTitle, guideGreyDesc, guideBlackTitle, guideBlackDesc;
     private TextView feedbackTitle, chipIssue, chipSuggestion, chipFeedback, imageHint, removeImageBtn, footerInstagram;
-    private EditText feedbackInput;
+    private EditText greyWarningInput, blackWarningInput, doomscrollInput, feedbackInput;
 
+    private boolean messagesExpanded = false;
     private boolean aboutExpanded = false;
     private boolean languageSwitching = false;
     private String selectedCategory = "";
@@ -97,6 +100,7 @@ public class SettingsFragment extends Fragment {
         setupLanguageButtons();
         setupColorPicker();
         setupPermissions();
+        setupMessagesSection(v);
         setupDevTools();
         setupAboutAndFeedback(v);
         setupUpdateCheck();
@@ -135,6 +139,19 @@ public class SettingsFragment extends Fragment {
         allowAccessibilityBtn = v.findViewById(R.id.btnAllowAccessibility);
         allowOverlayBtn = v.findViewById(R.id.btnAllowOverlay);
         allowMuteBtn = v.findViewById(R.id.btnAllowNotificationMute);
+
+        messagesTitle = v.findViewById(R.id.tvMessagesTitle);
+        messagesSubtitle = v.findViewById(R.id.tvMessagesSubtitle);
+        messagesLockedBadge = v.findViewById(R.id.tvMessagesLockedBadge);
+        messagesChevron = v.findViewById(R.id.tvMessagesChevron);
+        messagesExpandedLayout = v.findViewById(R.id.layoutMessagesExpanded);
+        greyWarningLabel = v.findViewById(R.id.tvGreylistWarningLabel);
+        blackWarningLabel = v.findViewById(R.id.tvBlacklistWarningLabel);
+        doomscrollLabel = v.findViewById(R.id.tvDoomscrollQuestionLabel);
+        greyWarningInput = v.findViewById(R.id.etGreylistWarning);
+        blackWarningInput = v.findViewById(R.id.etBlacklistWarning);
+        doomscrollInput = v.findViewById(R.id.etDoomscrollQuestion);
+        saveWarningsBtn = v.findViewById(R.id.btnSaveWarnings);
 
         devToolsCard = v.findViewById(R.id.cardDevTools);
         devToolsTitle = v.findViewById(R.id.tvDevToolsTitle);
@@ -283,6 +300,53 @@ public class SettingsFragment extends Fragment {
         });
     }
 
+    private void setupMessagesSection(View root) {
+        loadWarningInputs();
+        View header = root.findViewById(R.id.rowMessagesHeader);
+        if (header != null) {
+            header.setOnClickListener(v -> {
+                messagesExpanded = !messagesExpanded;
+                if (messagesExpandedLayout != null) {
+                    messagesExpandedLayout.setVisibility(messagesExpanded ? View.VISIBLE : View.GONE);
+                }
+                if (messagesChevron != null) {
+                    messagesChevron.setText(messagesExpanded ? "⌃" : "⌄");
+                }
+            });
+        }
+        if (saveWarningsBtn != null) {
+            saveWarningsBtn.setOnClickListener(v -> {
+                if (!ParentControlManager.requireEditAccess(requireContext())) return;
+                if (greyWarningInput != null) {
+                    PrefsManager.saveGreylistWarning(greyWarningInput.getText().toString());
+                }
+                if (blackWarningInput != null) {
+                    PrefsManager.saveBlacklistWarning(blackWarningInput.getText().toString());
+                }
+                if (doomscrollInput != null) {
+                    PrefsManager.saveDoomscrollQuestion(doomscrollInput.getText().toString());
+                }
+                Toast.makeText(
+                        requireContext(),
+                        LanguageManager.text(requireContext(), "Warning messages saved.", "মেসেজ Save হয়েছে।"),
+                        Toast.LENGTH_SHORT
+                ).show();
+            });
+        }
+    }
+
+    private void loadWarningInputs() {
+        if (greyWarningInput != null && !greyWarningInput.hasFocus()) {
+            greyWarningInput.setText(PrefsManager.getGreylistWarning());
+        }
+        if (blackWarningInput != null && !blackWarningInput.hasFocus()) {
+            blackWarningInput.setText(PrefsManager.getBlacklistWarning());
+        }
+        if (doomscrollInput != null && !doomscrollInput.hasFocus()) {
+            doomscrollInput.setText(PrefsManager.getDoomscrollQuestion());
+        }
+    }
+
     private void setupDevTools() {
         devDebugBtn.setOnClickListener(v -> showDebugLogDialog());
         devInboxBtn.setOnClickListener(v -> startActivity(new Intent(requireContext(), DevInboxActivity.class)));
@@ -354,6 +418,9 @@ public class SettingsFragment extends Fragment {
         ThemePaletteManager.applyLogo(logoView, 18);
         ThemePaletteManager.applyAccentBackground(colorPreviewView, 12);
         ThemePaletteManager.applyAccentOutline(chooseColorBtn, 1, 14);
+        if (saveWarningsBtn != null) {
+            ThemePaletteManager.applyAccentBackground(saveWarningsBtn, 12);
+        }
         ThemePaletteManager.applyAccentBackground(devPublishBtn, 14);
         ThemePaletteManager.applyNeutralOutline(devDebugBtn, 14);
         ThemePaletteManager.applyNeutralOutline(devInboxBtn, 14);
@@ -395,6 +462,45 @@ public class SettingsFragment extends Fragment {
         ));
         permLockedBadge.setText(LanguageManager.text(requireContext(), "Locked", "Guardian লক"));
         mutePermLabel.setText(LanguageManager.text(requireContext(), "Mute notifications", "Notification মিউট"));
+
+        if (messagesTitle != null) {
+            messagesTitle.setText(LanguageManager.text(requireContext(), "Block & warning messages", "সতর্কতা ও Block মেসেজ"));
+        }
+        if (messagesSubtitle != null) {
+            messagesSubtitle.setText(LanguageManager.text(
+                    requireContext(),
+                    "Customize time-up, block, and check-in prompts",
+                    "টাইম শেষ, Block ও চেক-ইন মেসেজ ঠিক করো"
+            ));
+        }
+        if (messagesLockedBadge != null) {
+            messagesLockedBadge.setText(LanguageManager.text(requireContext(), "Locked", "Guardian লক"));
+        }
+        if (greyWarningLabel != null) {
+            greyWarningLabel.setText(LanguageManager.text(requireContext(), "Time-up message", "টাইম শেষের মেসেজ"));
+        }
+        if (blackWarningLabel != null) {
+            blackWarningLabel.setText(LanguageManager.text(requireContext(), "Block message", "Block মেসেজ"));
+        }
+        if (doomscrollLabel != null) {
+            doomscrollLabel.setText(LanguageManager.text(requireContext(), "Check-in prompt", "চেক-ইন প্রশ্ন"));
+        }
+        if (greyWarningInput != null) {
+            greyWarningInput.setHint(LanguageManager.text(requireContext(), "Time-up message", "টাইম শেষের মেসেজ"));
+        }
+        if (blackWarningInput != null) {
+            blackWarningInput.setHint(LanguageManager.text(requireContext(), "Block message", "Block মেসেজ"));
+        }
+        if (doomscrollInput != null) {
+            doomscrollInput.setHint(LanguageManager.text(
+                    requireContext(),
+                    "Check-in prompt (e.g., Are you doomscrolling?)",
+                    "চেক-ইন প্রশ্ন (যেমন: তুমি কি অকারণে Scroll করছো?)"
+            ));
+        }
+        if (saveWarningsBtn != null) {
+            saveWarningsBtn.setText(LanguageManager.text(requireContext(), "Save messages", "মেসেজ Save করো"));
+        }
 
         devToolsTitle.setText(LanguageManager.text(requireContext(), "Developer tools", "Developer টুলস"));
         devDebugBtn.setText(LanguageManager.text(requireContext(), "Debug log", "Debug লগ"));
@@ -512,6 +618,14 @@ public class SettingsFragment extends Fragment {
         setPermEnabled(allowAccessibilityBtn, edit);
         setPermEnabled(allowOverlayBtn, edit);
         setPermEnabled(allowMuteBtn, edit);
+
+        if (messagesLockedBadge != null) {
+            messagesLockedBadge.setVisibility(edit ? View.GONE : View.VISIBLE);
+        }
+        setPermEnabled(greyWarningInput, edit);
+        setPermEnabled(blackWarningInput, edit);
+        setPermEnabled(doomscrollInput, edit);
+        setPermEnabled(saveWarningsBtn, edit);
     }
 
     private void setPermEnabled(View view, boolean enabled) {
@@ -933,6 +1047,7 @@ public class SettingsFragment extends Fragment {
     public void onResume() {
         super.onResume();
         applyBrandingAndCopy();
+        loadWarningInputs();
         refreshPermissionStatus();
         refreshAccess();
         refreshDevVisibility();

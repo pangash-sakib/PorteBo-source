@@ -8,7 +8,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.TextView;
-import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -18,7 +17,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.AppTierManager;
-import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.ui.adapter.AppPickerAdapter;
@@ -31,9 +29,9 @@ public class AppTiersFragment extends Fragment {
     private AppTierAdapter adapter;
     private TextView title, all, w, g, b;
     private int whiteCount, greyCount, blackCount;
-    private EditText search, greyWarning, blackWarning, doomscrollQuestion;
+    private EditText search;
     private AppItem.Tier selectedTier;
-    private MaterialButton addAppButton, saveWarningsButton;
+    private MaterialButton addAppButton;
 
     @Nullable
     @Override
@@ -46,31 +44,7 @@ public class AppTiersFragment extends Fragment {
         g = r.findViewById(R.id.tvCountGreylist);
         b = r.findViewById(R.id.tvCountBlacklist);
         search = r.findViewById(R.id.etSearchApps);
-        greyWarning = r.findViewById(R.id.etGreylistWarning);
-        blackWarning = r.findViewById(R.id.etBlacklistWarning);
-        doomscrollQuestion = r.findViewById(R.id.etDoomscrollQuestion);
-        saveWarningsButton = r.findViewById(R.id.btnSaveWarnings);
         addAppButton = r.findViewById(R.id.btnAddNewApp);
-
-        greyWarning.setText(PrefsManager.getGreylistWarning());
-        blackWarning.setText(PrefsManager.getBlacklistWarning());
-        if (doomscrollQuestion != null) {
-            doomscrollQuestion.setText(PrefsManager.getDoomscrollQuestion());
-        }
-
-        saveWarningsButton.setOnClickListener(v -> {
-            if (!ParentControlManager.requireEditAccess(requireContext())) return;
-            PrefsManager.saveGreylistWarning(greyWarning.getText().toString());
-            PrefsManager.saveBlacklistWarning(blackWarning.getText().toString());
-            if (doomscrollQuestion != null) {
-                PrefsManager.saveDoomscrollQuestion(doomscrollQuestion.getText().toString());
-            }
-            Toast.makeText(
-                    requireContext(),
-                    LanguageManager.text(requireContext(), "Warning messages saved.", "মেসেজ Save হয়েছে।"),
-                    Toast.LENGTH_SHORT
-            ).show();
-        });
 
         addAppButton.setOnClickListener(v -> {
             if (ParentControlManager.requireEditAccess(requireContext())) {
@@ -111,19 +85,8 @@ public class AppTiersFragment extends Fragment {
     private void applyBrandingAndCopy() {
         if (!isAdded()) return;
         ThemePaletteManager.applyAccentBackground(addAppButton, 12);
-        ThemePaletteManager.applyNeutralOutline(saveWarningsButton, 12);
         title.setText(LanguageManager.text(requireContext(), "Manage app rules", "App-এর Rule ঠিক করো"));
         search.setHint(LanguageManager.text(requireContext(), "Search apps", "App সার্চ করো"));
-        greyWarning.setHint(LanguageManager.text(requireContext(), "Time-up message", "টাইম শেষের মেসেজ"));
-        blackWarning.setHint(LanguageManager.text(requireContext(), "Block message", "Block মেসেজ"));
-        if (doomscrollQuestion != null) {
-            doomscrollQuestion.setHint(LanguageManager.text(
-                    requireContext(),
-                    "Check-in prompt (e.g., Are you doomscrolling?)",
-                    "চেক-ইন প্রশ্ন (যেমন: তুমি কি অকারণে Scroll করছো?)"
-            ));
-        }
-        saveWarningsButton.setText(LanguageManager.text(requireContext(), "Save messages", "মেসেজ Save করো"));
         addAppButton.setText(LanguageManager.text(requireContext(), "Add app", "App অ্যাড করো"));
     }
 
@@ -146,17 +109,10 @@ public class AppTiersFragment extends Fragment {
     private void applyAccess() {
         if (!isAdded()) return;
         boolean edit = ParentControlManager.canEdit(requireContext());
-        if (saveWarningsButton != null) {
-            saveWarningsButton.setEnabled(edit);
-            saveWarningsButton.setAlpha(edit ? 1f : 0.45f);
-        }
         if (addAppButton != null) {
             addAppButton.setEnabled(edit);
             addAppButton.setAlpha(edit ? 1f : 0.45f);
         }
-        if (greyWarning != null) greyWarning.setEnabled(edit);
-        if (blackWarning != null) blackWarning.setEnabled(edit);
-        if (doomscrollQuestion != null) doomscrollQuestion.setEnabled(edit);
         if (adapter != null) adapter.setEditingEnabled(edit);
     }
 
