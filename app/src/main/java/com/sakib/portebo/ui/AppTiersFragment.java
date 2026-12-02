@@ -206,7 +206,9 @@ public class AppTiersFragment extends Fragment {
         else if (newTier == AppItem.Tier.GREYLIST) greyCount++;
         else blackCount++;
 
-        adapter.setTierFilter(selectedTier);
+        if (selectedTier != null && newTier != selectedTier) {
+            adapter.removeItemOutsideFilter(selectedTier);
+        }
         drawCounts(AppTierManager.getAllApps().size());
     }
 

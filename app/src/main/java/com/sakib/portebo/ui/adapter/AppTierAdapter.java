@@ -34,8 +34,10 @@ import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.IconCache;
 import com.sakib.portebo.util.NotificationMuteHelper;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> {
     public interface TierChangeListener {
@@ -45,6 +47,8 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     private final Context c;
     private final List<AppItem> all = new ArrayList<>();
     private final List<AppItem> shown = new ArrayList<>();
+    private final Map<String, Long> stableIds = new HashMap<>();
+    private long nextStableId = 1L;
     private final TierChangeListener changed;
     private String query = "";
     private AppItem.Tier tierFilter;
@@ -53,11 +57,23 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     public AppTierAdapter(Context c, List<AppItem> a, TierChangeListener changed) {
         this.c = c;
         this.changed = changed;
+        setHasStableIds(true);
         updateData(a);
     }
 
     public AppTierAdapter(Context c, List<AppItem> a) {
         this(c, a, null);
+    }
+
+    @Override
+    public long getItemId(int position) {
+        String pkg = shown.get(position).getPackageName();
+        Long id = stableIds.get(pkg);
+        if (id == null) {
+            id = nextStableId++;
+            stableIds.put(pkg, id);
+        }
+        return id;
     }
 
     public void updateData(List<AppItem> a) {
@@ -76,7 +92,18 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         applyFilters();
     }
 
+    public void removeItemOutsideFilter(AppItem.Tier filter) {
+        if (filter == null) return;
+        for (int i = shown.size() - 1; i >= 0; i--) {
+            if (shown.get(i).getTier() != filter) {
+                shown.remove(i);
+                notifyItemRemoved(i);
+            }
+        }
+    }
+
     public void setEditingEnabled(boolean enabled) {
+        if (editingEnabled == enabled) return;
         editingEnabled = enabled;
         notifyDataSetChanged();
     }
@@ -113,8 +140,16 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         h.role.setText(a.getRole(c));
         IconCache.load(c, a.getPackageName(), h.icon);
 
-        ThemePaletteManager.applyAccentBackground(h.indicator, 13);
-        ThemePaletteManager.applyAccentText(h.protectedBadge);
+        String accentKey = ThemePaletteManager.isGradientMode(c)
+                + ":" + ThemePaletteManager.resolvePrimaryColor(c)
+                + ":" + ThemePaletteManager.resolveSecondaryGradientColor(c)
+                + ":" + ThemePaletteManager.getGradientAngle(c)
+                + ":" + ThemePaletteManager.isEyeComfortEnabled(c);
+        if (!accentKey.equals(h.accentKey)) {
+            h.accentKey = accentKey;
+            ThemePaletteManager.applyAccentBackground(h.indicator, 13);
+            ThemePaletteManager.applyAccentText(h.protectedBadge);
+        }
 
         if (a.isProtected()) {
             h.protectedBadge.setVisibility(View.VISIBLE);
@@ -163,17 +198,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         h.grey.setOnClickListener(v -> setTier(h, a, AppItem.Tier.GREYLIST, 1));
         h.black.setOnClickListener(v -> setTier(h, a, AppItem.Tier.BLACKLIST, 2));
 
-        int ix = index(a.getTier());
-        h.pill.post(() -> {
-            if (h.bound != a) return;
-            int w = (h.pill.getWidth() - h.pill.getPaddingLeft() - h.pill.getPaddingRight()) / 3;
-            ViewGroup.LayoutParams lp = h.indicator.getLayoutParams();
-            if (w > 0 && lp.width != w) {
-                lp.width = w;
-                h.indicator.setLayoutParams(lp);
-            }
-            h.indicator.setTranslationX(ix * w);
-        });
+        positionIndicator(h, a, index(a.getTier()));
         color(h, a.getTier());
 
         h.quotaLabel.setText(LanguageManager.text(c, "Daily quota:", "ডেইলি টাইম:"));
@@ -186,17 +211,41 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             int n = Math.max(60, a.getQuotaSeconds() - 60);
             a.setQuotaSeconds(n);
             AppTierManager.saveTiersDebounced(c);
-            int p = h.getBindingAdapterPosition();
-            if (p != RecyclerView.NO_POSITION) notifyItemChanged(p);
+            AppMonitorService.onQuotaChanged(c, a.getPackageName());
+            h.quotaValue.setText(formatMinutes(a.getQuotaSeconds() / 60));
         });
         h.inc.setOnClickListener(v -> {
             if (!canEdit()) return;
             int n = Math.min(10800, a.getQuotaSeconds() + 60);
             a.setQuotaSeconds(n);
             AppTierManager.saveTiersDebounced(c);
-            int p = h.getBindingAdapterPosition();
-            if (p != RecyclerView.NO_POSITION) notifyItemChanged(p);
+            AppMonitorService.onQuotaChanged(c, a.getPackageName());
+            h.quotaValue.setText(formatMinutes(a.getQuotaSeconds() / 60));
         });
+    }
+
+    private void positionIndicator(Holder h, AppItem a, int ix) {
+        int available = h.pill.getWidth() - h.pill.getPaddingLeft() - h.pill.getPaddingRight();
+        if (available > 0) {
+            int w = available / 3;
+            ViewGroup.LayoutParams lp = h.indicator.getLayoutParams();
+            if (w > 0 && lp.width != w) {
+                lp.width = w;
+                h.indicator.setLayoutParams(lp);
+            }
+            h.indicator.setTranslationX(ix * w);
+        } else {
+            h.pill.post(() -> {
+                if (h.bound != a) return;
+                int w = (h.pill.getWidth() - h.pill.getPaddingLeft() - h.pill.getPaddingRight()) / 3;
+                ViewGroup.LayoutParams lp = h.indicator.getLayoutParams();
+                if (w > 0 && lp.width != w) {
+                    lp.width = w;
+                    h.indicator.setLayoutParams(lp);
+                }
+                h.indicator.setTranslationX(ix * w);
+            });
+        }
     }
 
     private void styleMutePill(Holder h, boolean muted) {
@@ -271,8 +320,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             }
             AppTierManager.saveTiersDebounced(c);
             AppMonitorService.onQuotaChanged(c, app.getPackageName());
-            int position = holder.getBindingAdapterPosition();
-            if (position != RecyclerView.NO_POSITION) notifyItemChanged(position);
+            if (holder.bound == app) {
+                holder.quotaValue.setText(formatMinutes(app.getQuotaSeconds() / 60));
+            }
             dialog.dismiss();
         }));
 
@@ -303,7 +353,13 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         AppItem.Tier old = a.getTier();
         AppTierManager.setTier(c, a.getPackageName(), t);
         int w = (h.pill.getWidth() - h.pill.getPaddingLeft() - h.pill.getPaddingRight()) / 3;
+        ViewGroup.LayoutParams lp = h.indicator.getLayoutParams();
+        if (w > 0 && lp.width != w) {
+            lp.width = w;
+            h.indicator.setLayoutParams(lp);
+        }
         float x = ix * w;
+        h.indicator.animate().cancel();
         if (AnimUtils.areAnimationsEnabled(c)) {
             h.indicator.animate()
                     .translationX(x)
@@ -326,6 +382,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
 
     static class Holder extends RecyclerView.ViewHolder {
         AppItem bound;
+        String accentKey;
         final ImageView icon, muteIcon;
         final TextView name, role, protectedBadge, muteLabel, white, grey, black, quotaLabel, quotaValue;
         final FrameLayout pill;
