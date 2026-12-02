@@ -3,6 +3,7 @@ package com.sakib.portebo.overlay;
 import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.Handler;
@@ -40,6 +41,12 @@ public final class OverlayManager {
     private boolean doomscrollAttached;
     private OverlayState state = OverlayState.NONE;
 
+    private int blockGen = 0;
+    private int doomscrollGen = 0;
+    private int bubbleGen = 0;
+    private Runnable delayedBlockHide;
+    private Runnable cooldownTicker;
+
     private OverlayManager(Context context) {
         appContext = context.getApplicationContext();
         service = context instanceof AccessibilityService ? (AccessibilityService) context : AppMonitorService.getInstance();
@@ -69,9 +76,9 @@ public final class OverlayManager {
                 -1,
                 -1,
                 type,
-                WindowManager.LayoutParams.FLAG_FULLSCREEN
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_FULLSCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
         );
         p.gravity = Gravity.CENTER;
@@ -83,7 +90,8 @@ public final class OverlayManager {
                 -1,
                 -1,
                 type,
-                WindowManager.LayoutParams.FLAG_FULLSCREEN
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_FULLSCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
         );
@@ -92,13 +100,20 @@ public final class OverlayManager {
     }
 
     public void showBlacklistOverlay(String name, String warning, Runnable attached) {
+        final int dGen = ++doomscrollGen;
+        final int bGen = ++blockGen;
         main.post(() -> {
-            hideDoomscrollInternal();
-            showBlockOnMain(name, warning, attached);
+            if (dGen == doomscrollGen) {
+                hideDoomscrollInternal();
+            }
+            if (bGen == blockGen) {
+                showBlockOnMain(name, warning, attached);
+            }
         });
     }
 
     private void showBlockOnMain(String name, String warning, Runnable attached) {
+        cancelDelayedBlockHide();
         try {
             if (blockView == null) {
                 ContextThemeWrapper themed = new ContextThemeWrapper(
@@ -107,6 +122,8 @@ public final class OverlayManager {
                 );
                 blockView = LayoutInflater.from(themed).inflate(R.layout.overlay_fake_battery, null);
             }
+            blockView.setClickable(true);
+            blockView.setFocusable(false);
             setBlockText(blockView, name, warning);
             if (blockAttached) {
                 View target = fallbackView != null ? fallbackView : blockView;
@@ -120,7 +137,7 @@ public final class OverlayManager {
                     blockWm = swm;
                     markAttached(name, attached);
                     return;
-                } catch (WindowManager.BadTokenException | SecurityException ex) {
+                } catch (WindowManager.BadTokenException | SecurityException | IllegalStateException ex) {
                     DebugLog.add("OVERLAY accessibility add failed package=" + name
                             + " lockdown=" + (LockdownManager.isLockdownActive(appContext) ? "yes" : "no")
                             + " exception=" + ex.getClass().getSimpleName() + ": " + ex.getMessage());
@@ -132,7 +149,7 @@ public final class OverlayManager {
                 blockWm = awm;
                 markAttached(name, attached);
                 return;
-            } catch (WindowManager.BadTokenException | SecurityException ex) {
+            } catch (WindowManager.BadTokenException | SecurityException | IllegalStateException ex) {
                 DebugLog.add("OVERLAY app-window add failed package=" + name
                         + " lockdown=" + (LockdownManager.isLockdownActive(appContext) ? "yes" : "no")
                         + " exception=" + ex.getClass().getSimpleName() + ": " + ex.getMessage());
@@ -185,6 +202,8 @@ public final class OverlayManager {
             root.setOrientation(LinearLayout.VERTICAL);
             root.setGravity(Gravity.CENTER);
             root.setBackgroundColor(0xFF000000);
+            root.setClickable(true);
+            root.setFocusable(false);
             int pad = ThemePaletteManager.dpToPx(appContext, 28);
             root.setPadding(pad, pad, pad, pad);
             TextView title = new TextView(themed);
@@ -234,15 +253,19 @@ public final class OverlayManager {
             Runnable onYes,
             Runnable onNo
     ) {
-        main.post(() -> showDoomscrollOnMain(
-                appName,
-                remainingSeconds,
-                remainingNoSkips,
-                cooldownSecondsLeft,
-                question,
-                onYes,
-                onNo
-        ));
+        final int gen = ++doomscrollGen;
+        main.post(() -> {
+            if (gen != doomscrollGen) return;
+            showDoomscrollOnMain(
+                    appName,
+                    remainingSeconds,
+                    remainingNoSkips,
+                    cooldownSecondsLeft,
+                    question,
+                    onYes,
+                    onNo
+            );
+        });
     }
 
     private void showDoomscrollOnMain(
@@ -255,17 +278,20 @@ public final class OverlayManager {
             Runnable onNo
     ) {
         try {
-            if (doomscrollView == null) {
+            if (doomscrollView == null || (!doomscrollAttached && doomscrollView.isAttachedToWindow())) {
                 ContextThemeWrapper themed = new ContextThemeWrapper(
                         service != null ? service : appContext,
                         ThemePaletteManager.getSelectedThemeStyle(appContext)
                 );
                 doomscrollView = LayoutInflater.from(themed).inflate(R.layout.overlay_doomscroll_check, null);
             }
+            doomscrollView.setClickable(true);
+            doomscrollView.setFocusable(false);
             bindDoomscrollView(doomscrollView, appName, remainingSeconds, remainingNoSkips, cooldownSecondsLeft, question, onYes, onNo);
-            if (doomscrollAttached) {
+            if (doomscrollAttached && doomscrollView.isAttachedToWindow()) {
                 return;
             }
+            doomscrollAttached = false;
             WindowManager swm = serviceWm();
             if (swm != null) {
                 try {
@@ -273,9 +299,9 @@ public final class OverlayManager {
                     doomscrollWm = swm;
                     doomscrollAttached = true;
                     state = OverlayState.DOOMSCROLL;
-                    DebugLog.add("DOOMSCROLL overlay attached app=" + appName + " noLeft=" + remainingNoSkips);
+                    DebugLog.add("DOOMSCROLL overlay attached app=" + appName + " cooldown=" + cooldownSecondsLeft + "s noLeft=" + remainingNoSkips);
                     return;
-                } catch (WindowManager.BadTokenException | SecurityException ex) {
+                } catch (WindowManager.BadTokenException | SecurityException | IllegalStateException ex) {
                     DebugLog.add("DOOMSCROLL accessibility add failed exception=" + ex.getClass().getSimpleName());
                 }
             }
@@ -284,8 +310,9 @@ public final class OverlayManager {
             doomscrollWm = awm;
             doomscrollAttached = true;
             state = OverlayState.DOOMSCROLL;
-            DebugLog.add("DOOMSCROLL app-window attached app=" + appName + " noLeft=" + remainingNoSkips);
+            DebugLog.add("DOOMSCROLL app-window attached app=" + appName + " cooldown=" + cooldownSecondsLeft + "s noLeft=" + remainingNoSkips);
         } catch (Exception ex) {
+            doomscrollAttached = false;
             DebugLog.add("DOOMSCROLL overlay failed exception=" + ex.getClass().getSimpleName() + ": " + ex.getMessage());
         }
     }
@@ -300,11 +327,10 @@ public final class OverlayManager {
             Runnable onYes,
             Runnable onNo
     ) {
+        cancelCooldownTicker();
+
         TextView appLabel = root.findViewById(R.id.tvDoomscrollAppLabel);
-        TextView cooldownBadge = root.findViewById(R.id.tvDoomscrollCooldown);
         TextView questionTv = root.findViewById(R.id.tvDoomscrollQuestion);
-        TextView skipsTv = root.findViewById(R.id.tvDoomscrollSkipsInfo);
-        MaterialButton noBtn = root.findViewById(R.id.btnDoomscrollNo);
         MaterialButton yesBtn = root.findViewById(R.id.btnDoomscrollYes);
 
         int sec = Math.max(0, remainingSeconds);
@@ -319,6 +345,46 @@ public final class OverlayManager {
             ));
         }
 
+        if (questionTv != null) {
+            String q = (question != null && !question.trim().isEmpty())
+                    ? question.trim()
+                    : PrefsManager.getDoomscrollQuestion();
+            questionTv.setText(q);
+        }
+
+        if (yesBtn != null) {
+            ThemePaletteManager.applyAccentBackground(yesBtn, 14);
+            yesBtn.setTextColor(0xFFFFFFFF);
+            yesBtn.setText(LanguageManager.text(appContext, "Yes · Close app", "Yes · বন্ধ করো"));
+            yesBtn.setOnClickListener(v -> {
+                if (onYes != null) onYes.run();
+            });
+        }
+
+        updateDoomscrollCooldownUi(root, Math.max(0, cooldownSecondsLeft), remainingNoSkips, onNo);
+
+        if (cooldownSecondsLeft > 0) {
+            final int[] remainingCd = { cooldownSecondsLeft };
+            cooldownTicker = new Runnable() {
+                @Override
+                public void run() {
+                    if (!doomscrollAttached || doomscrollView != root) return;
+                    remainingCd[0] = Math.max(0, remainingCd[0] - 1);
+                    updateDoomscrollCooldownUi(root, remainingCd[0], remainingNoSkips, onNo);
+                    if (remainingCd[0] > 0) {
+                        main.postDelayed(this, 1000L);
+                    }
+                }
+            };
+            main.postDelayed(cooldownTicker, 1000L);
+        }
+    }
+
+    private void updateDoomscrollCooldownUi(View root, int cooldownSecondsLeft, int remainingNoSkips, Runnable onNo) {
+        TextView cooldownBadge = root.findViewById(R.id.tvDoomscrollCooldown);
+        TextView skipsTv = root.findViewById(R.id.tvDoomscrollSkipsInfo);
+        MaterialButton noBtn = root.findViewById(R.id.btnDoomscrollNo);
+
         if (cooldownBadge != null) {
             if (cooldownSecondsLeft > 0) {
                 cooldownBadge.setVisibility(View.VISIBLE);
@@ -332,15 +398,14 @@ public final class OverlayManager {
             }
         }
 
-        if (questionTv != null) {
-            String q = (question != null && !question.trim().isEmpty())
-                    ? question.trim()
-                    : PrefsManager.getDoomscrollQuestion();
-            questionTv.setText(q);
-        }
-
         if (skipsTv != null) {
-            if (remainingNoSkips > 0) {
+            if (cooldownSecondsLeft > 0) {
+                skipsTv.setText(LanguageManager.text(
+                        appContext,
+                        "Wait " + cooldownSecondsLeft + "s before continuing, or tap Yes to close.",
+                        "আরও " + BengaliDateFormat.digits(appContext, String.valueOf(cooldownSecondsLeft)) + " সেকেন্ড অপেক্ষা করো অথবা Yes ট্যাপ করে বন্ধ করো।"
+                ));
+            } else if (remainingNoSkips > 0) {
                 skipsTv.setText(LanguageManager.text(
                         appContext,
                         "You can tap \"No\" " + remainingNoSkips + " more " + (remainingNoSkips == 1 ? "time" : "times") + " today.",
@@ -357,55 +422,79 @@ public final class OverlayManager {
 
         if (noBtn != null) {
             ThemePaletteManager.applyNeutralOutline(noBtn, 14);
-            noBtn.setTextColor(0xFFF8FAFC);
-            noBtn.setText(LanguageManager.text(
-                    appContext,
-                    "No (" + remainingNoSkips + " left)",
-                    "No (" + BengaliDateFormat.digits(appContext, String.valueOf(remainingNoSkips)) + ")"
-            ));
-            boolean canSkip = remainingNoSkips > 0;
+            noBtn.setBackgroundTintList(ColorStateList.valueOf(0xFF151E2E));
+            noBtn.setStrokeColor(ColorStateList.valueOf(0xFF334155));
+            boolean canSkip = remainingNoSkips > 0 && cooldownSecondsLeft <= 0;
             noBtn.setEnabled(canSkip);
-            noBtn.setAlpha(canSkip ? 1f : 0.35f);
+            noBtn.setAlpha(canSkip ? 1f : 0.40f);
+            noBtn.setTextColor(canSkip ? 0xFFF8FAFC : 0xFF94A3B8);
+            if (cooldownSecondsLeft > 0) {
+                noBtn.setText(LanguageManager.text(
+                        appContext,
+                        "Wait (" + cooldownSecondsLeft + "s)",
+                        "অপেক্ষা (" + BengaliDateFormat.digits(appContext, String.valueOf(cooldownSecondsLeft)) + "s)"
+                ));
+            } else {
+                noBtn.setText(LanguageManager.text(
+                        appContext,
+                        "No (" + remainingNoSkips + " left)",
+                        "No (" + BengaliDateFormat.digits(appContext, String.valueOf(remainingNoSkips)) + ")"
+                ));
+            }
             noBtn.setOnClickListener(v -> {
                 if (canSkip && onNo != null) onNo.run();
             });
         }
+    }
 
-        if (yesBtn != null) {
-            ThemePaletteManager.applyAccentBackground(yesBtn, 14);
-            yesBtn.setTextColor(0xFFFFFFFF);
-            yesBtn.setText(LanguageManager.text(appContext, "Yes · Close app", "Yes · বন্ধ করো"));
-            yesBtn.setOnClickListener(v -> {
-                if (onYes != null) onYes.run();
-            });
+    private void cancelCooldownTicker() {
+        if (cooldownTicker != null) {
+            main.removeCallbacks(cooldownTicker);
+            cooldownTicker = null;
         }
     }
 
     public void hideDoomscrollOverlay() {
-        main.post(this::hideDoomscrollInternal);
+        final int gen = ++doomscrollGen;
+        main.post(() -> {
+            if (gen == doomscrollGen) {
+                hideDoomscrollInternal();
+            }
+        });
     }
 
     private void hideDoomscrollInternal() {
-        if (doomscrollAttached && doomscrollView != null) {
+        cancelCooldownTicker();
+        if (doomscrollView != null && (doomscrollAttached || doomscrollView.isAttachedToWindow())) {
             try {
-                if (doomscrollWm != null) doomscrollWm.removeView(doomscrollView);
+                if (doomscrollWm != null) doomscrollWm.removeViewImmediate(doomscrollView);
             } catch (Exception ignored) { }
-            doomscrollAttached = false;
-            doomscrollWm = null;
-            if (state == OverlayState.DOOMSCROLL) state = OverlayState.NONE;
+        }
+        doomscrollAttached = false;
+        doomscrollWm = null;
+        doomscrollView = null;
+        if (state == OverlayState.DOOMSCROLL) {
+            state = bubble != null ? OverlayState.BUBBLE : OverlayState.NONE;
         }
     }
 
     public boolean isDoomscrollVisible() {
-        return doomscrollAttached;
+        return doomscrollAttached && doomscrollView != null && doomscrollView.isAttachedToWindow();
+    }
+
+    public boolean isFloatingBubbleVisible() {
+        return bubble != null && bubble.isAttachedToWindow();
     }
 
     public void showFloatingTimerBubble(AppItem app) {
+        final int gen = ++bubbleGen;
         main.post(() -> {
-            if (bubble != null) {
+            if (gen != bubbleGen) return;
+            if (bubble != null && bubble.isAttachedToWindow()) {
                 updateBubbleInfo(app);
                 return;
             }
+            bubble = null;
             try {
                 Context ctx = service != null ? service : appContext;
                 ContextThemeWrapper themed = new ContextThemeWrapper(ctx, ThemePaletteManager.getSelectedThemeStyle(appContext));
@@ -432,6 +521,7 @@ public final class OverlayManager {
 
                     @Override
                     public boolean onTouch(View view, MotionEvent e) {
+                        if (bubbleParams == null || bubbleWm == null) return true;
                         if (e.getAction() == MotionEvent.ACTION_DOWN) {
                             x = bubbleParams.x;
                             y = bubbleParams.y;
@@ -459,6 +549,7 @@ public final class OverlayManager {
                     if (swm == null) throw new SecurityException("service window manager unavailable");
                     swm.addView(v, p);
                     bubbleWm = swm;
+                    bubbleParams = p;
                 } catch (WindowManager.BadTokenException | SecurityException first) {
                     DebugLog.add("BUBBLE accessibility add failed package=" + app.getPackageName()
                             + " exception=" + first.getClass().getSimpleName());
@@ -471,9 +562,8 @@ public final class OverlayManager {
                     bubbleParams = ap;
                     bubbleWm = awm;
                 }
-                if (bubbleParams == null) bubbleParams = p;
                 bubble = v;
-                state = OverlayState.BUBBLE;
+                if (!doomscrollAttached && !blockAttached) state = OverlayState.BUBBLE;
                 DebugLog.add("BUBBLE attached package=" + app.getPackageName());
             } catch (Exception ex) {
                 DebugLog.add("BUBBLE failed exception=" + ex.getClass().getSimpleName() + ": " + ex.getMessage());
@@ -505,10 +595,12 @@ public final class OverlayManager {
     }
 
     public void hideFloatingBubble() {
+        final int gen = ++bubbleGen;
         main.post(() -> {
+            if (gen != bubbleGen) return;
             if (bubble != null) {
                 try {
-                    if (bubbleWm != null) bubbleWm.removeView(bubble);
+                    if (bubbleWm != null) bubbleWm.removeViewImmediate(bubble);
                 } catch (Exception ignored) { }
                 bubble = null;
                 bubbleWm = null;
@@ -519,22 +611,37 @@ public final class OverlayManager {
     }
 
     public void hideBlockOverlay() {
+        final int gen = ++blockGen;
+        cancelDelayedBlockHide();
         main.post(() -> {
-            if (fallbackView != null) {
-                try {
-                    if (blockWm != null) blockWm.removeView(fallbackView);
-                } catch (Exception ignored) { }
-                fallbackView = null;
+            if (gen == blockGen) {
+                hideBlockInternal();
             }
-            if (blockAttached && blockView != null) {
-                try {
-                    if (blockWm != null) blockWm.removeView(blockView);
-                } catch (Exception ignored) { }
-                blockAttached = false;
-            }
-            blockWm = null;
-            if (state == OverlayState.BLOCK) state = OverlayState.NONE;
         });
+    }
+
+    private void hideBlockInternal() {
+        if (fallbackView != null) {
+            try {
+                if (blockWm != null) blockWm.removeViewImmediate(fallbackView);
+            } catch (Exception ignored) { }
+            fallbackView = null;
+        }
+        if (blockAttached && blockView != null) {
+            try {
+                if (blockWm != null) blockWm.removeViewImmediate(blockView);
+            } catch (Exception ignored) { }
+            blockAttached = false;
+        }
+        blockWm = null;
+        if (state == OverlayState.BLOCK) state = OverlayState.NONE;
+    }
+
+    private void cancelDelayedBlockHide() {
+        if (delayedBlockHide != null) {
+            main.removeCallbacks(delayedBlockHide);
+            delayedBlockHide = null;
+        }
     }
 
     public void cleanup() {
@@ -561,7 +668,14 @@ public final class OverlayManager {
         }
         if (moved) {
             DebugLog.add("OVERLAY close requested; moved to launcher");
-            main.postDelayed(this::hideBlockOverlay, 350L);
+            cancelDelayedBlockHide();
+            final int gen = blockGen;
+            delayedBlockHide = () -> {
+                if (gen == blockGen) {
+                    hideBlockInternal();
+                }
+            };
+            main.postDelayed(delayedBlockHide, 350L);
         } else {
             DebugLog.add("OVERLAY close could not open launcher");
         }
