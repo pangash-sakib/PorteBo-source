@@ -1,12 +1,14 @@
 package com.sakib.portebo.ui;
 
-import android.app.TimePickerDialog;
+import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -26,8 +28,10 @@ import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.ui.adapter.ExamAdapter;
 import com.sakib.portebo.util.BengaliDateFormat;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -65,8 +69,8 @@ public class RoutineFragment extends Fragment {
         addExamBtn = rootView.findViewById(R.id.btnAddExam);
         start = rootView.findViewById(R.id.etRoutineStart);
         end = rootView.findViewById(R.id.etRoutineEnd);
-
         rv = rootView.findViewById(R.id.rvExams);
+
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
         loadExams();
         adapter = new ExamAdapter(requireContext(), exams);
@@ -75,8 +79,8 @@ public class RoutineFragment extends Fragment {
         DailyRoutine routine = PrefsManager.getDailyRoutine(requireContext());
         start.setText(routine.getStartTime());
         end.setText(routine.getEndTime());
-        start.setOnClickListener(v -> { if (canEdit()) pickTime(start); });
-        end.setOnClickListener(v -> { if (canEdit()) pickTime(end); });
+        start.setOnClickListener(v -> { if (canEdit()) pickTime(start, true); });
+        end.setOnClickListener(v -> { if (canEdit()) pickTime(end, false); });
 
         lock1hBtn.setOnClickListener(v -> startLock(60));
         lock2hBtn.setOnClickListener(v -> startLock(120));
@@ -116,6 +120,7 @@ public class RoutineFragment extends Fragment {
                 "Once lockdown starts, it cannot be stopped until the timer finishes.",
                 "Lockdown একবার শুরু হলে টাইম শেষ না হওয়া পর্যন্ত Cancel করা যাবে না।"
         ));
+
         dailyTitle.setText(LanguageManager.text(requireContext(), "Daily routine", "ডেইলি Routine"));
         dailyDesc.setText(LanguageManager.text(
                 requireContext(),
@@ -123,6 +128,7 @@ public class RoutineFragment extends Fragment {
                 "Start আর End টাইম সিলেক্ট করে Routine Save করো।"
         ));
         saveRoutineBtn.setText(LanguageManager.text(requireContext(), "Save routine", "Routine Save করো"));
+
         quickTitle.setText(LanguageManager.text(requireContext(), "Quick lockdown", "কুইক Lockdown"));
         quickDesc.setText(LanguageManager.text(
                 requireContext(),
@@ -132,29 +138,26 @@ public class RoutineFragment extends Fragment {
         lock1hBtn.setText(LanguageManager.text(requireContext(), "1 hour", BengaliDateFormat.toBengaliDigits("1 ঘণ্টা")));
         lock2hBtn.setText(LanguageManager.text(requireContext(), "2 hours", BengaliDateFormat.toBengaliDigits("2 ঘণ্টা")));
         lock4hBtn.setText(LanguageManager.text(requireContext(), "4 hours", BengaliDateFormat.toBengaliDigits("4 ঘণ্টা")));
-        examTitle.setText(LanguageManager.text(requireContext(), "Exam routine", "Exam রুটিন"));
+
+        examTitle.setText(LanguageManager.text(requireContext(), "Scheduled Lockdown", "Scheduled Lockdown"));
         examDesc.setText(LanguageManager.text(
                 requireContext(),
-                "The evening before each exam, a 4-hour lockdown starts at 6 PM.",
-                "প্রতিটা Exam-এর আগের দিন সন্ধ্যা ৬টায় ৪ ঘণ্টার Lockdown অটো অন হবে।"
+                "Pick a start and end date & time, or toggle Exam Mode for an exam countdown.",
+                "নির্দিষ্ট Start ও End তারিখ-সময় সেট করো, অথবা Exam Mode অন করে কাউন্টডাউন দাও।"
         ));
-        addExamBtn.setText(LanguageManager.text(requireContext(), "Add exam", "Exam অ্যাড করো"));
+        addExamBtn.setText(LanguageManager.text(requireContext(), "Add scheduled lockdown", "Scheduled Lockdown যোগ করো"));
     }
 
     private boolean canEdit() {
         return ParentControlManager.requireEditAccess(requireContext());
     }
 
-    private void pickTime(EditText target) {
+    private void pickTime(EditText target, boolean isStart) {
         if (!canEdit()) return;
-        int hour = 18;
+        int hour = isStart ? 18 : 22;
         int minute = 0;
         try {
-            String raw = target.getText().toString().trim()
-                    .replace('০', '0').replace('১', '1').replace('২', '2')
-                    .replace('৩', '3').replace('৪', '4').replace('৫', '5')
-                    .replace('৬', '6').replace('৭', '7').replace('৮', '8')
-                    .replace('৯', '9');
+            String raw = normalizeDigits(target.getText().toString().trim());
             String[] parts = raw.split(":");
             if (parts.length == 2) {
                 hour = Math.max(0, Math.min(23, Integer.parseInt(parts[0].trim())));
@@ -166,15 +169,34 @@ public class RoutineFragment extends Fragment {
             minute = cal.get(Calendar.MINUTE);
         }
         boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(requireContext()));
-        boolean isStart = target == start;
         String title = isStart
                 ? (bn ? "Start টাইম সিলেক্ট করো" : "Select start time")
                 : (bn ? "End টাইম সিলেক্ট করো" : "Select end time");
         ThemedTimePickerDialog.show(requireContext(), title, hour, minute, (h, m) -> {
-            if (canEdit()) {
-                target.setText(String.format(Locale.US, "%02d:%02d", h, m));
-            }
+            target.setText(String.format(Locale.US, "%02d:%02d", h, m));
         });
+    }
+
+    private void pickDate(EditText target, @Nullable Runnable afterPicked) {
+        if (!canEdit()) return;
+        Calendar cal = Calendar.getInstance();
+        try {
+            String raw = normalizeDigits(target.getText().toString().trim());
+            Date parsed = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(raw);
+            if (parsed != null) cal.setTime(parsed);
+        } catch (Exception ignored) { }
+
+        DatePickerDialog dp = new DatePickerDialog(
+                requireContext(),
+                (view, year, month, dayOfMonth) -> {
+                    target.setText(String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth));
+                    if (afterPicked != null) afterPicked.run();
+                },
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH),
+                cal.get(Calendar.DAY_OF_MONTH)
+        );
+        dp.show();
     }
 
     private void startLock(int minutes) {
@@ -193,7 +215,22 @@ public class RoutineFragment extends Fragment {
             JSONArray data = new JSONArray(prefs.getString("exams", "[]"));
             for (int i = 0; i < data.length(); i++) {
                 JSONObject item = data.getJSONObject(i);
-                exams.add(new ExamItem(item.getString("id"), item.getString("subject"), item.getString("date")));
+                String id = item.getString("id");
+                String subject = item.getString("subject");
+                if (item.has("startDate") && item.has("endDate")) {
+                    exams.add(new ExamItem(
+                            id,
+                            subject,
+                            item.getString("startDate"),
+                            item.optString("startTime", "18:00"),
+                            item.getString("endDate"),
+                            item.optString("endTime", "22:00"),
+                            item.optBoolean("examMode", false)
+                    ));
+                } else {
+                    String legacyDate = item.optString("date", "");
+                    exams.add(new ExamItem(id, subject, legacyDate));
+                }
             }
         } catch (Exception ignored) { }
     }
@@ -206,7 +243,12 @@ public class RoutineFragment extends Fragment {
                 JSONObject json = new JSONObject();
                 json.put("id", item.getId());
                 json.put("subject", item.getSubject());
-                json.put("date", item.getDate());
+                json.put("date", item.getEndDate());
+                json.put("startDate", item.getStartDate());
+                json.put("startTime", item.getStartTime());
+                json.put("endDate", item.getEndDate());
+                json.put("endTime", item.getEndTime());
+                json.put("examMode", item.isExamMode());
                 data.put(json);
             }
             prefs.edit().putString("exams", data.toString()).apply();
@@ -218,36 +260,181 @@ public class RoutineFragment extends Fragment {
         if (!canEdit()) return;
         View form = getLayoutInflater().inflate(R.layout.dialog_edit_exam, null);
         TextView title = form.findViewById(R.id.tvAddExamTitle);
+        TextView subtitle = form.findViewById(R.id.tvAddExamSubtitle);
+        TextView startLabel = form.findViewById(R.id.tvSchedStartLabel);
+        TextView endLabel = form.findViewById(R.id.tvSchedEndLabel);
+        TextView examModeLabel = form.findViewById(R.id.tvExamModeLabel);
+        TextView examModeDesc = form.findViewById(R.id.tvExamModeDesc);
+        TextView countdownPreview = form.findViewById(R.id.tvExamCountdownPreview);
         EditText subject = form.findViewById(R.id.etExamSubject);
-        EditText date = form.findViewById(R.id.etExamDate);
+        EditText startDateEt = form.findViewById(R.id.etSchedStartDate);
+        EditText startTimeEt = form.findViewById(R.id.etSchedStartTime);
+        EditText endDateEt = form.findViewById(R.id.etSchedEndDate);
+        EditText endTimeEt = form.findViewById(R.id.etSchedEndTime);
+        CheckBox cbExamMode = form.findViewById(R.id.cbExamMode);
+        View presetsLayout = form.findViewById(R.id.layoutExamPresets);
+        MaterialButton p1 = form.findViewById(R.id.btnExamPreset1d);
+        MaterialButton p3 = form.findViewById(R.id.btnExamPreset3d);
+        MaterialButton p7 = form.findViewById(R.id.btnExamPreset7d);
         MaterialButton saveBtn = form.findViewById(R.id.btnSaveExam);
 
-        title.setText(LanguageManager.text(requireContext(), "Add exam", "Exam যোগ করো"));
-        subject.setHint(LanguageManager.text(requireContext(), "Subject (e.g. Physics 1st Paper)", "বিষয়ের নাম (যেমন: Physics 1st Paper)"));
-        date.setHint(LanguageManager.text(requireContext(), "Date (YYYY-MM-DD)", "তারিখ (YYYY-MM-DD)"));
-        saveBtn.setText(LanguageManager.text(requireContext(), "Save exam", "Save করো"));
+        boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(requireContext()));
+        int accent = ThemePaletteManager.resolvePrimaryColor(requireContext());
+
+        title.setText("Scheduled Lockdown");
+        subtitle.setText(bn ? "Start ও End তারিখ এবং সময় সেট করো।" : "Set exact start and end date & time.");
+        subject.setHint(bn ? "নাম দাও (যেমন: Deep Work বা Physics Exam)" : "Title (e.g. Deep Work or Physics Exam)");
+        startLabel.setText(bn ? "শুরু (Start Date & Time)" : "Starts");
+        endLabel.setText(bn ? "শেষ (End Date & Time)" : "Ends");
+        examModeLabel.setText(bn ? "Exam Mode (কাউন্টডাউন অটো-ফিল)" : "Exam Mode");
+        examModeDesc.setText(bn ? "End Date স্বয়ংক্রিয়ভাবে Exam কাউন্টডাউনে সেট হবে" : "Auto-fills End Date to an exam countdown");
+        saveBtn.setText(bn ? "Scheduled Lockdown Save করো" : "Save scheduled lockdown");
         ThemePaletteManager.applyAccentBackground(saveBtn, 14);
+        cbExamMode.setButtonTintList(ColorStateList.valueOf(accent));
+        countdownPreview.setTextColor(accent);
+
+        SimpleDateFormat dateFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        String todayIso = dateFmt.format(new Date());
+        startDateEt.setText(todayIso);
+        startTimeEt.setText("18:00");
+        endDateEt.setText(todayIso);
+        endTimeEt.setText("22:00");
+
+        final int[] selectedDays = {3};
+
+        Runnable refreshPresetsAndCountdown = () -> {
+            stylePresetButton(p1, selectedDays[0] == 1, bn ? "১ দিন" : "1d");
+            stylePresetButton(p3, selectedDays[0] == 3, bn ? "৩ দিন" : "3d");
+            stylePresetButton(p7, selectedDays[0] == 7, bn ? "৭ দিন" : "7d");
+            long startMs = parseDateTimeMs(startDateEt.getText().toString(), startTimeEt.getText().toString());
+            long endMs = parseDateTimeMs(endDateEt.getText().toString(), endTimeEt.getText().toString());
+            long diffMs = Math.max(0L, endMs - startMs);
+            long d = diffMs / 86_400_000L;
+            long h = (diffMs % 86_400_000L) / 3_600_000L;
+            countdownPreview.setText(bn
+                    ? "Exam কাউন্টডাউন: " + BengaliDateFormat.toBengaliDigits(String.valueOf(d))
+                    + " দিন " + BengaliDateFormat.toBengaliDigits(String.valueOf(h)) + " ঘণ্টা"
+                    : "Exam countdown: " + d + "d " + h + "h until " + endDateEt.getText().toString());
+        };
+
+        Runnable autoFillExamEnd = () -> {
+            endDateEt.setText(addDaysIso(startDateEt.getText().toString(), selectedDays[0]));
+            endTimeEt.setText("09:00");
+            refreshPresetsAndCountdown.run();
+        };
+
+        startDateEt.setOnClickListener(v -> pickDate(startDateEt, () -> {
+            if (cbExamMode.isChecked()) autoFillExamEnd.run();
+            else refreshPresetsAndCountdown.run();
+        }));
+        startTimeEt.setOnClickListener(v -> {
+            if (!canEdit()) return;
+            ThemedTimePickerDialog.show(requireContext(),
+                    bn ? "Start টাইম সিলেক্ট করো" : "Select start time",
+                    18, 0,
+                    (h, m) -> {
+                        startTimeEt.setText(String.format(Locale.US, "%02d:%02d", h, m));
+                        refreshPresetsAndCountdown.run();
+                    });
+        });
+        endDateEt.setOnClickListener(v -> pickDate(endDateEt, refreshPresetsAndCountdown));
+        endTimeEt.setOnClickListener(v -> {
+            if (!canEdit()) return;
+            ThemedTimePickerDialog.show(requireContext(),
+                    bn ? "End টাইম সিলেক্ট করো" : "Select end time",
+                    22, 0,
+                    (h, m) -> {
+                        endTimeEt.setText(String.format(Locale.US, "%02d:%02d", h, m));
+                        refreshPresetsAndCountdown.run();
+                    });
+        });
+
+        cbExamMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            presetsLayout.setVisibility(isChecked ? View.VISIBLE : View.GONE);
+            if (isChecked) {
+                autoFillExamEnd.run();
+            }
+        });
+        form.findViewById(R.id.rowExamModeToggle).setOnClickListener(v -> cbExamMode.toggle());
+
+        p1.setOnClickListener(v -> { selectedDays[0] = 1; autoFillExamEnd.run(); });
+        p3.setOnClickListener(v -> { selectedDays[0] = 3; autoFillExamEnd.run(); });
+        p7.setOnClickListener(v -> { selectedDays[0] = 7; autoFillExamEnd.run(); });
 
         AlertDialog dialog = new AlertDialog.Builder(requireContext()).setView(form).create();
         saveBtn.setOnClickListener(view -> {
             if (!canEdit()) return;
             String name = subject.getText().toString().trim();
-            String examDate = date.getText().toString().trim();
-            if (name.isEmpty() || examDate.isEmpty()) {
+            String sDate = startDateEt.getText().toString().trim();
+            String sTime = startTimeEt.getText().toString().trim();
+            String eDate = endDateEt.getText().toString().trim();
+            String eTime = endTimeEt.getText().toString().trim();
+            if (name.isEmpty() || sDate.isEmpty() || eDate.isEmpty()) {
                 Toast.makeText(
                         requireContext(),
-                        LanguageManager.text(requireContext(), "Enter subject and date.", "বিষয় আর তারিখ দাও।"),
+                        LanguageManager.text(requireContext(), "Enter title, start, and end dates.", "নাম, Start এবং End তারিখ দাও।"),
                         Toast.LENGTH_SHORT
                 ).show();
                 return;
             }
-            exams.add(new ExamItem(UUID.randomUUID().toString(), name, examDate));
+            if (parseDateTimeMs(eDate, eTime) <= parseDateTimeMs(sDate, sTime)) {
+                Toast.makeText(
+                        requireContext(),
+                        LanguageManager.text(requireContext(), "End time must be after start time.", "End সময় অবশ্যই Start সময়ের পরে হতে হবে।"),
+                        Toast.LENGTH_SHORT
+                ).show();
+                return;
+            }
+            exams.add(new ExamItem(UUID.randomUUID().toString(), name, sDate, sTime, eDate, eTime, cbExamMode.isChecked()));
             saveExams();
             adapter.notifyItemInserted(exams.size() - 1);
             dialog.dismiss();
         });
         ThemePaletteManager.styleDialog(dialog, requireContext());
         dialog.show();
+    }
+
+    private void stylePresetButton(MaterialButton btn, boolean active, String label) {
+        btn.setText(label);
+        if (active) {
+            ThemePaletteManager.applyAccentBackground(btn, 10);
+            btn.setTextColor(0xFFFFFFFF);
+        } else {
+            ThemePaletteManager.applyNeutralOutline(btn, 10);
+        }
+    }
+
+    private String addDaysIso(String isoDate, int days) {
+        try {
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            fmt.setLenient(false);
+            Date d = fmt.parse(isoDate);
+            if (d == null) return isoDate;
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(d);
+            cal.add(Calendar.DAY_OF_YEAR, days);
+            return fmt.format(cal.getTime());
+        } catch (Exception ignored) {
+            return isoDate;
+        }
+    }
+
+    private long parseDateTimeMs(String dateStr, String timeStr) {
+        try {
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+            fmt.setLenient(false);
+            Date d = fmt.parse(dateStr + " " + timeStr);
+            return d == null ? 0L : d.getTime();
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
+    private static String normalizeDigits(String raw) {
+        return raw.replace('০', '0').replace('১', '1').replace('২', '2')
+                .replace('৩', '3').replace('৪', '4').replace('৫', '5')
+                .replace('৬', '6').replace('৭', '7').replace('৮', '8')
+                .replace('৯', '9');
     }
 
     public void refreshAccess() {

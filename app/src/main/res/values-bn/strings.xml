@@ -43,9 +43,9 @@
     <string name="quick_lockdown_desc">পড়তে বসলে টাইম বেছে সাথে সাথে Lockdown অন করো।</string>
     <string name="instant_study_block_title">কুইক Lockdown</string>
     <string name="instant_study_block_desc">পড়তে বসলে টাইম বেছে সাথে সাথে Lockdown অন করো।</string>
-    <string name="exam_routine_title">Exam রুটিন</string>
-    <string name="exam_routine_desc">প্রতিটা Exam-এর আগের দিন সন্ধ্যা ৬টায় ৪ ঘণ্টার Lockdown অটো অন হবে।</string>
-    <string name="btn_add_exam_date">Exam অ্যাড করো</string>
+    <string name="exam_routine_title">Scheduled Lockdown</string>
+    <string name="exam_routine_desc">নির্দিষ্ট Start ও End তারিখ-সময় সেট করো, অথবা Exam Mode অন করে কাউন্টডাউন দাও।</string>
+    <string name="btn_add_exam_date">Scheduled Lockdown যোগ করো</string>
 
     <string name="fake_battery_title">থামো — এই App এখন বন্ধ</string>
     <string name="fake_battery_box_title">Lockdown চলছে</string>

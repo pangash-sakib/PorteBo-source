@@ -53,7 +53,7 @@ public class SettingsFragment extends Fragment {
     private static final int COLOR_GREEN = 0xFF10B981;
     private static final int COLOR_RED = 0xFFEF4444;
 
-    private ImageView logoView, attachImageView, feedbackPreviewView;
+    private ImageView logoView, eyeComfortBtn, attachImageView, feedbackPreviewView;
     private View colorPreviewView, devToolsCard, aboutExpandedLayout, feedbackCard, previewRow;
     private AnimatedThemeToggleView themeToggle;
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
@@ -78,6 +78,7 @@ public class SettingsFragment extends Fragment {
 
     private static final class PendingPublish {
         final String version, title, notes, token;
+
         PendingPublish(String v, String t, String n, String k) {
             version = v;
             title = t;
@@ -91,6 +92,7 @@ public class SettingsFragment extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View v = inflater.inflate(R.layout.fragment_settings, container, false);
         bindViews(v);
+        setupEyeComfortToggle();
         setupThemeToggle();
         setupLanguageButtons();
         setupColorPicker();
@@ -111,6 +113,7 @@ public class SettingsFragment extends Fragment {
         settingsSubtitle = v.findViewById(R.id.tvSettingsSubtitle);
         themeTitle = v.findViewById(R.id.tvSettingsThemeTitle);
         themeDesc = v.findViewById(R.id.tvSettingsThemeDesc);
+        eyeComfortBtn = v.findViewById(R.id.btnSettingsEyeComfort);
         themeToggle = v.findViewById(R.id.btnSettingsThemeToggle);
         langTitle = v.findViewById(R.id.tvSettingsLanguageTitle);
         langDesc = v.findViewById(R.id.tvSettingsLanguageDesc);
@@ -168,6 +171,38 @@ public class SettingsFragment extends Fragment {
 
         checkUpdatesBtn = v.findViewById(R.id.btnCheckUpdates);
         footerInstagram = v.findViewById(R.id.tvFooterInstagram);
+    }
+
+    private void setupEyeComfortToggle() {
+        if (eyeComfortBtn == null) return;
+        updateEyeComfortButton();
+        eyeComfortBtn.setOnClickListener(view -> {
+            boolean next = !ThemePaletteManager.isEyeComfortEnabled(requireContext());
+            requireContext().getApplicationContext()
+                    .getSharedPreferences("portebo_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("eye_comfort_enabled", next)
+                    .apply();
+            updateEyeComfortButton();
+            ThemePaletteManager.applyEyeComfortOverlay(requireActivity(), true);
+        });
+    }
+
+    private void updateEyeComfortButton() {
+        if (eyeComfortBtn == null || !isAdded()) return;
+        boolean enabled = ThemePaletteManager.isEyeComfortEnabled(requireContext());
+        if (enabled) {
+            eyeComfortBtn.setBackgroundTintList(ColorStateList.valueOf(0x33F59E0B));
+            eyeComfortBtn.setColorFilter(0xFFD97706);
+        } else {
+            eyeComfortBtn.setBackgroundTintList(null);
+            eyeComfortBtn.setColorFilter(ContextCompat.getColor(requireContext(), R.color.text_secondary));
+        }
+        eyeComfortBtn.setContentDescription(LanguageManager.text(
+                requireContext(),
+                enabled ? "Eye comfort on" : "Eye comfort off",
+                enabled ? "Eye Comfort অন আছে" : "Eye Comfort অফ আছে"
+        ));
     }
 
     private void setupThemeToggle() {
@@ -407,6 +442,7 @@ public class SettingsFragment extends Fragment {
         collapseAboutBtn.setText(LanguageManager.text(requireContext(), "Collapse", "বন্ধ করো"));
         checkUpdatesBtn.setText(LanguageManager.text(requireContext(), "Check for updates", "Update চেক করো"));
 
+        updateEyeComfortButton();
         updateLanguageButtons();
         updateFeedbackChips();
         updateSendButtonState();

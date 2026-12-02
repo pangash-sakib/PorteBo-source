@@ -7,15 +7,19 @@
     android:elevation="12dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingLeft="14dp" android:paddingRight="14dp"
-    android:paddingTop="8dp" android:paddingBottom="8dp">
+    android:paddingStart="14dp"
+    android:paddingTop="7dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="7dp">
 
     <TextView
         android:id="@+id/tvBubbleTimer"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="⏱ 05:00"
-        android:textColor="#FFFFFF"
+        android:fontFamily="monospace"
+        android:fontFeatureSettings="tnum"
+        android:text="05:00"
+        android:textColor="#10B981"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -24,8 +28,11 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:maxLength="12"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif"
+        android:maxWidth="96dp"
+        android:singleLine="true"
         android:text="App"
-        android:textColor="#E0F2FE"
-        android:textSize="11sp" />
+        android:textColor="#F8FAFC"
+        android:textSize="12sp" />
 </LinearLayout>

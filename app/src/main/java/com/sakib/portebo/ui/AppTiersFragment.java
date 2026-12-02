@@ -31,7 +31,7 @@ public class AppTiersFragment extends Fragment {
     private AppTierAdapter adapter;
     private TextView title, all, w, g, b;
     private int whiteCount, greyCount, blackCount;
-    private EditText search, greyWarning, blackWarning;
+    private EditText search, greyWarning, blackWarning, doomscrollQuestion;
     private AppItem.Tier selectedTier;
     private MaterialButton addAppButton, saveWarningsButton;
 
@@ -48,16 +48,23 @@ public class AppTiersFragment extends Fragment {
         search = r.findViewById(R.id.etSearchApps);
         greyWarning = r.findViewById(R.id.etGreylistWarning);
         blackWarning = r.findViewById(R.id.etBlacklistWarning);
+        doomscrollQuestion = r.findViewById(R.id.etDoomscrollQuestion);
         saveWarningsButton = r.findViewById(R.id.btnSaveWarnings);
         addAppButton = r.findViewById(R.id.btnAddNewApp);
 
         greyWarning.setText(PrefsManager.getGreylistWarning());
         blackWarning.setText(PrefsManager.getBlacklistWarning());
+        if (doomscrollQuestion != null) {
+            doomscrollQuestion.setText(PrefsManager.getDoomscrollQuestion());
+        }
 
         saveWarningsButton.setOnClickListener(v -> {
             if (!ParentControlManager.requireEditAccess(requireContext())) return;
             PrefsManager.saveGreylistWarning(greyWarning.getText().toString());
             PrefsManager.saveBlacklistWarning(blackWarning.getText().toString());
+            if (doomscrollQuestion != null) {
+                PrefsManager.saveDoomscrollQuestion(doomscrollQuestion.getText().toString());
+            }
             Toast.makeText(
                     requireContext(),
                     LanguageManager.text(requireContext(), "Warning messages saved.", "মেসেজ Save হয়েছে।"),
@@ -82,11 +89,16 @@ public class AppTiersFragment extends Fragment {
         b.setOnClickListener(v -> selectTier(AppItem.Tier.BLACKLIST));
 
         search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int st, int before, int count) {
+            @Override
+            public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int st, int before, int count) {
                 adapter.filter(s.toString());
             }
-            @Override public void afterTextChanged(Editable e) {}
+
+            @Override
+            public void afterTextChanged(Editable e) {}
         });
 
         applyBrandingAndCopy();
@@ -100,11 +112,17 @@ public class AppTiersFragment extends Fragment {
         if (!isAdded()) return;
         ThemePaletteManager.applyAccentBackground(addAppButton, 12);
         ThemePaletteManager.applyNeutralOutline(saveWarningsButton, 12);
-
         title.setText(LanguageManager.text(requireContext(), "Manage app rules", "App-এর Rule ঠিক করো"));
         search.setHint(LanguageManager.text(requireContext(), "Search apps", "App সার্চ করো"));
         greyWarning.setHint(LanguageManager.text(requireContext(), "Time-up message", "টাইম শেষের মেসেজ"));
         blackWarning.setHint(LanguageManager.text(requireContext(), "Block message", "Block মেসেজ"));
+        if (doomscrollQuestion != null) {
+            doomscrollQuestion.setHint(LanguageManager.text(
+                    requireContext(),
+                    "Check-in prompt (e.g., Are you doomscrolling?)",
+                    "চেক-ইন প্রশ্ন (যেমন: তুমি কি অকারণে Scroll করছো?)"
+            ));
+        }
         saveWarningsButton.setText(LanguageManager.text(requireContext(), "Save messages", "মেসেজ Save করো"));
         addAppButton.setText(LanguageManager.text(requireContext(), "Add app", "App অ্যাড করো"));
     }
@@ -138,6 +156,7 @@ public class AppTiersFragment extends Fragment {
         }
         if (greyWarning != null) greyWarning.setEnabled(edit);
         if (blackWarning != null) blackWarning.setEnabled(edit);
+        if (doomscrollQuestion != null) doomscrollQuestion.setEnabled(edit);
         if (adapter != null) adapter.setEditingEnabled(edit);
     }
 
@@ -221,11 +240,16 @@ public class AppTiersFragment extends Fragment {
         rv.setAdapter(a);
 
         pickerSearch.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
                 a.filter(s.toString());
             }
-            @Override public void afterTextChanged(Editable s) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {}
         });
 
         AlertDialog d = new AlertDialog.Builder(requireContext()).setView(v).create();

@@ -103,17 +103,36 @@
                         android:textSize="12sp" />
                 </LinearLayout>
 
-                <com.sakib.portebo.ui.AnimatedThemeToggleView
-                    android:id="@+id/btnSettingsThemeToggle"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_marginStart="12dp"
-                    android:background="@drawable/bg_pill_toggle"
-                    android:clickable="true"
-                    android:focusable="true" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/btnSettingsEyeComfort"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_pill_toggle"
+                        android:clickable="true"
+                        android:contentDescription="Eye Comfort filter"
+                        android:focusable="true"
+                        android:padding="12dp"
+                        android:src="@drawable/ic_eye_comfort" />
+
+                    <com.sakib.portebo.ui.AnimatedThemeToggleView
+                        android:id="@+id/btnSettingsThemeToggle"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_pill_toggle"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-
+        
         <!-- Language Card -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"

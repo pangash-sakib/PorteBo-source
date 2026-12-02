@@ -22,4 +22,10 @@ public abstract class PaletteActivity extends AppCompatActivity {
         super.onCreate(state);
         PrefsManager.init(this);
     }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ThemePaletteManager.applyEyeComfortOverlay(this);
+    }
 }

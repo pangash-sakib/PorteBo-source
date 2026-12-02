@@ -2,6 +2,7 @@ package com.sakib.portebo.data;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import com.sakib.portebo.model.DailyRoutine;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.ui.LanguageManager;
@@ -22,7 +23,9 @@ public final class PrefsManager {
         }
     }
 
-    public static String getCurrentDayKey() { return new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()); }
+    public static String getCurrentDayKey() {
+        return new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
+    }
 
     public static DailyRoutine getDailyRoutine(Context c) {
         if (c == null) return new DailyRoutine(false, "18:00", "22:00");
@@ -33,12 +36,14 @@ public final class PrefsManager {
                 p.getString("end", "22:00")
         );
     }
+
     public static void saveDailyRoutine(Context context, DailyRoutine routine) {
         if (context == null || routine == null || !ParentControlManager.canEdit(context)) return;
         context.getApplicationContext().getSharedPreferences("routine_data", Context.MODE_PRIVATE).edit()
                 .putString("start", routine.getStartTime())
                 .putString("end", routine.getEndTime())
-                .putBoolean("daily_enabled", routine.isEnabled()).apply();
+                .putBoolean("daily_enabled", routine.isEnabled())
+                .apply();
     }
 
     public static void checkDailyMidnightReset() {
@@ -46,7 +51,11 @@ public final class PrefsManager {
         String today = getCurrentDayKey();
         if (!today.equals(prefs.getString("last_reset_date", ""))) {
             SharedPreferences.Editor editor = prefs.edit();
-            for (String key : prefs.getAll().keySet()) if (key.startsWith("greylist_used_")) editor.remove(key);
+            for (String key : prefs.getAll().keySet()) {
+                if (key.startsWith("greylist_used_") || key.startsWith("greylist_no_")) {
+                    editor.remove(key);
+                }
+            }
             editor.putString("last_reset_date", today).apply();
         }
     }
@@ -64,9 +73,46 @@ public final class PrefsManager {
         return Math.max(0, prefs.getInt("greylist_used_" + packageName, 0));
     }
 
+    public static int getGreylistNoUsed(String packageName) {
+        if (prefs == null || packageName == null) return 0;
+        checkDailyMidnightReset();
+        return Math.max(0, prefs.getInt("greylist_no_" + packageName, 0));
+    }
+
+    public static int incrementGreylistNoUsed(String packageName) {
+        if (prefs == null || packageName == null) return 0;
+        checkDailyMidnightReset();
+        int next = getGreylistNoUsed(packageName) + 1;
+        prefs.edit().putInt("greylist_no_" + packageName, next).apply();
+        return next;
+    }
+
+    public static void setDoomscrollCooldownUntil(String packageName, long elapsedRealtimeMs) {
+        if (prefs != null && packageName != null) {
+            prefs.edit().putLong("doomscroll_cd_" + packageName, elapsedRealtimeMs).apply();
+        }
+    }
+
+    public static long getDoomscrollCooldownRemainingMs(String packageName) {
+        if (prefs == null || packageName == null) return 0L;
+        long until = prefs.getLong("doomscroll_cd_" + packageName, 0L);
+        long now = SystemClock.elapsedRealtime();
+        // Reset stale value if device rebooted (elapsedRealtime restarted)
+        if (until > now + 20_000L) {
+            prefs.edit().remove("doomscroll_cd_" + packageName).apply();
+            return 0L;
+        }
+        long remaining = until - now;
+        if (remaining <= 0L && until > 0L) {
+            prefs.edit().remove("doomscroll_cd_" + packageName).apply();
+        }
+        return Math.max(0L, remaining);
+    }
+
     public static void saveBubblePosition(int x, int y) {
         if (prefs != null) prefs.edit().putInt("bubble_x", x).putInt("bubble_y", y).apply();
     }
+
     public static int getBubbleX() { return prefs != null ? prefs.getInt("bubble_x", 100) : 100; }
     public static int getBubbleY() { return prefs != null ? prefs.getInt("bubble_y", 300) : 300; }
 
@@ -78,7 +124,9 @@ public final class PrefsManager {
     }
 
     public static void saveGreylistWarning(String warning) {
-        if (prefs != null && ParentControlManager.canEdit(appContext)) prefs.edit().putString("warning_greylist", warning).apply();
+        if (prefs != null && ParentControlManager.canEdit(appContext)) {
+            prefs.edit().putString("warning_greylist", warning).apply();
+        }
     }
 
     public static String getBlacklistWarning() {
@@ -89,10 +137,26 @@ public final class PrefsManager {
     }
 
     public static void saveBlacklistWarning(String warning) {
-        if (prefs != null && ParentControlManager.canEdit(appContext)) prefs.edit().putString("warning_blacklist", warning).apply();
+        if (prefs != null && ParentControlManager.canEdit(appContext)) {
+            prefs.edit().putString("warning_blacklist", warning).apply();
+        }
+    }
+
+    public static String getDoomscrollQuestion() {
+        String def = LanguageManager.text(appContext, "Are you doomscrolling?", "তুমি কি অকারণে Scroll করছো?");
+        if (prefs == null) return def;
+        String saved = prefs.getString("doomscroll_question", null);
+        return (saved == null || saved.trim().isEmpty()) ? def : saved;
+    }
+
+    public static void saveDoomscrollQuestion(String question) {
+        if (prefs != null && ParentControlManager.canEdit(appContext)) {
+            prefs.edit().putString("doomscroll_question", question == null ? "" : question.trim()).apply();
+        }
     }
 
     public static String getLanguage() { return prefs != null ? prefs.getString("app_language", "en") : "en"; }
+
     public static void setLanguage(String language) {
         if (prefs != null && language != null && !language.trim().isEmpty()) {
             prefs.edit().putString("app_language", "bn".equals(language) ? "bn" : "en").apply();
@@ -100,6 +164,7 @@ public final class PrefsManager {
     }
 
     public static String getThemePaletteId() { return prefs != null ? prefs.getString("theme_palette_id", "red") : "red"; }
+
     public static void setThemePaletteId(String id) {
         if (prefs != null && id != null && !id.isEmpty() && ParentControlManager.canEdit(appContext)) {
             prefs.edit().putString("theme_palette_id", id).apply();
@@ -107,24 +172,37 @@ public final class PrefsManager {
     }
 
     public static boolean isDarkMode() { return prefs == null || prefs.getBoolean("dark_mode", true); }
+
     public static void setDarkMode(boolean darkMode) {
         if (prefs != null) prefs.edit().putBoolean("dark_mode", darkMode).apply();
     }
 
     public static boolean isDevModeEnabled() { return prefs != null && prefs.getBoolean("dev_mode_unlocked", false); }
+
     public static void setDevModeEnabled(boolean enabled) {
         if (prefs != null) prefs.edit().putBoolean("dev_mode_unlocked", enabled).apply();
     }
 
     public static long getLastFeedbackMillis() { return prefs != null ? prefs.getLong("feedback_last_ms", 0) : 0; }
+
     public static void recordFeedback(long now) {
         if (prefs == null) return;
         String day = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date(now));
         int count = day.equals(prefs.getString("feedback_day", "")) ? prefs.getInt("feedback_count", 0) : 0;
         prefs.edit().putLong("feedback_last_ms", now).putString("feedback_day", day).putInt("feedback_count", count + 1).apply();
     }
+
     public static int getFeedbackCountToday() {
         if (prefs == null) return 0;
         return getCurrentDayKey().equals(prefs.getString("feedback_day", "")) ? prefs.getInt("feedback_count", 0) : 0;
+    }
+    public static boolean isEyeComfortEnabled() {
+        return prefs != null && prefs.getBoolean("eye_comfort_enabled", false);
+    }
+
+    public static void setEyeComfortEnabled(boolean enabled) {
+        if (prefs != null) {
+            prefs.edit().putBoolean("eye_comfort_enabled", enabled).apply();
+        }
     }
 }

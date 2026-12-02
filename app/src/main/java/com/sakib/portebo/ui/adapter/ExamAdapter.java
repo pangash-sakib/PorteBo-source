@@ -36,12 +36,30 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         ExamItem item = examList.get(position);
-        holder.tvSubject.setText(item.getSubject());
-        holder.tvDate.setText(LanguageManager.text(
-                context,
-                item.getDate(),
-                "তারিখ: " + BengaliDateFormat.digits(context, item.getDate())
-        ));
+        String heading = item.isExamMode()
+                ? item.getSubject() + "  ·  Exam Mode"
+                : item.getSubject();
+        holder.tvSubject.setText(heading);
+
+        String range = item.getStartDate() + " " + item.getStartTime()
+                + " → " + item.getEndDate() + " " + item.getEndTime();
+        String subtitle = BengaliDateFormat.digits(context, range);
+
+        if (item.isExamMode()) {
+            long diff = Math.max(0L, item.getEndMillis() - System.currentTimeMillis());
+            long days = diff / 86_400_000L;
+            long hours = (diff % 86_400_000L) / 3_600_000L;
+            String countdown = diff > 0L
+                    ? LanguageManager.text(
+                            context,
+                            "\nCountdown: " + days + "d " + hours + "h left",
+                            "\nকাউন্টডাউন: " + BengaliDateFormat.toBengaliDigits(String.valueOf(days))
+                                    + " দিন " + BengaliDateFormat.toBengaliDigits(String.valueOf(hours)) + " ঘণ্টা বাকি")
+                    : LanguageManager.text(context, "\nCompleted", "\nসময় শেষ");
+            subtitle = subtitle + countdown;
+        }
+
+        holder.tvDate.setText(subtitle);
         holder.btnDelete.setColorFilter(ThemePaletteManager.resolvePrimaryColor(context));
         boolean canEdit = ParentControlManager.canEdit(context);
         holder.btnDelete.setEnabled(canEdit);
