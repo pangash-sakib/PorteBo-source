@@ -145,20 +145,40 @@ public final class ThemePaletteManager {
         final View existing = decor.findViewWithTag(TAG_EYE_COMFORT_OVERLAY);
         final boolean enabled = isEyeComfortEnabled(appContext);
         final boolean isDark = isDarkTheme(context);
+        final boolean isFloatingDialog = window.isFloating();
 
         if (isDark) {
             applyDarkPaperToTree(decor, enabled);
             refreshTrackedViews(decor, enabled);
-            if (context instanceof MainActivity) {
-                ((MainActivity) context).applyTopAndNavColors();
+            if (!isFloatingDialog) {
+                if (context instanceof MainActivity) {
+                    ((MainActivity) context).applyTopAndNavColors();
+                }
+                int barColor = enabled ? PAPER_BG_APP : ContextCompat.getColor(context, R.color.bg_app);
+                window.setStatusBarColor(barColor);
+                window.setNavigationBarColor(barColor);
             }
-            int barColor = enabled ? PAPER_BG_APP : ContextCompat.getColor(context, R.color.bg_app);
-            window.setStatusBarColor(barColor);
-            window.setNavigationBarColor(barColor);
         }
 
         // Light mode keeps its warm amber filter intact; Dark mode uses a soft warm-paper glaze over Dark Paper
         int tintColor = isDark ? 0x0DF5DFC4 : 0x1AFF9838;
+
+        if (isFloatingDialog) {
+            if (existing != null) {
+                existing.animate().cancel();
+                decor.removeView(existing);
+            }
+            if (enabled) {
+                GradientDrawable dialogTint = new GradientDrawable();
+                dialogTint.setShape(GradientDrawable.RECTANGLE);
+                dialogTint.setColor(tintColor);
+                dialogTint.setCornerRadius(dpToPx(context, 22));
+                decor.setForeground(dialogTint);
+            } else {
+                decor.setForeground(null);
+            }
+            return;
+        }
 
         if (enabled) {
             if (existing == null) {
@@ -628,8 +648,19 @@ public final class ThemePaletteManager {
         final Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(R.drawable.bg_dialog_rounded);
-            window.getDecorView().post(() -> applyEyeComfortToWindow(window, context, false));
+            View decor = window.getDecorView();
+            if (decor != null) {
+                decor.setClipToOutline(true);
+                decor.post(() -> {
+                    applyEyeComfortToWindow(window, context, false);
+                    applyDialogButtonColors(dialog, context);
+                });
+            }
         }
+        applyDialogButtonColors(dialog, context);
+    }
+
+    private static void applyDialogButtonColors(AlertDialog dialog, Context context) {
         int accent = resolvePrimaryColor(context);
         int secondary = shouldSoftenDarkAccent(context)
                 ? PAPER_TEXT_SECONDARY
