@@ -1,19 +1,27 @@
 package com.sakib.portebo.service;
 
 import android.accessibilityservice.AccessibilityService;
+import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+
 import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.overlay.OverlayManager;
+
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -22,80 +30,148 @@ import java.util.Random;
 public class AppMonitorService extends AccessibilityService {
     private static final long DOOMSCROLL_YES_COOLDOWN_MS = 15_000L;
     private static final long HOME_EXIT_GRACE_MS = 1_200L;
+    private static final long CHECKPOINT_INTERVAL_MS = 20_000L;
+
+    private static final String SESSION_PREFS_NAME = "portebo_greylist_session";
+    private static final String KEY_SESSION_PKG = "session_pkg";
+    private static final String KEY_SESSION_DAY = "session_day";
+    private static final String KEY_SESSION_START_TIME = "session_start_time";
+    private static final String KEY_LAST_CHECKPOINT = "last_checkpoint";
 
     private static AppMonitorService instance;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
-    private final Map<String, Integer> nextCheckRemainingMap = new HashMap<>();
+    private final Map<String, Long> nextCheckRemainingMsMap = new HashMap<>();
 
     private String stablePkg, pendingPkg, activePkg, activeDay;
     private String doomscrollPkg;
     private String closingPkg;
     private long closingUntilMs;
     private volatile boolean ready;
+    private volatile boolean screenInteractive = true;
+    private boolean screenReceiverRegistered;
     private boolean doomscrollPaused;
     private AppItem activeApp;
-    private long sessionStarted, usedMillis;
-    private int ticks;
+    private long sessionStartTime;
+    private long sessionBaseUsedMs;
 
     private final Runnable stabilize = this::onStableForeground;
 
-    private final Runnable tick = new Runnable() {
+    private final Runnable bubbleTickRunnable = new Runnable() {
         @Override
         public void run() {
-            if (activeApp == null || doomscrollPaused) return;
+            if (activeApp == null || activePkg == null || doomscrollPaused) return;
+            if (!screenInteractive || !isScreenOnAndUnlocked()) {
+                screenInteractive = false;
+                onScreenOff();
+                return;
+            }
 
             long now = SystemClock.elapsedRealtime();
             String day = PrefsManager.getCurrentDayKey();
             if (activeDay != null && !activeDay.equals(day)) {
-                usedMillis = 0;
+                sessionBaseUsedMs = 0L;
+                sessionStartTime = now;
+                activeDay = day;
                 activeApp.setUsedSeconds(0);
                 PrefsManager.saveGreylistUsedSeconds(activePkg, 0);
-                scheduleNextCheck(activePkg, activeApp.getQuotaSeconds());
-            }
-            activeDay = day;
+                persistSessionStart(activePkg, day, now);
 
-            long deltaMs = Math.max(0L, now - sessionStarted);
-            sessionStarted = now;
-            usedMillis = Math.min(activeApp.getQuotaSeconds() * 1000L, usedMillis + deltaMs);
-
-            int used = (int) (usedMillis / 1000L);
-            activeApp.setUsedSeconds(Math.min(activeApp.getQuotaSeconds(), used));
-            int remain = Math.max(0, activeApp.getQuotaSeconds() - activeApp.getUsedSeconds());
-            OverlayManager.getInstance(AppMonitorService.this).updateBubbleTimer(remain);
-
-            if (++ticks % 5 == 0) {
-                PrefsManager.saveGreylistUsedSeconds(activePkg, activeApp.getUsedSeconds());
+                long remainingQuotaMs = activeApp.getQuotaSeconds() * 1000L;
+                long nextCheckMs = scheduleNextCheckMs(activePkg, activeApp.getQuotaSeconds());
+                handler.removeCallbacks(quotaExpiryRunnable);
+                handler.removeCallbacks(doomscrollCheckRunnable);
+                handler.removeCallbacks(checkpointRunnable);
+                handler.postDelayed(quotaExpiryRunnable, remainingQuotaMs);
+                handler.postDelayed(doomscrollCheckRunnable, Math.max(1_000L, nextCheckMs));
+                handler.postDelayed(checkpointRunnable, CHECKPOINT_INTERVAL_MS);
             }
 
-            if (remain <= 0) {
-                final String pkg = activePkg;
-                String name = activeApp.getName();
-                PrefsManager.saveGreylistUsedSeconds(pkg, activeApp.getQuotaSeconds());
-                DebugLog.add("QUOTA expired package=" + pkg + " tier=GREYLIST lockdown="
-                        + (LockdownManager.isLockdownActive(AppMonitorService.this) ? "yes" : "no"));
-                activeApp = null;
-                activePkg = null;
-                activeDay = null;
-                nextCheckRemainingMap.remove(pkg);
-                OverlayManager o = OverlayManager.getInstance(AppMonitorService.this);
-                o.hideFloatingBubble();
-                o.hideDoomscrollOverlay();
-                o.showGreylistExpiredOverlay(name, PrefsManager.getGreylistWarning(),
-                        () -> homeAfterOverlay("quota", pkg));
-                return;
-            }
+            long quotaTotalMs = activeApp.getQuotaSeconds() * 1000L;
+            long elapsedMs = Math.max(0L, now - sessionStartTime);
+            long totalUsedMs = Math.min(quotaTotalMs, sessionBaseUsedMs + elapsedMs);
+            int usedSec = (int) Math.min(activeApp.getQuotaSeconds(), totalUsedMs / 1000L);
+            activeApp.setUsedSeconds(usedSec);
 
-            int untilCheck = getOrScheduleCheckSeconds(activePkg, activeApp.getQuotaSeconds()) - 1;
-            nextCheckRemainingMap.put(activePkg, Math.max(0, untilCheck));
+            int remainSec = Math.max(0, activeApp.getQuotaSeconds() - usedSec);
+            OverlayManager.getInstance(AppMonitorService.this).updateBubbleTimer(remainSec);
 
-            if (untilCheck <= 0) {
-                PrefsManager.saveGreylistUsedSeconds(activePkg, activeApp.getUsedSeconds());
-                triggerDoomscrollOverlay(activePkg, activeApp, false, 0);
+            if (totalUsedMs >= quotaTotalMs || remainSec <= 0) {
+                onQuotaExpired();
                 return;
             }
 
             handler.postDelayed(this, 1000L);
+        }
+    };
+
+    private final Runnable doomscrollCheckRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (activeApp == null || activePkg == null || doomscrollPaused) return;
+            if (!screenInteractive || !isScreenOnAndUnlocked()) {
+                screenInteractive = false;
+                onScreenOff();
+                return;
+            }
+
+            final String pkg = activePkg;
+            final AppItem item = activeApp;
+
+            long now = SystemClock.elapsedRealtime();
+            long quotaTotalMs = item.getQuotaSeconds() * 1000L;
+            long elapsedMs = Math.max(0L, now - sessionStartTime);
+            long totalUsedMs = Math.min(quotaTotalMs, sessionBaseUsedMs + elapsedMs);
+            int usedSec = (int) Math.min(item.getQuotaSeconds(), totalUsedMs / 1000L);
+
+            item.setUsedSeconds(usedSec);
+            sessionBaseUsedMs = totalUsedMs;
+            sessionStartTime = now;
+            PrefsManager.saveGreylistUsedSeconds(pkg, usedSec);
+            clearPersistedSession();
+            nextCheckRemainingMsMap.remove(pkg);
+            stopAllCallbacks();
+
+            if (totalUsedMs >= quotaTotalMs || usedSec >= item.getQuotaSeconds()) {
+                onQuotaExpired();
+                return;
+            }
+
+            triggerDoomscrollOverlay(pkg, item, false, 0);
+        }
+    };
+
+    private final Runnable quotaExpiryRunnable = this::onQuotaExpired;
+
+    private final Runnable checkpointRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (activeApp == null || activePkg == null || doomscrollPaused) return;
+            if (!screenInteractive || !isScreenOnAndUnlocked()) {
+                screenInteractive = false;
+                onScreenOff();
+                return;
+            }
+
+            saveCheckpoint(SystemClock.elapsedRealtime());
+            handler.postDelayed(this, CHECKPOINT_INTERVAL_MS);
+        }
+    };
+
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getAction() == null) return;
+            String action = intent.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                screenInteractive = false;
+                onScreenOff();
+            } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
+                if (isScreenOnAndUnlocked()) {
+                    screenInteractive = true;
+                    onScreenUnlockedResume();
+                }
+            }
         }
     };
 
@@ -104,21 +180,157 @@ public class AppMonitorService extends AccessibilityService {
         super.onCreate();
         instance = this;
         PrefsManager.init(this);
+        screenInteractive = isScreenOnAndUnlocked();
+        registerScreenStateReceiver();
     }
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        screenInteractive = isScreenOnAndUnlocked();
+        registerScreenStateReceiver();
         new Thread(() -> {
             PrefsManager.init(this);
             AppTierManager.init(this);
+            recoverPersistedSession();
             handler.post(() -> {
                 ready = true;
-                checkImmediateForegroundLock(this);
-                if (pendingPkg != null) onStableForeground();
+                if (screenInteractive) {
+                    checkImmediateForegroundLock(this);
+                    if (pendingPkg != null) onStableForeground();
+                }
             });
         }, "portebo-accessibility-init").start();
+    }
+
+    private void registerScreenStateReceiver() {
+        if (screenReceiverRegistered) return;
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(screenReceiver, filter);
+            }
+            screenReceiverRegistered = true;
+        } catch (Exception ignored) { }
+    }
+
+    private SharedPreferences sessionPrefs() {
+        return getApplicationContext().getSharedPreferences(SESSION_PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    private void persistSessionStart(String pkg, String day, long startElapsedMs) {
+        if (pkg == null) return;
+        sessionPrefs().edit()
+                .putString(KEY_SESSION_PKG, pkg)
+                .putString(KEY_SESSION_DAY, day == null ? PrefsManager.getCurrentDayKey() : day)
+                .putLong(KEY_SESSION_START_TIME, startElapsedMs)
+                .putLong(KEY_LAST_CHECKPOINT, startElapsedMs)
+                .apply();
+    }
+
+    private void saveCheckpoint(long checkpointElapsedMs) {
+        if (activePkg == null) return;
+        SharedPreferences sp = sessionPrefs();
+        if (!activePkg.equals(sp.getString(KEY_SESSION_PKG, null))) return;
+        sp.edit().putLong(KEY_LAST_CHECKPOINT, checkpointElapsedMs).apply();
+    }
+
+    private void clearPersistedSession() {
+        sessionPrefs().edit()
+                .remove(KEY_SESSION_PKG)
+                .remove(KEY_SESSION_DAY)
+                .remove(KEY_SESSION_START_TIME)
+                .remove(KEY_LAST_CHECKPOINT)
+                .commit();
+    }
+
+    private void recoverPersistedSession() {
+        SharedPreferences sp = sessionPrefs();
+        String savedPkg = sp.getString(KEY_SESSION_PKG, null);
+        String savedDay = sp.getString(KEY_SESSION_DAY, null);
+        long savedStart = sp.getLong(KEY_SESSION_START_TIME, -1L);
+        long savedCheckpoint = sp.getLong(KEY_LAST_CHECKPOINT, -1L);
+
+        if (savedPkg == null || savedStart < 0L) {
+            clearPersistedSession();
+            return;
+        }
+
+        long now = SystemClock.elapsedRealtime();
+        // Reboot detected: elapsedRealtime restarted below sessionStartTime -> discard session
+        if (savedStart > now) {
+            DebugLog.add("SESSION discard after reboot package=" + savedPkg);
+            clearPersistedSession();
+            return;
+        }
+
+        String today = PrefsManager.getCurrentDayKey();
+        if (savedDay != null && !savedDay.equals(today)) {
+            DebugLog.add("SESSION discard from previous day package=" + savedPkg);
+            clearPersistedSession();
+            return;
+        }
+
+        long effectiveCheckpoint = Math.min(now, Math.max(savedStart, savedCheckpoint));
+        long chargedMs = Math.max(0L, effectiveCheckpoint - savedStart);
+        int chargedSec = (int) (chargedMs / 1000L);
+
+        if (chargedSec > 0) {
+            int existingUsed = PrefsManager.getGreylistUsedSeconds(savedPkg);
+            int updatedUsed = existingUsed + chargedSec;
+            AppItem item = AppTierManager.getApp(savedPkg);
+            if (item != null) {
+                updatedUsed = Math.min(item.getQuotaSeconds(), updatedUsed);
+                item.setUsedSeconds(updatedUsed);
+            }
+            PrefsManager.saveGreylistUsedSeconds(savedPkg, updatedUsed);
+            DebugLog.add("SESSION recovered package=" + savedPkg + " charged=" + chargedSec + "s totalUsed=" + updatedUsed + "s");
+        }
+
+        // Clear immediately so the persisted session is never charged twice
+        clearPersistedSession();
+    }
+
+    private boolean isScreenOnAndUnlocked() {
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (pm != null && !pm.isInteractive()) {
+            return false;
+        }
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        return km == null || !km.isKeyguardLocked();
+    }
+
+    private void stopAllCallbacks() {
+        handler.removeCallbacks(stabilize);
+        handler.removeCallbacks(bubbleTickRunnable);
+        handler.removeCallbacks(doomscrollCheckRunnable);
+        handler.removeCallbacks(quotaExpiryRunnable);
+        handler.removeCallbacks(checkpointRunnable);
+    }
+
+    private void onScreenOff() {
+        DebugLog.add("SCREEN_OFF -> pausing greylist & stopping all callbacks");
+        pauseActiveGreylistSession(true);
+        OverlayManager overlays = OverlayManager.getInstance(this);
+        overlays.hideDoomscrollOverlay();
+        overlays.hideBlockOverlay();
+    }
+
+    private void onScreenUnlockedResume() {
+        if (!ready) return;
+        DebugLog.add("USER_PRESENT -> resuming foreground check");
+        stopAllCallbacks();
+        String rootPkg = resolveCurrentRootPackage();
+        String targetPkg = (rootPkg != null && !isTransient(rootPkg)) ? rootPkg : stablePkg;
+        if (targetPkg != null) {
+            pendingPkg = targetPkg;
+            handler.postDelayed(stabilize, 200L);
+        }
     }
 
     @Override
@@ -127,6 +339,19 @@ public class AppMonitorService extends AccessibilityService {
         int type = e.getEventType();
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 && type != AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            return;
+        }
+
+        // Fallback for devices without lock screens where ACTION_USER_PRESENT may not fire
+        if (!screenInteractive) {
+            if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && isScreenOnAndUnlocked()) {
+                screenInteractive = true;
+            } else {
+                return;
+            }
+        } else if (!isScreenOnAndUnlocked()) {
+            screenInteractive = false;
+            onScreenOff();
             return;
         }
 
@@ -198,6 +423,12 @@ public class AppMonitorService extends AccessibilityService {
 
     private void onStableForeground() {
         if (!ready) return;
+        if (!screenInteractive || !isScreenOnAndUnlocked()) {
+            screenInteractive = false;
+            onScreenOff();
+            return;
+        }
+
         String rawPkg = pendingPkg;
         if (rawPkg == null) return;
 
@@ -240,7 +471,7 @@ public class AppMonitorService extends AccessibilityService {
         }
 
         if (activeApp != null && !pkg.equals(activePkg)) {
-            pauseGreylist();
+            pauseActiveGreylistSession(true);
         }
 
         boolean locked = LockdownManager.isLockdownActive(this);
@@ -292,7 +523,7 @@ public class AppMonitorService extends AccessibilityService {
                 DebugLog.add("DOOMSCROLL cooldown active (" + cooldownSec + "s) package=" + pkg);
                 activeApp = item;
                 activePkg = pkg;
-                usedMillis = used * 1000L;
+                sessionBaseUsedMs = used * 1000L;
                 activeDay = PrefsManager.getCurrentDayKey();
                 triggerDoomscrollOverlay(pkg, item, true, cooldownSec);
                 return;
@@ -305,17 +536,7 @@ public class AppMonitorService extends AccessibilityService {
                 return;
             }
 
-            activeApp = item;
-            activePkg = pkg;
-            usedMillis = used * 1000L;
-            activeDay = PrefsManager.getCurrentDayKey();
-            sessionStarted = SystemClock.elapsedRealtime();
-            ticks = 0;
-
-            getOrScheduleCheckSeconds(pkg, item.getQuotaSeconds());
-            overlays.showFloatingTimerBubble(item);
-            handler.removeCallbacks(tick);
-            handler.postDelayed(tick, 1000L);
+            startGreylistSession(pkg, item);
             return;
         }
 
@@ -324,8 +545,78 @@ public class AppMonitorService extends AccessibilityService {
         overlays.hideFloatingBubble();
     }
 
+    private void startGreylistSession(String pkg, AppItem item) {
+        stopAllCallbacks();
+
+        int used = PrefsManager.getGreylistUsedSeconds(pkg);
+        int quotaSeconds = item.getQuotaSeconds();
+        item.setUsedSeconds(Math.min(quotaSeconds, used));
+
+        long quotaTotalMs = quotaSeconds * 1000L;
+        sessionBaseUsedMs = Math.min(quotaTotalMs, used * 1000L);
+        long remainingQuotaMs = Math.max(0L, quotaTotalMs - sessionBaseUsedMs);
+
+        if (remainingQuotaMs <= 0L) {
+            OverlayManager overlays = OverlayManager.getInstance(this);
+            overlays.hideFloatingBubble();
+            overlays.hideDoomscrollOverlay();
+            overlays.showGreylistExpiredOverlay(item.getName(), PrefsManager.getGreylistWarning(),
+                    () -> homeAfterOverlay("quota", pkg));
+            return;
+        }
+
+        long now = SystemClock.elapsedRealtime();
+        activeApp = item;
+        activePkg = pkg;
+        activeDay = PrefsManager.getCurrentDayKey();
+        sessionStartTime = now;
+        doomscrollPaused = false;
+        doomscrollPkg = null;
+
+        persistSessionStart(pkg, activeDay, now);
+
+        long nextCheckMs = Math.max(1_000L, getOrScheduleCheckDelayMs(pkg, quotaSeconds));
+        handler.postDelayed(quotaExpiryRunnable, remainingQuotaMs);
+        handler.postDelayed(doomscrollCheckRunnable, nextCheckMs);
+        handler.postDelayed(checkpointRunnable, CHECKPOINT_INTERVAL_MS);
+
+        if (screenInteractive && isScreenOnAndUnlocked()) {
+            OverlayManager.getInstance(this).showFloatingTimerBubble(item);
+            handler.postDelayed(bubbleTickRunnable, 1000L);
+        }
+    }
+
+    private void onQuotaExpired() {
+        if (activeApp == null || activePkg == null) return;
+        final String pkg = activePkg;
+        String name = activeApp.getName();
+        int quotaSeconds = activeApp.getQuotaSeconds();
+
+        stopAllCallbacks();
+        clearPersistedSession();
+        activeApp.setUsedSeconds(quotaSeconds);
+        PrefsManager.saveGreylistUsedSeconds(pkg, quotaSeconds);
+        nextCheckRemainingMsMap.remove(pkg);
+
+        DebugLog.add("QUOTA expired package=" + pkg + " tier=GREYLIST lockdown="
+                + (LockdownManager.isLockdownActive(this) ? "yes" : "no"));
+
+        activeApp = null;
+        activePkg = null;
+        activeDay = null;
+        doomscrollPaused = false;
+        doomscrollPkg = null;
+
+        OverlayManager overlays = OverlayManager.getInstance(this);
+        overlays.hideFloatingBubble();
+        overlays.hideDoomscrollOverlay();
+        overlays.showGreylistExpiredOverlay(name, PrefsManager.getGreylistWarning(),
+                () -> homeAfterOverlay("quota", pkg));
+    }
+
     private void triggerDoomscrollOverlay(final String pkg, AppItem item, boolean fromCooldown, int cooldownSec) {
-        handler.removeCallbacks(tick);
+        stopAllCallbacks();
+        clearPersistedSession();
         doomscrollPaused = true;
         doomscrollPkg = pkg;
 
@@ -348,10 +639,10 @@ public class AppMonitorService extends AccessibilityService {
     }
 
     private void onDoomscrollYes(String pkg) {
-        handler.removeCallbacks(tick);
-        handler.removeCallbacks(stabilize);
+        stopAllCallbacks();
+        clearPersistedSession();
         PrefsManager.setDoomscrollCooldownUntil(pkg, SystemClock.elapsedRealtime() + DOOMSCROLL_YES_COOLDOWN_MS);
-        nextCheckRemainingMap.remove(pkg);
+        nextCheckRemainingMsMap.remove(pkg);
         doomscrollPaused = false;
         doomscrollPkg = null;
 
@@ -389,23 +680,13 @@ public class AppMonitorService extends AccessibilityService {
         }
 
         int newUsedNo = PrefsManager.incrementGreylistNoUsed(pkg);
-        scheduleNextCheck(pkg, item.getQuotaSeconds());
+        scheduleNextCheckMs(pkg, item.getQuotaSeconds());
         doomscrollPaused = false;
         doomscrollPkg = null;
 
-        activeApp = item;
-        activePkg = pkg;
-        usedMillis = item.getUsedSeconds() * 1000L;
-        activeDay = PrefsManager.getCurrentDayKey();
-        sessionStarted = SystemClock.elapsedRealtime();
-
-        OverlayManager overlays = OverlayManager.getInstance(this);
-        overlays.hideDoomscrollOverlay();
-        overlays.showFloatingTimerBubble(item);
-
+        OverlayManager.getInstance(this).hideDoomscrollOverlay();
+        startGreylistSession(pkg, item);
         DebugLog.add("DOOMSCROLL NO (" + newUsedNo + "/" + maxNo + ") -> resumed timer package=" + pkg);
-        handler.removeCallbacks(tick);
-        handler.postDelayed(tick, 1000L);
     }
 
     private void clearDoomscrollPause() {
@@ -421,15 +702,15 @@ public class AppMonitorService extends AccessibilityService {
         return Math.min(10, 5 + (quotaSeconds - 1800) / 900);
     }
 
-    private int getOrScheduleCheckSeconds(String pkg, int quotaSeconds) {
-        Integer existing = nextCheckRemainingMap.get(pkg);
-        if (existing != null && existing > 0) {
+    private long getOrScheduleCheckDelayMs(String pkg, int quotaSeconds) {
+        Long existing = nextCheckRemainingMsMap.get(pkg);
+        if (existing != null && existing > 0L) {
             return existing;
         }
-        return scheduleNextCheck(pkg, quotaSeconds);
+        return scheduleNextCheckMs(pkg, quotaSeconds);
     }
 
-    private int scheduleNextCheck(String pkg, int quotaSeconds) {
+    private long scheduleNextCheckMs(String pkg, int quotaSeconds) {
         int baseSec;
         if (quotaSeconds < 300) {
             baseSec = 60;
@@ -440,10 +721,11 @@ public class AppMonitorService extends AccessibilityService {
         }
         int jitter = random.nextInt(21) - 10;
         int totalSec = Math.max(15, baseSec + jitter);
-        nextCheckRemainingMap.put(pkg, totalSec);
+        long totalMs = totalSec * 1000L;
+        nextCheckRemainingMsMap.put(pkg, totalMs);
         DebugLog.add("DOOMSCROLL scheduled package=" + pkg + " interval=" + totalSec
                 + "s (base=" + baseSec + "s, jitter=" + (jitter >= 0 ? "+" : "") + jitter + "s)");
-        return totalSec;
+        return totalMs;
     }
 
     private void homeAfterOverlay(String reason, String pkg) {
@@ -462,22 +744,35 @@ public class AppMonitorService extends AccessibilityService {
         DebugLog.add("HOME after overlay reason=" + reason + " package=" + pkg + " result=" + (ok ? "yes" : "no"));
     }
 
-    private void pauseGreylist() {
-        if (activeApp == null) return;
-        handler.removeCallbacks(tick);
-        if (!doomscrollPaused) {
-            long now = SystemClock.elapsedRealtime();
-            usedMillis = Math.min(activeApp.getQuotaSeconds() * 1000L, usedMillis + Math.max(0L, now - sessionStarted));
-            int used = (int) (usedMillis / 1000L);
-            activeApp.setUsedSeconds(Math.min(activeApp.getQuotaSeconds(), used));
+    private void pauseActiveGreylistSession(boolean hideBubble) {
+        stopAllCallbacks();
+
+        if (activeApp != null && activePkg != null) {
+            if (!doomscrollPaused) {
+                long now = SystemClock.elapsedRealtime();
+                long elapsedMs = Math.max(0L, now - sessionStartTime);
+                long quotaTotalMs = activeApp.getQuotaSeconds() * 1000L;
+                long totalUsedMs = Math.min(quotaTotalMs, sessionBaseUsedMs + elapsedMs);
+                int used = (int) Math.min(activeApp.getQuotaSeconds(), totalUsedMs / 1000L);
+                activeApp.setUsedSeconds(used);
+
+                Long prevCheckMs = nextCheckRemainingMsMap.get(activePkg);
+                if (prevCheckMs != null) {
+                    nextCheckRemainingMsMap.put(activePkg, Math.max(1_000L, prevCheckMs - elapsedMs));
+                }
+            }
+            PrefsManager.saveGreylistUsedSeconds(activePkg, activeApp.getUsedSeconds());
+            DebugLog.add("PAUSE package=" + activePkg + " tier=GREYLIST used=" + activeApp.getUsedSeconds()
+                    + " lockdown=" + (LockdownManager.isLockdownActive(this) ? "yes" : "no"));
+            activeApp = null;
+            activePkg = null;
+            activeDay = null;
         }
-        PrefsManager.saveGreylistUsedSeconds(activePkg, activeApp.getUsedSeconds());
-        DebugLog.add("PAUSE package=" + activePkg + " tier=GREYLIST used=" + activeApp.getUsedSeconds()
-                + " lockdown=" + (LockdownManager.isLockdownActive(this) ? "yes" : "no"));
-        activeApp = null;
-        activePkg = null;
-        activeDay = null;
-        OverlayManager.getInstance(this).hideFloatingBubble();
+
+        clearPersistedSession();
+        if (hideBubble) {
+            OverlayManager.getInstance(this).hideFloatingBubble();
+        }
     }
 
     public static void onQuotaChanged(Context c, String pkg) {
@@ -486,11 +781,13 @@ public class AppMonitorService extends AccessibilityService {
         s.handler.post(() -> {
             AppItem updated = AppTierManager.getApp(pkg);
             if (updated != null) {
-                s.scheduleNextCheck(pkg, updated.getQuotaSeconds());
+                s.scheduleNextCheckMs(pkg, updated.getQuotaSeconds());
             }
-            if (s.activeApp != null && pkg.equals(s.activePkg) && !s.doomscrollPaused) {
-                s.handler.removeCallbacks(s.tick);
-                s.tick.run();
+            if (s.activeApp != null && pkg.equals(s.activePkg) && !s.doomscrollPaused && updated != null) {
+                s.pauseActiveGreylistSession(false);
+                if (s.screenInteractive && s.isScreenOnAndUnlocked()) {
+                    s.startGreylistSession(pkg, updated);
+                }
             }
         });
     }
@@ -499,6 +796,12 @@ public class AppMonitorService extends AccessibilityService {
         AppMonitorService s = instance;
         if (s == null || !LockdownManager.isLockdownActive(c)) return;
         s.handler.post(() -> {
+            if (!s.isScreenOnAndUnlocked()) {
+                s.screenInteractive = false;
+                s.onScreenOff();
+                return;
+            }
+            s.screenInteractive = true;
             String pkg = s.resolveCurrentRootPackage();
             if (pkg == null || s.isTransient(pkg)) pkg = s.stablePkg;
             if (pkg != null) {
@@ -510,14 +813,20 @@ public class AppMonitorService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
-        pauseGreylist();
+        pauseActiveGreylistSession(true);
         clearDoomscrollPause();
     }
 
     @Override
     public void onDestroy() {
-        pauseGreylist();
+        pauseActiveGreylistSession(true);
         clearDoomscrollPause();
+        if (screenReceiverRegistered) {
+            try {
+                unregisterReceiver(screenReceiver);
+            } catch (Exception ignored) { }
+            screenReceiverRegistered = false;
+        }
         OverlayManager.getInstance(this).cleanup();
         instance = null;
         super.onDestroy();
