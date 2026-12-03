@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.AppTierManager;
+import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.security.ParentControlManager;
@@ -198,7 +199,7 @@ public class HomeFragment extends Fragment {
                     "Turn on study lockdown",
                     "পড়ার জন্য Lockdown অন করো"
             ));
-            long now = System.currentTimeMillis();
+            long now = PrefsManager.syncClockAndGetTrustedNow(requireContext());
             if (lastNextUpdate == 0 || now - lastNextUpdate >= 60000L) {
                 lastNextUpdate = now;
                 updateNextLockdown(now);

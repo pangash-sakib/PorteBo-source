@@ -9,6 +9,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 import com.sakib.portebo.R;
+import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.model.ExamItem;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.ui.LanguageManager;
@@ -46,7 +47,8 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
         String subtitle = BengaliDateFormat.digits(context, range);
 
         if (item.isExamMode()) {
-            long diff = Math.max(0L, item.getEndMillis() - System.currentTimeMillis());
+            long trustedNow = PrefsManager.syncClockAndGetTrustedNow(context);
+            long diff = Math.max(0L, item.getEndMillis() - trustedNow);
             long days = diff / 86_400_000L;
             long hours = (diff % 86_400_000L) / 3_600_000L;
             String countdown = diff > 0L

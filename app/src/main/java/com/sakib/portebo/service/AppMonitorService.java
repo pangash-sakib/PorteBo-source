@@ -171,6 +171,11 @@ public class AppMonitorService extends AccessibilityService {
                     screenInteractive = true;
                     onScreenUnlockedResume();
                 }
+            } else if (Intent.ACTION_TIME_CHANGED.equals(action)
+                    || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+                PrefsManager.syncClockAndGetTrustedNow(AppMonitorService.this);
+                AlarmScheduler.rescheduleDailyAlarms(AppMonitorService.this);
+                onTimeOrTimezoneChanged(AppMonitorService.this);
             }
         }
     };
@@ -180,6 +185,7 @@ public class AppMonitorService extends AccessibilityService {
         super.onCreate();
         instance = this;
         PrefsManager.init(this);
+        PrefsManager.syncClockAndGetTrustedNow(this);
         screenInteractive = isScreenOnAndUnlocked();
         registerScreenStateReceiver();
     }
@@ -193,6 +199,7 @@ public class AppMonitorService extends AccessibilityService {
         new Thread(() -> {
             PrefsManager.init(this);
             AppTierManager.init(this);
+            PrefsManager.syncClockAndGetTrustedNow(this);
             recoverPersistedSession();
             handler.post(() -> {
                 ready = true;
@@ -209,6 +216,8 @@ public class AppMonitorService extends AccessibilityService {
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_USER_PRESENT);
+        filter.addAction(Intent.ACTION_TIME_CHANGED);
+        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         try {
             if (Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
@@ -474,6 +483,7 @@ public class AppMonitorService extends AccessibilityService {
             pauseActiveGreylistSession(true);
         }
 
+        PrefsManager.syncClockAndGetTrustedNow(this);
         boolean locked = LockdownManager.isLockdownActive(this);
         if (!locked || AppTierManager.isProtectedSystemApp(this, pkg)) {
             DebugLog.add("CHECK package=" + pkg + " tier="
@@ -789,6 +799,26 @@ public class AppMonitorService extends AccessibilityService {
                     s.startGreylistSession(pkg, updated);
                 }
             }
+        });
+    }
+
+    public static void onTimeOrTimezoneChanged(Context c) {
+        if (c == null) return;
+        PrefsManager.syncClockAndGetTrustedNow(c);
+        AppMonitorService s = instance;
+        if (s == null) return;
+        s.handler.post(() -> {
+            if (!s.ready) return;
+            if (!LockdownManager.isLockdownActive(s)) {
+                s.pauseActiveGreylistSession(true);
+                s.clearDoomscrollPause();
+                OverlayManager overlays = OverlayManager.getInstance(s);
+                overlays.hideBlockOverlay();
+                overlays.hideDoomscrollOverlay();
+                overlays.hideFloatingBubble();
+                return;
+            }
+            checkImmediateForegroundLock(s);
         });
     }
 

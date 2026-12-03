@@ -26,6 +26,7 @@ import com.sakib.portebo.model.DailyRoutine;
 import com.sakib.portebo.model.ExamItem;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AlarmScheduler;
+import com.sakib.portebo.service.AppMonitorService;
 import com.sakib.portebo.ui.adapter.ExamAdapter;
 import com.sakib.portebo.util.BengaliDateFormat;
 import java.text.SimpleDateFormat;
@@ -34,6 +35,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -90,8 +92,12 @@ public class RoutineFragment extends Fragment {
             if (!canEdit()) return;
             String from = start.getText().toString();
             String to = end.getText().toString();
-            PrefsManager.saveDailyRoutine(requireContext(), new DailyRoutine(true, from, to));
-            AlarmScheduler.scheduleDaily(requireContext(), from, to);
+            String tzId = TimeZone.getDefault().getID();
+            PrefsManager.saveDailyRoutine(requireContext(), new DailyRoutine(true, from, to, tzId));
+            AlarmScheduler.scheduleDaily(requireContext(), from, to, tzId);
+            if (LockdownManager.isLockdownActive(requireContext())) {
+                AppMonitorService.checkImmediateForegroundLock(requireContext());
+            }
             Toast.makeText(
                     requireContext(),
                     LanguageManager.text(requireContext(), "Daily routine saved.", "Routine Save হয়েছে।"),
@@ -165,6 +171,7 @@ public class RoutineFragment extends Fragment {
             }
         } catch (Exception ignored) {
             Calendar cal = Calendar.getInstance();
+            cal.setTimeInMillis(PrefsManager.syncClockAndGetTrustedNow(requireContext()));
             hour = cal.get(Calendar.HOUR_OF_DAY);
             minute = cal.get(Calendar.MINUTE);
         }
@@ -180,6 +187,7 @@ public class RoutineFragment extends Fragment {
     private void pickDate(EditText target, @Nullable Runnable afterPicked) {
         if (!canEdit()) return;
         Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(PrefsManager.syncClockAndGetTrustedNow(requireContext()));
         try {
             String raw = normalizeDigits(target.getText().toString().trim());
             Date parsed = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(raw);
@@ -217,6 +225,7 @@ public class RoutineFragment extends Fragment {
                 JSONObject item = data.getJSONObject(i);
                 String id = item.getString("id");
                 String subject = item.getString("subject");
+                String tzId = item.optString("timezoneId", TimeZone.getDefault().getID());
                 if (item.has("startDate") && item.has("endDate")) {
                     exams.add(new ExamItem(
                             id,
@@ -225,11 +234,12 @@ public class RoutineFragment extends Fragment {
                             item.optString("startTime", "18:00"),
                             item.getString("endDate"),
                             item.optString("endTime", "22:00"),
-                            item.optBoolean("examMode", false)
+                            item.optBoolean("examMode", false),
+                            tzId
                     ));
                 } else {
                     String legacyDate = item.optString("date", "");
-                    exams.add(new ExamItem(id, subject, legacyDate));
+                    exams.add(new ExamItem(id, subject, legacyDate, "18:00", legacyDate, "22:00", true, tzId));
                 }
             }
         } catch (Exception ignored) { }
@@ -249,6 +259,7 @@ public class RoutineFragment extends Fragment {
                 json.put("endDate", item.getEndDate());
                 json.put("endTime", item.getEndTime());
                 json.put("examMode", item.isExamMode());
+                json.put("timezoneId", item.getTimezoneId());
                 data.put(json);
             }
             prefs.edit().putString("exams", data.toString()).apply();
@@ -280,6 +291,7 @@ public class RoutineFragment extends Fragment {
 
         boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(requireContext()));
         int accent = ThemePaletteManager.resolvePrimaryColor(requireContext());
+        final String tzId = TimeZone.getDefault().getID();
 
         title.setText("Scheduled Lockdown");
         subtitle.setText(bn ? "Start ও End তারিখ এবং সময় সেট করো।" : "Set exact start and end date & time.");
@@ -293,8 +305,9 @@ public class RoutineFragment extends Fragment {
         cbExamMode.setButtonTintList(ColorStateList.valueOf(accent));
         countdownPreview.setTextColor(accent);
 
+        long trustedNow = PrefsManager.syncClockAndGetTrustedNow(requireContext());
         SimpleDateFormat dateFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        String todayIso = dateFmt.format(new Date());
+        String todayIso = dateFmt.format(new Date(trustedNow));
         startDateEt.setText(todayIso);
         startTimeEt.setText("18:00");
         endDateEt.setText(todayIso);
@@ -306,8 +319,8 @@ public class RoutineFragment extends Fragment {
             stylePresetButton(p1, selectedDays[0] == 1, bn ? "১ দিন" : "1d");
             stylePresetButton(p3, selectedDays[0] == 3, bn ? "৩ দিন" : "3d");
             stylePresetButton(p7, selectedDays[0] == 7, bn ? "৭ দিন" : "7d");
-            long startMs = parseDateTimeMs(startDateEt.getText().toString(), startTimeEt.getText().toString());
-            long endMs = parseDateTimeMs(endDateEt.getText().toString(), endTimeEt.getText().toString());
+            long startMs = parseDateTimeMs(startDateEt.getText().toString(), startTimeEt.getText().toString(), tzId);
+            long endMs = parseDateTimeMs(endDateEt.getText().toString(), endTimeEt.getText().toString(), tzId);
             long diffMs = Math.max(0L, endMs - startMs);
             long d = diffMs / 86_400_000L;
             long h = (diffMs % 86_400_000L) / 3_600_000L;
@@ -377,7 +390,7 @@ public class RoutineFragment extends Fragment {
                 ).show();
                 return;
             }
-            if (parseDateTimeMs(eDate, eTime) <= parseDateTimeMs(sDate, sTime)) {
+            if (parseDateTimeMs(eDate, eTime, tzId) <= parseDateTimeMs(sDate, sTime, tzId)) {
                 Toast.makeText(
                         requireContext(),
                         LanguageManager.text(requireContext(), "End time must be after start time.", "End সময় অবশ্যই Start সময়ের পরে হতে হবে।"),
@@ -385,7 +398,7 @@ public class RoutineFragment extends Fragment {
                 ).show();
                 return;
             }
-            exams.add(new ExamItem(UUID.randomUUID().toString(), name, sDate, sTime, eDate, eTime, cbExamMode.isChecked()));
+            exams.add(new ExamItem(UUID.randomUUID().toString(), name, sDate, sTime, eDate, eTime, cbExamMode.isChecked(), tzId));
             saveExams();
             adapter.notifyItemInserted(exams.size() - 1);
             dialog.dismiss();
@@ -419,12 +432,23 @@ public class RoutineFragment extends Fragment {
         }
     }
 
-    private long parseDateTimeMs(String dateStr, String timeStr) {
+    private long parseDateTimeMs(String dateStr, String timeStr, String tzId) {
         try {
-            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
-            fmt.setLenient(false);
-            Date d = fmt.parse(dateStr + " " + timeStr);
-            return d == null ? 0L : d.getTime();
+            String[] dp = (dateStr == null ? "" : dateStr.trim()).split("-");
+            String[] tp = (timeStr == null ? "00:00" : timeStr.trim()).split(":");
+            if (dp.length != 3 || tp.length != 2) return 0L;
+            Calendar cal = Calendar.getInstance(TimeZone.getTimeZone(tzId));
+            cal.setLenient(false);
+            cal.set(
+                    Integer.parseInt(dp[0]),
+                    Integer.parseInt(dp[1]) - 1,
+                    Integer.parseInt(dp[2]),
+                    Integer.parseInt(tp[0]),
+                    Integer.parseInt(tp[1]),
+                    0
+            );
+            cal.set(Calendar.MILLISECOND, 0);
+            return cal.getTimeInMillis();
         } catch (Exception ignored) {
             return 0L;
         }

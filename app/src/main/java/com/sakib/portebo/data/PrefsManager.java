@@ -3,14 +3,24 @@ package com.sakib.portebo.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
+import android.provider.Settings;
 import com.sakib.portebo.model.DailyRoutine;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.ui.LanguageManager;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.TimeZone;
 
 public final class PrefsManager {
+    private static final String CLOCK_PREFS = "portebo_clock_guard";
+    private static final String KEY_LAST_WALL = "last_wall";
+    private static final String KEY_LAST_ELAPSED = "last_elapsed";
+    private static final String KEY_LAST_BOOT_COUNT = "last_boot_count";
+    private static final String KEY_TRUSTED_OFFSET = "trusted_offset";
+    private static final long DRIFT_THRESHOLD_MS = 5_000L;
+    private static final Object CLOCK_LOCK = new Object();
+
     private static SharedPreferences prefs;
     private static Context appContext;
 
@@ -23,17 +33,89 @@ public final class PrefsManager {
         }
     }
 
+    public static int getBootCount(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : appContext;
+        if (ctx == null) return -1;
+        try {
+            return Settings.Global.getInt(ctx.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        } catch (Exception ignored) {
+            return -1;
+        }
+    }
+
+    public static long syncClockAndGetTrustedNow(Context context) {
+        synchronized (CLOCK_LOCK) {
+            long nowWall = System.currentTimeMillis();
+            long nowElapsed = SystemClock.elapsedRealtime();
+            Context ctx = context != null ? context.getApplicationContext() : appContext;
+            if (ctx == null) {
+                return nowWall;
+            }
+            if (appContext == null) {
+                appContext = ctx;
+            }
+            SharedPreferences cp = ctx.getSharedPreferences(CLOCK_PREFS, Context.MODE_PRIVATE);
+            int currentBootCount = getBootCount(ctx);
+            long trustedOffset = cp.getLong(KEY_TRUSTED_OFFSET, 0L);
+
+            if (!cp.contains(KEY_LAST_WALL) || !cp.contains(KEY_LAST_ELAPSED)) {
+                cp.edit()
+                        .putLong(KEY_LAST_WALL, nowWall)
+                        .putLong(KEY_LAST_ELAPSED, nowElapsed)
+                        .putInt(KEY_LAST_BOOT_COUNT, currentBootCount)
+                        .putLong(KEY_TRUSTED_OFFSET, trustedOffset)
+                        .commit();
+                return nowWall - trustedOffset;
+            }
+
+            long lastWall = cp.getLong(KEY_LAST_WALL, nowWall);
+            long lastElapsed = cp.getLong(KEY_LAST_ELAPSED, nowElapsed);
+            int lastBootCount = cp.getInt(KEY_LAST_BOOT_COUNT, -1);
+
+            boolean bootChanged = (currentBootCount != -1 && lastBootCount != -1 && lastBootCount != currentBootCount);
+            boolean elapsedRegressed = nowElapsed < lastElapsed;
+            boolean offsetChanged = false;
+
+            if (!bootChanged && !elapsedRegressed) {
+                long drift = (nowWall - lastWall) - (nowElapsed - lastElapsed);
+                if (Math.abs(drift) > DRIFT_THRESHOLD_MS) {
+                    trustedOffset += drift;
+                    offsetChanged = true;
+                }
+            }
+
+            SharedPreferences.Editor editor = cp.edit()
+                    .putLong(KEY_LAST_WALL, nowWall)
+                    .putLong(KEY_LAST_ELAPSED, nowElapsed)
+                    .putInt(KEY_LAST_BOOT_COUNT, currentBootCount)
+                    .putLong(KEY_TRUSTED_OFFSET, trustedOffset);
+            if (bootChanged || elapsedRegressed || offsetChanged) {
+                editor.commit();
+            } else {
+                editor.apply();
+            }
+
+            return nowWall - trustedOffset;
+        }
+    }
+
     public static String getCurrentDayKey() {
-        return new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
+        long trustedNow = appContext != null ? syncClockAndGetTrustedNow(appContext) : System.currentTimeMillis();
+        return new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date(trustedNow));
     }
 
     public static DailyRoutine getDailyRoutine(Context c) {
-        if (c == null) return new DailyRoutine(false, "18:00", "22:00");
+        if (c == null) return new DailyRoutine(false, "18:00", "22:00", TimeZone.getDefault().getID());
         SharedPreferences p = c.getApplicationContext().getSharedPreferences("routine_data", Context.MODE_PRIVATE);
+        String tzId = p.getString("timezone_id", "");
+        if (tzId == null || tzId.trim().isEmpty()) {
+            tzId = TimeZone.getDefault().getID();
+        }
         return new DailyRoutine(
                 p.getBoolean("daily_enabled", false),
                 p.getString("start", "18:00"),
-                p.getString("end", "22:00")
+                p.getString("end", "22:00"),
+                tzId
         );
     }
 
@@ -43,6 +125,7 @@ public final class PrefsManager {
                 .putString("start", routine.getStartTime())
                 .putString("end", routine.getEndTime())
                 .putBoolean("daily_enabled", routine.isEnabled())
+                .putString("timezone_id", routine.getTimezoneId())
                 .apply();
     }
 
@@ -114,6 +197,7 @@ public final class PrefsManager {
     }
 
     public static int getBubbleX() { return prefs != null ? prefs.getInt("bubble_x", 100) : 100; }
+
     public static int getBubbleY() { return prefs != null ? prefs.getInt("bubble_y", 300) : 300; }
 
     public static String getGreylistWarning() {
@@ -196,6 +280,7 @@ public final class PrefsManager {
         if (prefs == null) return 0;
         return getCurrentDayKey().equals(prefs.getString("feedback_day", "")) ? prefs.getInt("feedback_count", 0) : 0;
     }
+
     public static boolean isEyeComfortEnabled() {
         return prefs != null && prefs.getBoolean("eye_comfort_enabled", false);
     }
