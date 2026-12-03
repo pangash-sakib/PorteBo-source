@@ -1,16 +1,21 @@
 package com.sakib.portebo.update;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 
 import androidx.core.content.FileProvider;
 
 import com.sakib.portebo.AppConfig;
+import com.sakib.portebo.PorteBoApp;
 import com.sakib.portebo.message.MessageManager;
 import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.util.BengaliDateFormat;
@@ -25,6 +30,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
@@ -46,6 +52,22 @@ public final class UpdateManager {
         void onProgress(int percent, String stage, String eta);
     }
 
+    public static final class PendingUpdate {
+        public final File apkFile;
+        public final String versionName;
+        public final long versionCode;
+
+        PendingUpdate(File apkFile, String versionName, long versionCode) {
+            this.apkFile = apkFile;
+            this.versionName = versionName;
+            this.versionCode = versionCode;
+        }
+    }
+
+    private static final String PREFS_UPDATE = "portebo_update_prefs";
+    private static final String KEY_PENDING_INSTALL = "pending_install";
+    private static final String KEY_PENDING_APK_PATH = "pending_apk_path";
+
     private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile boolean available;
@@ -61,17 +83,21 @@ public final class UpdateManager {
         MessageManager.refreshReleases(context.getApplicationContext());
     }
 
-    public static int getCurrentVersionCode(Context context) {
+    public static long getInstalledVersionCode(Context context) {
         try {
             PackageInfo packageInfo = context.getPackageManager()
                     .getPackageInfo(context.getPackageName(), 0);
             if (Build.VERSION.SDK_INT >= 28) {
-                return (int) packageInfo.getLongVersionCode();
+                return packageInfo.getLongVersionCode();
             }
             return packageInfo.versionCode;
         } catch (Exception ignored) {
-            return 2;
+            return 2L;
         }
+    }
+
+    public static int getCurrentVersionCode(Context context) {
+        return (int) getInstalledVersionCode(context);
     }
 
     public static String getCurrentVersionName(Context context) {
@@ -83,6 +109,123 @@ public final class UpdateManager {
         } catch (Exception ignored) {
             return "1.1";
         }
+    }
+
+    private static SharedPreferences updatePrefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS_UPDATE, Context.MODE_PRIVATE);
+    }
+
+    public static void savePendingInstall(Context context, String apkPath) {
+        if (context == null || apkPath == null || apkPath.trim().isEmpty()) return;
+        updatePrefs(context).edit()
+                .putBoolean(KEY_PENDING_INSTALL, true)
+                .putString(KEY_PENDING_APK_PATH, apkPath)
+                .commit();
+    }
+
+    public static void clearPendingInstall(Context context) {
+        if (context == null) return;
+        updatePrefs(context).edit()
+                .remove(KEY_PENDING_INSTALL)
+                .remove(KEY_PENDING_APK_PATH)
+                .commit();
+    }
+
+    public static boolean hasPendingInstall(Context context) {
+        return context != null && updatePrefs(context).getBoolean(KEY_PENDING_INSTALL, false);
+    }
+
+    public static String getPendingApkPath(Context context) {
+        return context == null ? "" : updatePrefs(context).getString(KEY_PENDING_APK_PATH, "");
+    }
+
+    public static PendingUpdate getValidPendingUpdate(Context context) {
+        if (context == null) return null;
+        Context appContext = context.getApplicationContext();
+        if (!hasPendingInstall(appContext)) {
+            return null;
+        }
+
+        String path = getPendingApkPath(appContext);
+        if (path == null || path.trim().isEmpty()) {
+            clearPendingInstall(appContext);
+            return null;
+        }
+
+        File apkFile = new File(path);
+        if (!apkFile.isFile() || apkFile.length() < 1024L) {
+            clearPendingInstall(appContext);
+            return null;
+        }
+
+        PackageManager pm = appContext.getPackageManager();
+        PackageInfo archiveInfo = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
+        if (archiveInfo == null || !appContext.getPackageName().equals(archiveInfo.packageName)) {
+            clearPendingInstall(appContext);
+            return null;
+        }
+
+        long apkVersionCode = Build.VERSION.SDK_INT >= 28
+                ? archiveInfo.getLongVersionCode()
+                : archiveInfo.versionCode;
+        if (apkVersionCode <= getInstalledVersionCode(appContext)) {
+            clearPendingInstall(appContext);
+            return null;
+        }
+
+        String versionName = archiveInfo.versionName == null ? "" : archiveInfo.versionName;
+        return new PendingUpdate(apkFile, versionName, apkVersionCode);
+    }
+
+    public static Intent createInstallIntent(Context context, File apkFile) {
+        Context appContext = context.getApplicationContext();
+        Uri contentUri = FileProvider.getUriForFile(
+                appContext,
+                appContext.getPackageName() + ".fileprovider",
+                apkFile
+        );
+        Intent installIntent = new Intent(Intent.ACTION_VIEW);
+        installIntent.setDataAndType(contentUri, "application/vnd.android.package-archive");
+        installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return installIntent;
+    }
+
+    public static boolean installApk(Context context, File apkFile) {
+        if (context == null || apkFile == null || !apkFile.isFile()) return false;
+        Context appContext = context.getApplicationContext();
+
+        if (Build.VERSION.SDK_INT >= 26 && !appContext.getPackageManager().canRequestPackageInstalls()) {
+            savePendingInstall(appContext, apkFile.getAbsolutePath());
+            Intent settingsIntent = new Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + appContext.getPackageName())
+            );
+            if (!(context instanceof Activity)) {
+                settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            UpdateNotificationManager.hide(appContext);
+            Runnable openSettings = () -> context.startActivity(settingsIntent);
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                openSettings.run();
+            } else {
+                MAIN.post(openSettings);
+            }
+            return false;
+        }
+
+        Intent installIntent = createInstallIntent(appContext, apkFile);
+        clearPendingInstall(appContext);
+        Runnable launchInstaller = () -> {
+            UpdateNotificationManager.showInstalling(appContext);
+            appContext.startActivity(installIntent);
+            MAIN.postDelayed(() -> UpdateNotificationManager.hide(appContext), 5000L);
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            launchInstaller.run();
+        } else {
+            MAIN.post(launchInstaller);
+        }
+        return true;
     }
 
     public static void checkForUpdate(Context context, UpdateCallback callback) {
@@ -190,6 +333,7 @@ public final class UpdateManager {
 
     public static void downloadAndInstall(Context context, String url, ProgressListener progressListener, ReleaseCallback callback) {
         Context appContext = context.getApplicationContext();
+        WeakReference<Activity> activityRef = new WeakReference<>(context instanceof Activity ? (Activity) context : null);
         EXEC.execute(() -> {
             boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(appContext));
             boolean success = false;
@@ -283,39 +427,49 @@ public final class UpdateManager {
                 long apkVersionCode = Build.VERSION.SDK_INT >= 28
                         ? archiveInfo.getLongVersionCode()
                         : archiveInfo.versionCode;
-                if (apkVersionCode <= getCurrentVersionCode(appContext)) {
+                if (apkVersionCode <= getInstalledVersionCode(appContext)) {
                     throw new IllegalStateException("not_newer");
                 }
 
-                boolean canInstall = Build.VERSION.SDK_INT < 26 || appContext.getPackageManager().canRequestPackageInstalls();
-                if (!canInstall) {
-                    Intent settingsIntent = new Intent(
-                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:" + appContext.getPackageName())
-                    );
-                    settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    appContext.startActivity(settingsIntent);
-                    UpdateNotificationManager.hide(appContext);
-                    message = bn
-                            ? "এই App থেকে APK ইনস্টল Allow করে আবার Update ট্যাপ করো।"
-                            : "Allow APK installation from this app, then tap Update again.";
-                } else {
-                    Uri contentUri = FileProvider.getUriForFile(
-                            appContext,
-                            appContext.getPackageName() + ".fileprovider",
-                            apkFile
-                    );
-                    Intent installIntent = new Intent(Intent.ACTION_VIEW);
-                    installIntent.setDataAndType(contentUri, "application/vnd.android.package-archive");
-                    installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                final File downloadedApk = apkFile;
+                final Activity hostActivity = activityRef.get();
+                final Context launchCtx = (hostActivity != null && !hostActivity.isFinishing())
+                        ? hostActivity
+                        : appContext;
+                boolean canInstallNow = Build.VERSION.SDK_INT < 26
+                        || appContext.getPackageManager().canRequestPackageInstalls();
 
-                    UpdateNotificationManager.showInstalling(appContext);
-                    appContext.startActivity(installIntent);
+                if (PorteBoApp.isAppVisible()) {
+                    MAIN.post(() -> installApk(launchCtx, downloadedApk));
+                    success = canInstallNow;
+                    if (canInstallNow) {
+                        message = bn
+                                ? "Android installer ওপেন হয়েছে। Install কনফার্ম করো।"
+                                : "Android installer opened. Confirm installation.";
+                    } else {
+                        message = bn
+                                ? "এই App থেকে APK ইনস্টল Allow করে ফিরে এসো।"
+                                : "Allow APK installation from this app, then return to install.";
+                    }
+                } else if (UpdateNotificationManager.areNotificationsEnabled(appContext)) {
+                    if (!canInstallNow) {
+                        savePendingInstall(appContext, downloadedApk.getAbsolutePath());
+                    } else {
+                        clearPendingInstall(appContext);
+                    }
+                    Intent installIntent = createInstallIntent(appContext, downloadedApk);
+                    UpdateNotificationManager.showInstallReady(appContext, installIntent);
                     success = true;
                     message = bn
-                            ? "Android installer ওপেন হয়েছে। Install কনফার্ম করো।"
-                            : "Android installer opened. Confirm installation.";
-                    MAIN.postDelayed(() -> UpdateNotificationManager.hide(appContext), 5000L);
+                            ? "Update ডাউনলোড হয়েছে। Notification ট্যাপ করে Install করো।"
+                            : "Update downloaded. Tap the notification to install.";
+                } else {
+                    savePendingInstall(appContext, downloadedApk.getAbsolutePath());
+                    UpdateNotificationManager.hide(appContext);
+                    success = true;
+                    message = bn
+                            ? "Update ডাউনলোড হয়েছে। App খুললে Install অপশন দেখাবে।"
+                            : "Update downloaded. Reopen the app to install.";
                 }
             } catch (Exception exception) {
                 if (exception instanceof java.net.UnknownHostException

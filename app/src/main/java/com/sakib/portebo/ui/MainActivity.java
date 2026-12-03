@@ -4,16 +4,20 @@ import com.sakib.portebo.util.BengaliDateFormat;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
@@ -24,10 +28,13 @@ import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentTransaction;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.message.MessageManager;
 import com.sakib.portebo.security.ParentControlManager;
+import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
 
 public class MainActivity extends PaletteActivity {
@@ -48,6 +55,7 @@ public class MainActivity extends PaletteActivity {
     private boolean switching = false;
     private boolean restrictedDialogDismissed = false;
     private AlertDialog restrictedSettingsDialog;
+    private AlertDialog pendingInstallDialog;
 
     private final Handler badgeHandler = new Handler(Looper.getMainLooper());
     private final Handler guardianHandler = new Handler(Looper.getMainLooper());
@@ -154,8 +162,105 @@ public class MainActivity extends PaletteActivity {
         }
         restrictedSettingsDialog = SettingsFragment.showRestrictedSettingsDialog(
                 this,
-                () -> restrictedDialogDismissed = true
+                () -> {
+                    restrictedDialogDismissed = true;
+                    checkPendingUpdateInstall();
+                }
         );
+    }
+
+    private void checkPendingUpdateInstall() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
+            return;
+        }
+        if (pendingInstallDialog != null && pendingInstallDialog.isShowing()) {
+            return;
+        }
+        UpdateManager.PendingUpdate pending = UpdateManager.getValidPendingUpdate(this);
+        if (pending == null) {
+            return;
+        }
+
+        int pad = ThemePaletteManager.dpToPx(this, 20);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        title.setText(LanguageManager.text(this, "Update ready - Install", "Update প্রস্তুত - Install করো"));
+        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        title.setTextSize(18f);
+        title.setTypeface(null, Typeface.BOLD);
+        root.addView(title);
+
+        TextView message = new TextView(this);
+        String verLabel = pending.versionName.isEmpty()
+                ? ""
+                : " (v" + BengaliDateFormat.digits(this, pending.versionName) + ")";
+        message.setText(LanguageManager.text(
+                this,
+                "The new Porte Bo! update" + verLabel + " is downloaded and ready to install.",
+                "নতুন Porte Bo! আপডেট" + verLabel + " ডাউনলোড হয়েছে এবং ইনস্টল করার জন্য প্রস্তুত।"
+        ));
+        message.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        message.setTextSize(13f);
+        message.setLineSpacing(0f, 1.25f);
+        LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        msgLp.topMargin = ThemePaletteManager.dpToPx(this, 10);
+        root.addView(message, msgLp);
+
+        MaterialButton installBtn = new MaterialButton(this);
+        installBtn.setAllCaps(false);
+        installBtn.setText(LanguageManager.text(this, "Install", "Install করো"));
+        installBtn.setTextColor(Color.WHITE);
+        ThemePaletteManager.applyAccentBackground(installBtn, 14);
+        LinearLayout.LayoutParams installLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(this, 44)
+        );
+        installLp.topMargin = ThemePaletteManager.dpToPx(this, 16);
+        root.addView(installBtn, installLp);
+
+        MaterialButton dismissBtn = new MaterialButton(this);
+        dismissBtn.setAllCaps(false);
+        dismissBtn.setText(LanguageManager.text(this, "Dismiss", "বাদ দাও"));
+        ThemePaletteManager.applyNeutralOutline(dismissBtn, 14);
+        LinearLayout.LayoutParams dismissLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(this, 42)
+        );
+        dismissLp.topMargin = ThemePaletteManager.dpToPx(this, 10);
+        root.addView(dismissBtn, dismissLp);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setView(root)
+                .create();
+
+        installBtn.setOnClickListener(v -> {
+            UpdateManager.clearPendingInstall(MainActivity.this);
+            dialog.dismiss();
+            pendingInstallDialog = null;
+            UpdateManager.installApk(MainActivity.this, pending.apkFile);
+        });
+        dismissBtn.setOnClickListener(v -> {
+            UpdateManager.clearPendingInstall(MainActivity.this);
+            dialog.dismiss();
+            pendingInstallDialog = null;
+        });
+        dialog.setOnCancelListener(d -> {
+            UpdateManager.clearPendingInstall(MainActivity.this);
+            pendingInstallDialog = null;
+        });
+
+        ThemePaletteManager.styleDialog(dialog, this);
+        dialog.show();
+        pendingInstallDialog = dialog;
     }
 
     public void applyTopAndNavColors() {
@@ -359,6 +464,7 @@ public class MainActivity extends PaletteActivity {
             devInbox.setVisibility(PrefsManager.isDevModeEnabled() ? View.VISIBLE : View.GONE);
         }
         refreshGuardianGates();
+        checkPendingUpdateInstall();
     }
 
     @Override
@@ -383,6 +489,10 @@ public class MainActivity extends PaletteActivity {
             restrictedSettingsDialog.dismiss();
         }
         restrictedSettingsDialog = null;
+        if (pendingInstallDialog != null && pendingInstallDialog.isShowing()) {
+            pendingInstallDialog.dismiss();
+        }
+        pendingInstallDialog = null;
         badgeHandler.removeCallbacks(badgeRefresh);
         guardianHandler.removeCallbacks(guardianExpiry);
         super.onDestroy();

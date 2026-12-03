@@ -1,11 +1,13 @@
 package com.sakib.portebo.ui;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -31,6 +33,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
@@ -54,6 +57,7 @@ public class SettingsFragment extends Fragment {
     private static final int REQ_DEV_LOGIN = 701;
     private static final int REQ_PUBLISH_APK = 732;
     private static final int REQ_FEEDBACK_IMAGE = 734;
+    private static final int REQ_POST_NOTIFICATIONS = 735;
     private static final int COLOR_GREEN = 0xFF10B981;
     private static final int COLOR_RED = 0xFFEF4444;
 
@@ -73,8 +77,8 @@ public class SettingsFragment extends Fragment {
     private TextView guideWhiteTitle, guideWhiteDesc, guideGreyTitle, guideGreyDesc, guideBlackTitle, guideBlackDesc;
     private TextView feedbackTitle, chipIssue, chipSuggestion, chipFeedback, imageHint, removeImageBtn, footerInstagram;
     private EditText greyWarningInput, blackWarningInput, doomscrollInput, feedbackInput;
-
     private AlertDialog restrictedSettingsDialog;
+
     private boolean messagesExpanded = false;
     private boolean aboutExpanded = false;
     private boolean languageSwitching = false;
@@ -128,12 +132,10 @@ public class SettingsFragment extends Fragment {
         langDesc = v.findViewById(R.id.tvSettingsLanguageDesc);
         englishBtn = v.findViewById(R.id.btnLanguageEnglish);
         banglaBtn = v.findViewById(R.id.btnLanguageBangla);
-
         appColorTitle = v.findViewById(R.id.tvAppColorTitle);
         appColorDesc = v.findViewById(R.id.tvAppColorDesc);
         colorPreviewView = v.findViewById(R.id.viewCurrentColorPreview);
         chooseColorBtn = v.findViewById(R.id.btnChooseAppColor);
-
         permTitle = v.findViewById(R.id.tvPermissionsTitle);
         permDesc = v.findViewById(R.id.tvPermissionsDesc);
         permLockedBadge = v.findViewById(R.id.tvPermissionsLockedBadge);
@@ -144,7 +146,6 @@ public class SettingsFragment extends Fragment {
         allowAccessibilityBtn = v.findViewById(R.id.btnAllowAccessibility);
         allowOverlayBtn = v.findViewById(R.id.btnAllowOverlay);
         allowMuteBtn = v.findViewById(R.id.btnAllowNotificationMute);
-
         messagesTitle = v.findViewById(R.id.tvMessagesTitle);
         messagesSubtitle = v.findViewById(R.id.tvMessagesSubtitle);
         messagesLockedBadge = v.findViewById(R.id.tvMessagesLockedBadge);
@@ -157,14 +158,12 @@ public class SettingsFragment extends Fragment {
         blackWarningInput = v.findViewById(R.id.etBlacklistWarning);
         doomscrollInput = v.findViewById(R.id.etDoomscrollQuestion);
         saveWarningsBtn = v.findViewById(R.id.btnSaveWarnings);
-
         devToolsCard = v.findViewById(R.id.cardDevTools);
         devToolsTitle = v.findViewById(R.id.tvDevToolsTitle);
         devDebugBtn = v.findViewById(R.id.btnDevDebugLog);
         devInboxBtn = v.findViewById(R.id.btnDevOpenInbox);
         devPublishBtn = v.findViewById(R.id.btnDevPublishRelease);
         devLogoutBtn = v.findViewById(R.id.btnDevLogout);
-
         aboutTitle = v.findViewById(R.id.tvAboutCardTitle);
         aboutSubtitle = v.findViewById(R.id.tvAboutCardSubtitle);
         aboutChevron = v.findViewById(R.id.tvAboutChevron);
@@ -176,7 +175,6 @@ public class SettingsFragment extends Fragment {
         guideGreyDesc = v.findViewById(R.id.tvGuideGreylistDesc);
         guideBlackTitle = v.findViewById(R.id.tvGuideBlacklistTitle);
         guideBlackDesc = v.findViewById(R.id.tvGuideBlacklistDesc);
-
         feedbackCard = v.findViewById(R.id.cardUserFeedback);
         feedbackTitle = v.findViewById(R.id.tvFeedbackTitle);
         chipIssue = v.findViewById(R.id.chipIssue);
@@ -190,7 +188,6 @@ public class SettingsFragment extends Fragment {
         feedbackPreviewView = v.findViewById(R.id.ivFeedbackPreview);
         removeImageBtn = v.findViewById(R.id.btnRemoveFeedbackImage);
         collapseAboutBtn = v.findViewById(R.id.btnCollapseAbout);
-
         checkUpdatesBtn = v.findViewById(R.id.btnCheckUpdates);
         footerInstagram = v.findViewById(R.id.tvFooterInstagram);
     }
@@ -388,7 +385,6 @@ public class SettingsFragment extends Fragment {
         });
         versionPill.setOnClickListener(v -> tapVersion());
         footerInstagram.setOnClickListener(v -> openInstagram());
-
         chipIssue.setOnClickListener(v -> selectFeedbackCategory("Issue"));
         chipSuggestion.setOnClickListener(v -> selectFeedbackCategory("Suggestion"));
         chipFeedback.setOnClickListener(v -> selectFeedbackCategory("Feedback"));
@@ -465,7 +461,6 @@ public class SettingsFragment extends Fragment {
                 "একটা Color অথবা Gradient বেছে নাও"
         ));
         chooseColorBtn.setText(LanguageManager.text(requireContext(), "Choose app color", "Color বেছে নাও"));
-
         permTitle.setText(LanguageManager.text(requireContext(), "Permissions", "Permission সেটিংস"));
         permDesc.setText(LanguageManager.text(
                 requireContext(),
@@ -527,7 +522,6 @@ public class SettingsFragment extends Fragment {
                 "App-এর গাইড, Version আর Feedback"
         ));
         versionPill.setText("Version " + UpdateManager.getCurrentVersionName(requireContext()));
-
         guideWhiteTitle.setText(LanguageManager.text(requireContext(), "1. Whitelist · Always open", "১. Whitelist · সবসময় খোলা"));
         guideWhiteDesc.setText(LanguageManager.text(
                 requireContext(),
@@ -546,7 +540,6 @@ public class SettingsFragment extends Fragment {
                 "Opening these apps during lockdown triggers the block screen.",
                 "Lockdown চলাকালীন এই App ওপেন করলে Block স্ক্রিন দেখাবে।"
         ));
-
         feedbackTitle.setText(LanguageManager.text(requireContext(), "Message the developer", "Developer-কে মেসেজ পাঠাও"));
         chipIssue.setText(LanguageManager.text(requireContext(), "Report issue", "Problem জানাও"));
         chipSuggestion.setText("Suggestion");
@@ -589,7 +582,6 @@ public class SettingsFragment extends Fragment {
         boolean accOn = isAccessibilityEnabled();
         boolean overlayOn = Settings.canDrawOverlays(requireContext());
         boolean muteOn = NotificationMuteHelper.isNotificationAccessGranted(requireContext());
-
         applyPermissionRow(accStatus, allowAccessibilityBtn, accOn);
         applyPermissionRow(overlayStatus, allowOverlayBtn, overlayOn);
         applyPermissionRow(muteStatus, allowMuteBtn, muteOn);
@@ -654,7 +646,6 @@ public class SettingsFragment extends Fragment {
                 || isAccessibilityEnabled(context)) {
             return null;
         }
-
         int pad = ThemePaletteManager.dpToPx(context, 20);
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -777,7 +768,6 @@ public class SettingsFragment extends Fragment {
         setPermEnabled(allowAccessibilityBtn, edit);
         setPermEnabled(allowOverlayBtn, edit);
         setPermEnabled(allowMuteBtn, edit);
-
         if (messagesLockedBadge != null) {
             messagesLockedBadge.setVisibility(edit ? View.GONE : View.VISIBLE);
         }
@@ -930,7 +920,6 @@ public class SettingsFragment extends Fragment {
     private void showUpdateDialog(String version, String notes) {
         boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(requireContext()));
         View view = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_update_available, null, false);
-
         TextView tvTitle = view.findViewById(R.id.tvUpdateTitle);
         TextView tvVersion = view.findViewById(R.id.tvUpdateVersion);
         TextView tvCurrent = view.findViewById(R.id.tvUpdateCurrentVersion);
@@ -948,14 +937,12 @@ public class SettingsFragment extends Fragment {
         tvVersion.setText(verText);
         ThemePaletteManager.applyAccentBackground(tvVersion, 999);
         tvVersion.setTextColor(Color.WHITE);
-
         String currentVer = BengaliDateFormat.digits(requireContext(), UpdateManager.getCurrentVersionName(requireContext()));
         tvCurrent.setText(LanguageManager.text(requireContext(), "Current version: ", "বর্তমান ভার্সন: ") + currentVer);
         tvNotesLabel.setText(LanguageManager.text(requireContext(), "Release notes", "নতুন যা আছে"));
         tvNotes.setText(notes == null || notes.trim().isEmpty()
                 ? LanguageManager.text(requireContext(), "Improvements and fixes included in this update.", "এই আপডেটে নতুন উন্নতি যোগ করা হয়েছে।")
                 : notes.trim());
-
         btnLater.setText(LanguageManager.text(requireContext(), "Later", "পরে"));
         btnDownload.setText(LanguageManager.text(requireContext(), "Download & install", "Download ও Install"));
         ThemePaletteManager.applyNeutralOutline(btnLater, 14);
@@ -968,10 +955,14 @@ public class SettingsFragment extends Fragment {
         AlertDialog dialog = new AlertDialog.Builder(requireContext()).setView(view).create();
         btnLater.setOnClickListener(v -> dialog.dismiss());
         btnDownload.setOnClickListener(v -> {
-            if (Build.VERSION.SDK_INT >= 33
-                    && ContextCompat.checkSelfPermission(requireContext(), android.Manifest.permission.POST_NOTIFICATIONS)
-                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 735);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(
+                        requireActivity(),
+                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                        REQ_POST_NOTIFICATIONS
+                );
             }
             btnDownload.setEnabled(false);
             btnDownload.setText(bn ? "ডাউনলোড হচ্ছে…" : "Downloading…");
@@ -979,9 +970,8 @@ public class SettingsFragment extends Fragment {
             tvStatus.setText(bn ? "ডাউনলোড শুরু হচ্ছে…" : "Starting download…");
             pb.setVisibility(View.VISIBLE);
             pb.setIndeterminate(true);
-
             UpdateManager.downloadAndInstall(
-                    requireContext(),
+                    requireActivity(),
                     null,
                     (percent, stage, eta) -> {
                         if (!isAdded()) return;
@@ -1000,7 +990,9 @@ public class SettingsFragment extends Fragment {
                     (ok, msg, url) -> {
                         if (!isAdded()) return;
                         if (ok) {
-                            dialog.dismiss();
+                            if (dialog.isShowing()) {
+                                dialog.dismiss();
+                            }
                             Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show();
                         } else {
                             btnDownload.setEnabled(true);
@@ -1011,7 +1003,6 @@ public class SettingsFragment extends Fragment {
                     }
             );
         });
-
         ThemePaletteManager.styleDialog(dialog, requireContext());
         dialog.show();
     }
@@ -1035,15 +1026,12 @@ public class SettingsFragment extends Fragment {
         row.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
         rp.topMargin = ThemePaletteManager.dpToPx(requireContext(), 12);
-
         MaterialButton copy = new MaterialButton(requireContext());
         copy.setText(LanguageManager.text(requireContext(), "Copy", "কপি"));
         ThemePaletteManager.applyAccentBackground(copy, 12);
-
         MaterialButton clear = new MaterialButton(requireContext());
         clear.setText(LanguageManager.text(requireContext(), "Clear", "মুছো"));
         ThemePaletteManager.applyNeutralOutline(clear, 12);
-
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, ThemePaletteManager.dpToPx(requireContext(), 42), 1f);
         cp.setMarginEnd(ThemePaletteManager.dpToPx(requireContext(), 6));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ThemePaletteManager.dpToPx(requireContext(), 42), 1f);
@@ -1057,7 +1045,6 @@ public class SettingsFragment extends Fragment {
                 .setView(box)
                 .setNegativeButton(LanguageManager.text(requireContext(), "Close", "বন্ধ"), null)
                 .create();
-
         copy.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {

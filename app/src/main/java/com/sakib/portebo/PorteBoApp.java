@@ -1,10 +1,13 @@
 package com.sakib.portebo;
 
+import android.app.Activity;
 import android.app.Application;
+import android.os.Bundle;
 import androidx.appcompat.app.AppCompatDelegate;
 import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.update.UpdateManager;
+import com.sakib.portebo.update.UpdateNotificationManager;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.PrintWriter;
@@ -13,10 +16,13 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class PorteBoApp extends Application {
     private static PorteBoApp instance;
     private static final long MAX_CRASH_LOG_BYTES = 32 * 1024;
+    private static final AtomicInteger STARTED_COUNT = new AtomicInteger(0);
+    private static final AtomicInteger STOPPED_COUNT = new AtomicInteger(0);
 
     @Override
     public void onCreate() {
@@ -41,7 +47,35 @@ public class PorteBoApp extends Application {
             if (defaultHandler != null) defaultHandler.uncaughtException(thread, throwable);
         });
 
+        registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
+            @Override
+            public void onActivityCreated(Activity activity, Bundle savedInstanceState) { }
+
+            @Override
+            public void onActivityStarted(Activity activity) {
+                STARTED_COUNT.incrementAndGet();
+            }
+
+            @Override
+            public void onActivityResumed(Activity activity) { }
+
+            @Override
+            public void onActivityPaused(Activity activity) { }
+
+            @Override
+            public void onActivityStopped(Activity activity) {
+                STOPPED_COUNT.incrementAndGet();
+            }
+
+            @Override
+            public void onActivitySaveInstanceState(Activity activity, Bundle outState) { }
+
+            @Override
+            public void onActivityDestroyed(Activity activity) { }
+        });
+
         PrefsManager.init(this);
+        UpdateNotificationManager.createChannel(this);
         AppCompatDelegate.setDefaultNightMode(
                 PrefsManager.isDarkMode() ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
 
@@ -49,6 +83,10 @@ public class PorteBoApp extends Application {
             AppTierManager.init(getApplicationContext());
             UpdateManager.init(getApplicationContext());
         });
+    }
+
+    public static boolean isAppVisible() {
+        return STARTED_COUNT.get() - STOPPED_COUNT.get() > 0;
     }
 
     public static PorteBoApp getInstance() { return instance; }
