@@ -3,15 +3,18 @@ package com.sakib.portebo.ui;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -41,6 +44,7 @@ import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.message.MessageManager;
 import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
+import com.sakib.portebo.service.AppMonitorService;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
@@ -70,6 +74,7 @@ public class SettingsFragment extends Fragment {
     private TextView feedbackTitle, chipIssue, chipSuggestion, chipFeedback, imageHint, removeImageBtn, footerInstagram;
     private EditText greyWarningInput, blackWarningInput, doomscrollInput, feedbackInput;
 
+    private AlertDialog restrictedSettingsDialog;
     private boolean messagesExpanded = false;
     private boolean aboutExpanded = false;
     private boolean languageSwitching = false;
@@ -285,6 +290,13 @@ public class SettingsFragment extends Fragment {
     private void setupPermissions() {
         allowAccessibilityBtn.setOnClickListener(v -> {
             if (!ParentControlManager.requireEditAccess(requireContext())) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isAccessibilityEnabled()) {
+                if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
+                    return;
+                }
+                restrictedSettingsDialog = showRestrictedSettingsDialog(requireContext(), null);
+                return;
+            }
             openSettingsIntent(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
         });
         allowOverlayBtn.setOnClickListener(v -> {
@@ -600,14 +612,161 @@ public class SettingsFragment extends Fragment {
     }
 
     private boolean isAccessibilityEnabled() {
+        return isAccessibilityEnabled(requireContext());
+    }
+
+    public static boolean isAccessibilityEnabled(Context context) {
+        if (context == null) return false;
         try {
-            String enabled = Settings.Secure.getString(
-                    requireContext().getContentResolver(),
+            int accessibilityEnabled = Settings.Secure.getInt(
+                    context.getContentResolver(),
+                    Settings.Secure.ACCESSIBILITY_ENABLED,
+                    0
+            );
+            if (accessibilityEnabled != 1) {
+                return false;
+            }
+            String enabledServices = Settings.Secure.getString(
+                    context.getContentResolver(),
                     Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
             );
-            return enabled != null && enabled.contains(requireContext().getPackageName());
-        } catch (Exception ignored) {
-            return false;
+            if (enabledServices == null || enabledServices.trim().isEmpty()) {
+                return false;
+            }
+            ComponentName expectedComponent = new ComponentName(context, AppMonitorService.class);
+            TextUtils.SimpleStringSplitter splitter = new TextUtils.SimpleStringSplitter(':');
+            splitter.setString(enabledServices);
+            while (splitter.hasNext()) {
+                String serviceStr = splitter.next();
+                ComponentName enabledComponent = ComponentName.unflattenFromString(serviceStr);
+                if (enabledComponent != null && enabledComponent.equals(expectedComponent)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    @Nullable
+    public static AlertDialog showRestrictedSettingsDialog(Context context, @Nullable Runnable onUserDismiss) {
+        if (context == null
+                || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || isAccessibilityEnabled(context)) {
+            return null;
+        }
+
+        int pad = ThemePaletteManager.dpToPx(context, 20);
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(context);
+        title.setText(LanguageManager.text(
+                context,
+                "Allow Restricted Settings",
+                "Restricted Settings চালু করো"
+        ));
+        title.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        title.setTextSize(18f);
+        title.setTypeface(null, Typeface.BOLD);
+        root.addView(title);
+
+        TextView message = new TextView(context);
+        message.setText(LanguageManager.text(
+                context,
+                "On Android 13+, apps installed outside Google Play require enabling restricted settings before turning on Accessibility Service.\n\n"
+                        + "1. Tap \"Open App Info\" below.\n"
+                        + "2. Tap the ⋮ menu at top-right and choose \"Allow restricted settings\".\n"
+                        + "3. Return and tap \"Open Accessibility Settings\" to enable Porte Bo!.",
+                "Android 13 বা তার পরের ভার্সনে Play Store-এর বাইরে থেকে ইনস্টল করা App-এ Accessibility চালু করার আগে Restricted Settings অনুমতি দিতে হয়।\n\n"
+                        + "১. নিচের \"App Info খোলো\" বাটনে ট্যাপ করো।\n"
+                        + "২. উপরে ডান দিকের ⋮ মেনু থেকে \"Allow restricted settings\" সিলেক্ট করো।\n"
+                        + "৩. ফিরে এসে \"Accessibility Settings খোলো\" থেকে Porte Bo! অন করো।"
+        ));
+        message.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        message.setTextSize(13f);
+        message.setLineSpacing(0f, 1.25f);
+        LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        msgLp.topMargin = ThemePaletteManager.dpToPx(context, 10);
+        root.addView(message, msgLp);
+
+        MaterialButton appInfoBtn = new MaterialButton(context);
+        appInfoBtn.setAllCaps(false);
+        appInfoBtn.setText(LanguageManager.text(context, "1. Open App Info", "১. App Info খোলো"));
+        appInfoBtn.setTextColor(Color.WHITE);
+        ThemePaletteManager.applyAccentBackground(appInfoBtn, 14);
+        LinearLayout.LayoutParams appInfoLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(context, 44)
+        );
+        appInfoLp.topMargin = ThemePaletteManager.dpToPx(context, 16);
+        root.addView(appInfoBtn, appInfoLp);
+
+        MaterialButton accBtn = new MaterialButton(context);
+        accBtn.setAllCaps(false);
+        accBtn.setText(LanguageManager.text(context, "2. Open Accessibility Settings", "২. Accessibility Settings খোলো"));
+        ThemePaletteManager.applyAccentOutline(accBtn, 1, 14);
+        LinearLayout.LayoutParams accLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(context, 44)
+        );
+        accLp.topMargin = ThemePaletteManager.dpToPx(context, 10);
+        root.addView(accBtn, accLp);
+
+        MaterialButton closeBtn = new MaterialButton(context);
+        closeBtn.setAllCaps(false);
+        closeBtn.setText(LanguageManager.text(context, "Later", "পরে"));
+        ThemePaletteManager.applyNeutralOutline(closeBtn, 14);
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(context, 42)
+        );
+        closeLp.topMargin = ThemePaletteManager.dpToPx(context, 10);
+        root.addView(closeBtn, closeLp);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setView(root)
+                .create();
+
+        appInfoBtn.setOnClickListener(v -> launchSettingsExternal(
+                context,
+                new Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.getPackageName(), null)
+                )
+        ));
+        accBtn.setOnClickListener(v -> launchSettingsExternal(
+                context,
+                new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        ));
+        closeBtn.setOnClickListener(v -> {
+            if (onUserDismiss != null) onUserDismiss.run();
+            dialog.dismiss();
+        });
+        dialog.setOnCancelListener(d -> {
+            if (onUserDismiss != null) onUserDismiss.run();
+        });
+
+        ThemePaletteManager.styleDialog(dialog, context);
+        dialog.show();
+        return dialog;
+    }
+
+    private static void launchSettingsExternal(Context context, Intent intent) {
+        try {
+            if (!(context instanceof Activity)) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            context.startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(
+                    context,
+                    LanguageManager.text(context, "Could not open settings.", "সেটিংস খোলা যায়নি।"),
+                    Toast.LENGTH_SHORT
+            ).show();
         }
     }
 
@@ -1046,10 +1205,24 @@ public class SettingsFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()
+                && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || isAccessibilityEnabled())) {
+            restrictedSettingsDialog.dismiss();
+            restrictedSettingsDialog = null;
+        }
         applyBrandingAndCopy();
         loadWarningInputs();
         refreshPermissionStatus();
         refreshAccess();
         refreshDevVisibility();
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
+            restrictedSettingsDialog.dismiss();
+        }
+        restrictedSettingsDialog = null;
+        super.onDestroyView();
     }
 }

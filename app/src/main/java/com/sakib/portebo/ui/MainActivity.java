@@ -1,4 +1,5 @@
 package com.sakib.portebo.ui;
+
 import com.sakib.portebo.util.BengaliDateFormat;
 import android.Manifest;
 import android.content.Intent;
@@ -14,6 +15,8 @@ import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -43,6 +46,8 @@ public class MainActivity extends PaletteActivity {
 
     private int currentTab = 0;
     private boolean switching = false;
+    private boolean restrictedDialogDismissed = false;
+    private AlertDialog restrictedSettingsDialog;
 
     private final Handler badgeHandler = new Handler(Looper.getMainLooper());
     private final Handler guardianHandler = new Handler(Looper.getMainLooper());
@@ -77,13 +82,16 @@ public class MainActivity extends PaletteActivity {
 
         if (state != null) {
             currentTab = state.getInt("current_tab", 0);
+            restrictedDialogDismissed = state.getBoolean("restricted_dialog_dismissed", false);
         }
 
         setupTabs();
         ensureFragments();
         applyTopAndNavColors();
         showTab(currentTab, false);
-        requestNotificationPermissionIfNeeded();
+        if (!requestNotificationPermissionIfNeeded()) {
+            maybeShowRestrictedSettingsDialog();
+        }
 
         MessageManager.refreshReleases(this);
         updateBell();
@@ -111,7 +119,7 @@ public class MainActivity extends PaletteActivity {
         }
     }
 
-    private void requestNotificationPermissionIfNeeded() {
+    private boolean requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -120,7 +128,34 @@ public class MainActivity extends PaletteActivity {
                     new String[]{Manifest.permission.POST_NOTIFICATIONS},
                     REQ_POST_NOTIFICATIONS
             );
+            return true;
         }
+        return false;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            maybeShowRestrictedSettingsDialog();
+        }
+    }
+
+    private void maybeShowRestrictedSettingsDialog() {
+        if (isFinishing() || isDestroyed() || restrictedDialogDismissed) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || SettingsFragment.isAccessibilityEnabled(this)) {
+            return;
+        }
+        if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
+            return;
+        }
+        restrictedSettingsDialog = SettingsFragment.showRestrictedSettingsDialog(
+                this,
+                () -> restrictedDialogDismissed = true
+        );
     }
 
     public void applyTopAndNavColors() {
@@ -310,6 +345,12 @@ public class MainActivity extends PaletteActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()
+                && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || SettingsFragment.isAccessibilityEnabled(this))) {
+            restrictedSettingsDialog.dismiss();
+            restrictedSettingsDialog = null;
+        }
         applyTopAndNavColors();
         if (badge != null) {
             updateBell();
@@ -333,10 +374,15 @@ public class MainActivity extends PaletteActivity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt("current_tab", currentTab);
+        outState.putBoolean("restricted_dialog_dismissed", restrictedDialogDismissed);
     }
 
     @Override
     protected void onDestroy() {
+        if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
+            restrictedSettingsDialog.dismiss();
+        }
+        restrictedSettingsDialog = null;
         badgeHandler.removeCallbacks(badgeRefresh);
         guardianHandler.removeCallbacks(guardianExpiry);
         super.onDestroy();
