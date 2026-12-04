@@ -60,10 +60,9 @@
             android:id="@+id/btnNotificationBell"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:layout_marginEnd="4dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@id/btnDeveloperInbox"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent">
 
             <ImageView
@@ -89,26 +88,6 @@
                 android:textSize="9sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
-        </FrameLayout>
-
-        <FrameLayout
-            android:id="@+id/btnDeveloperInbox"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
-
-            <ImageView
-                android:id="@+id/ivDeveloperInboxIcon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="center"
-                android:contentDescription="@string/dev_inbox_title"
-                android:src="@drawable/ic_inbox"
-                app:tint="@color/text_primary" />
         </FrameLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 

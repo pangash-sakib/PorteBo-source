@@ -18,6 +18,10 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
     </queries>
 
     <application
@@ -47,8 +51,6 @@
             android:turnScreenOn="true" />
 
         <activity android:name=".ui.NotificationsActivity" android:exported="false" android:theme="@style/Theme.PorteBo" />
-        <activity android:name=".ui.DevInboxActivity" android:exported="false" android:theme="@style/Theme.PorteBo" />
-        <activity android:name=".ui.DevModeActivity" android:exported="false" android:theme="@style/Theme.PorteBo" />
         <receiver android:name=".update.UpdateInstallReceiver" android:exported="false" />
 
         <provider

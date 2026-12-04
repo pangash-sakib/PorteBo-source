@@ -267,20 +267,6 @@ public final class PrefsManager {
         if (prefs != null) prefs.edit().putBoolean("dev_mode_unlocked", enabled).apply();
     }
 
-    public static long getLastFeedbackMillis() { return prefs != null ? prefs.getLong("feedback_last_ms", 0) : 0; }
-
-    public static void recordFeedback(long now) {
-        if (prefs == null) return;
-        String day = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date(now));
-        int count = day.equals(prefs.getString("feedback_day", "")) ? prefs.getInt("feedback_count", 0) : 0;
-        prefs.edit().putLong("feedback_last_ms", now).putString("feedback_day", day).putInt("feedback_count", count + 1).apply();
-    }
-
-    public static int getFeedbackCountToday() {
-        if (prefs == null) return 0;
-        return getCurrentDayKey().equals(prefs.getString("feedback_day", "")) ? prefs.getInt("feedback_count", 0) : 0;
-    }
-
     public static boolean isEyeComfortEnabled() {
         return prefs != null && prefs.getBoolean("eye_comfort_enabled", false);
     }

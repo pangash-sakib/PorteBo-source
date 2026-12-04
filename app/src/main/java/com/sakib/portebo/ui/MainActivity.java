@@ -42,7 +42,6 @@ public class MainActivity extends PaletteActivity {
 
     private View indicator;
     private View floatingNavContainer;
-    private View devInbox;
     private ImageView logo;
     private TextView subTag;
     private final TextView[] navLabels = new TextView[4];
@@ -104,7 +103,6 @@ public class MainActivity extends PaletteActivity {
         MessageManager.refreshReleases(this);
         updateBell();
         badgeHandler.postDelayed(badgeRefresh, 5000);
-        MessageManager.pollLikeResponses(this);
     }
 
     private void bind() {
@@ -117,7 +115,6 @@ public class MainActivity extends PaletteActivity {
         navLabels[2] = findViewById(R.id.tvNavRoutine);
         navLabels[3] = findViewById(R.id.tvNavAbout);
         bell = findViewById(R.id.btnNotificationBell);
-        devInbox = findViewById(R.id.btnDeveloperInbox);
         badge = findViewById(R.id.tvBellBadge);
         bellIcon = findViewById(R.id.ivBellIcon);
 
@@ -323,10 +320,6 @@ public class MainActivity extends PaletteActivity {
                 AnimUtils.pressFeedback(view, () ->
                         startActivity(new Intent(this, NotificationsActivity.class)))
         );
-        devInbox.setOnClickListener(view ->
-                AnimUtils.pressFeedback(view, () ->
-                        startActivity(new Intent(this, DevInboxActivity.class)))
-        );
     }
 
     private Fragment create(int index) {
@@ -438,7 +431,6 @@ public class MainActivity extends PaletteActivity {
 
     private void updateBell() {
         if (badge == null) return;
-        MessageManager.pollLikeResponses(this);
         int count = MessageManager.getUnreadCount(this);
         badge.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
         if (count > 0) {
@@ -459,9 +451,6 @@ public class MainActivity extends PaletteActivity {
         applyTopAndNavColors();
         if (badge != null) {
             updateBell();
-        }
-        if (devInbox != null) {
-            devInbox.setVisibility(PrefsManager.isDevModeEnabled() ? View.VISIBLE : View.GONE);
         }
         refreshGuardianGates();
         checkPendingUpdateInstall();

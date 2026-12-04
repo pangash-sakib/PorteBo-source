@@ -15,9 +15,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.text.Editable;
 import android.text.TextUtils;
-import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -44,7 +42,6 @@ import com.google.android.material.textfield.TextInputLayout;
 import com.sakib.portebo.AppConfig;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.PrefsManager;
-import com.sakib.portebo.message.MessageManager;
 import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AppMonitorService;
@@ -54,19 +51,17 @@ import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.NotificationMuteHelper;
 
 public class SettingsFragment extends Fragment {
-    private static final int REQ_DEV_LOGIN = 701;
     private static final int REQ_PUBLISH_APK = 732;
-    private static final int REQ_FEEDBACK_IMAGE = 734;
     private static final int REQ_POST_NOTIFICATIONS = 735;
     private static final int COLOR_GREEN = 0xFF10B981;
     private static final int COLOR_RED = 0xFFEF4444;
 
-    private ImageView logoView, eyeComfortBtn, attachImageView, feedbackPreviewView;
-    private View colorPreviewView, messagesExpandedLayout, devToolsCard, aboutExpandedLayout, feedbackCard, previewRow;
+    private ImageView logoView, eyeComfortBtn;
+    private View colorPreviewView, messagesExpandedLayout, devToolsCard, aboutExpandedLayout;
     private AnimatedThemeToggleView themeToggle;
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
     private MaterialButton allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn;
-    private MaterialButton devDebugBtn, devInboxBtn, devPublishBtn, devLogoutBtn;
+    private MaterialButton devDebugBtn, devPublishBtn, devLogoutBtn;
     private MaterialButton sendFeedbackBtn, collapseAboutBtn, checkUpdatesBtn;
     private TextView settingsTitle, settingsSubtitle, themeTitle, themeDesc, langTitle, langDesc;
     private TextView appColorTitle, appColorDesc, permTitle, permDesc, permLockedBadge, mutePermLabel;
@@ -75,15 +70,13 @@ public class SettingsFragment extends Fragment {
     private TextView greyWarningLabel, blackWarningLabel, doomscrollLabel;
     private TextView aboutTitle, aboutSubtitle, aboutChevron, versionPill;
     private TextView guideWhiteTitle, guideWhiteDesc, guideGreyTitle, guideGreyDesc, guideBlackTitle, guideBlackDesc;
-    private TextView feedbackTitle, chipIssue, chipSuggestion, chipFeedback, imageHint, removeImageBtn, footerInstagram;
-    private EditText greyWarningInput, blackWarningInput, doomscrollInput, feedbackInput;
+    private TextView footerInstagram;
+    private EditText greyWarningInput, blackWarningInput, doomscrollInput;
     private AlertDialog restrictedSettingsDialog;
 
     private boolean messagesExpanded = false;
     private boolean aboutExpanded = false;
     private boolean languageSwitching = false;
-    private String selectedCategory = "";
-    private Uri selectedFeedbackImage;
     private int versionTapCount = 0;
     private long firstTapMs = 0L;
     private PendingPublish pendingPublish;
@@ -161,7 +154,6 @@ public class SettingsFragment extends Fragment {
         devToolsCard = v.findViewById(R.id.cardDevTools);
         devToolsTitle = v.findViewById(R.id.tvDevToolsTitle);
         devDebugBtn = v.findViewById(R.id.btnDevDebugLog);
-        devInboxBtn = v.findViewById(R.id.btnDevOpenInbox);
         devPublishBtn = v.findViewById(R.id.btnDevPublishRelease);
         devLogoutBtn = v.findViewById(R.id.btnDevLogout);
         aboutTitle = v.findViewById(R.id.tvAboutCardTitle);
@@ -175,18 +167,7 @@ public class SettingsFragment extends Fragment {
         guideGreyDesc = v.findViewById(R.id.tvGuideGreylistDesc);
         guideBlackTitle = v.findViewById(R.id.tvGuideBlacklistTitle);
         guideBlackDesc = v.findViewById(R.id.tvGuideBlacklistDesc);
-        feedbackCard = v.findViewById(R.id.cardUserFeedback);
-        feedbackTitle = v.findViewById(R.id.tvFeedbackTitle);
-        chipIssue = v.findViewById(R.id.chipIssue);
-        chipSuggestion = v.findViewById(R.id.chipSuggestion);
-        chipFeedback = v.findViewById(R.id.chipFeedback);
-        feedbackInput = v.findViewById(R.id.etFeedbackMessage);
-        attachImageView = v.findViewById(R.id.btnAttachImage);
-        imageHint = v.findViewById(R.id.tvFeedbackImageHint);
         sendFeedbackBtn = v.findViewById(R.id.btnSendFeedback);
-        previewRow = v.findViewById(R.id.layoutFeedbackPreview);
-        feedbackPreviewView = v.findViewById(R.id.ivFeedbackPreview);
-        removeImageBtn = v.findViewById(R.id.btnRemoveFeedbackImage);
         collapseAboutBtn = v.findViewById(R.id.btnCollapseAbout);
         checkUpdatesBtn = v.findViewById(R.id.btnCheckUpdates);
         footerInstagram = v.findViewById(R.id.tvFooterInstagram);
@@ -358,15 +339,13 @@ public class SettingsFragment extends Fragment {
 
     private void setupDevTools() {
         devDebugBtn.setOnClickListener(v -> showDebugLogDialog());
-        devInboxBtn.setOnClickListener(v -> startActivity(new Intent(requireContext(), DevInboxActivity.class)));
         devPublishBtn.setOnClickListener(v -> showPublishDialog());
         devLogoutBtn.setOnClickListener(v -> {
             PrefsManager.setDevModeEnabled(false);
-            requireContext().getSharedPreferences("dev_auth", Context.MODE_PRIVATE).edit().clear().apply();
             refreshDevVisibility();
             Toast.makeText(
                     requireContext(),
-                    LanguageManager.text(requireContext(), "Logged out of Developer Mode.", "Dev মোড থেকে Logout হয়েছে।"),
+                    LanguageManager.text(requireContext(), "Exited Developer Mode.", "Dev মোড বন্ধ হয়েছে।"),
                     Toast.LENGTH_SHORT
             ).show();
         });
@@ -385,19 +364,7 @@ public class SettingsFragment extends Fragment {
         });
         versionPill.setOnClickListener(v -> tapVersion());
         footerInstagram.setOnClickListener(v -> openInstagram());
-        chipIssue.setOnClickListener(v -> selectFeedbackCategory("Issue"));
-        chipSuggestion.setOnClickListener(v -> selectFeedbackCategory("Suggestion"));
-        chipFeedback.setOnClickListener(v -> selectFeedbackCategory("Feedback"));
-        attachImageView.setOnClickListener(v -> pickFeedbackImage());
-        removeImageBtn.setOnClickListener(v -> clearFeedbackImage());
-        sendFeedbackBtn.setOnClickListener(v -> sendFeedback());
-        feedbackInput.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                updateSendButtonState();
-            }
-            @Override public void afterTextChanged(Editable s) {}
-        });
+        sendFeedbackBtn.setOnClickListener(v -> showFeedbackMethodDialog());
     }
 
     private void setupUpdateCheck() {
@@ -431,11 +398,10 @@ public class SettingsFragment extends Fragment {
         }
         ThemePaletteManager.applyAccentBackground(devPublishBtn, 14);
         ThemePaletteManager.applyNeutralOutline(devDebugBtn, 14);
-        ThemePaletteManager.applyNeutralOutline(devInboxBtn, 14);
+        ThemePaletteManager.applyAccentBackground(sendFeedbackBtn, 12);
         ThemePaletteManager.applyNeutralOutline(collapseAboutBtn, 12);
         ThemePaletteManager.applyAccentBackground(checkUpdatesBtn, 14);
         ThemePaletteManager.applyAccentText(versionPill, footerInstagram);
-        attachImageView.setColorFilter(ThemePaletteManager.resolvePrimaryColor(requireContext()));
 
         settingsTitle.setText(LanguageManager.text(requireContext(), "Settings", "সেটিংস"));
         settingsSubtitle.setText(LanguageManager.text(
@@ -511,7 +477,6 @@ public class SettingsFragment extends Fragment {
 
         devToolsTitle.setText(LanguageManager.text(requireContext(), "Developer tools", "Developer টুলস"));
         devDebugBtn.setText(LanguageManager.text(requireContext(), "Debug log", "Debug লগ"));
-        devInboxBtn.setText(LanguageManager.text(requireContext(), "Developer inbox", "Developer ইনবক্স"));
         devPublishBtn.setText(LanguageManager.text(requireContext(), "Publish new release", "নতুন Version পাবলিশ"));
         devLogoutBtn.setText(LanguageManager.text(requireContext(), "Logout dev mode", "Dev মোড Logout"));
 
@@ -540,23 +505,12 @@ public class SettingsFragment extends Fragment {
                 "Opening these apps during lockdown triggers the block screen.",
                 "Lockdown চলাকালীন এই App ওপেন করলে Block স্ক্রিন দেখাবে।"
         ));
-        feedbackTitle.setText(LanguageManager.text(requireContext(), "Message the developer", "Developer-কে মেসেজ পাঠাও"));
-        chipIssue.setText(LanguageManager.text(requireContext(), "Report issue", "Problem জানাও"));
-        chipSuggestion.setText("Suggestion");
-        chipFeedback.setText("Feedback");
-        feedbackInput.setHint(LanguageManager.text(requireContext(), "Write a message…", "মেসেজ লেখো…"));
-        if (selectedFeedbackImage == null) {
-            imageHint.setText(LanguageManager.text(requireContext(), "Screenshot (optional)", "স্ক্রিনশট (দরকার হলে)"));
-        }
-        removeImageBtn.setText(LanguageManager.text(requireContext(), "Remove", "সরাও"));
-        sendFeedbackBtn.setText("Send");
+        sendFeedbackBtn.setText(LanguageManager.text(requireContext(), "Send feedback", "Feedback পাঠাও"));
         collapseAboutBtn.setText(LanguageManager.text(requireContext(), "Collapse", "বন্ধ করো"));
         checkUpdatesBtn.setText(LanguageManager.text(requireContext(), "Check for updates", "Update চেক করো"));
 
         updateEyeComfortButton();
         updateLanguageButtons();
-        updateFeedbackChips();
-        updateSendButtonState();
     }
 
     private void updateLanguageButtons() {
@@ -787,108 +741,88 @@ public class SettingsFragment extends Fragment {
         if (!isAdded()) return;
         boolean dev = PrefsManager.isDevModeEnabled();
         devToolsCard.setVisibility(dev ? View.VISIBLE : View.GONE);
-        feedbackCard.setVisibility(dev ? View.GONE : View.VISIBLE);
-        View inbox = requireActivity().findViewById(R.id.btnDeveloperInbox);
-        if (inbox != null) inbox.setVisibility(dev ? View.VISIBLE : View.GONE);
     }
 
-    private void selectFeedbackCategory(String cat) {
-        selectedCategory = cat;
-        updateFeedbackChips();
-        updateSendButtonState();
-    }
+    private void showFeedbackMethodDialog() {
+        View view = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_feedback_methods, null, false);
+        TextView subtitle = view.findViewById(R.id.tvFeedbackDialogSubtitle);
+        MaterialButton messengerBtn = view.findViewById(R.id.btnFeedbackMessenger);
+        MaterialButton instagramBtn = view.findViewById(R.id.btnFeedbackInstagram);
+        MaterialButton emailBtn = view.findViewById(R.id.btnFeedbackEmail);
 
-    private void updateFeedbackChips() {
-        styleChip(chipIssue, "Issue".equals(selectedCategory));
-        styleChip(chipSuggestion, "Suggestion".equals(selectedCategory));
-        styleChip(chipFeedback, "Feedback".equals(selectedCategory));
-    }
+        subtitle.setText(LanguageManager.text(
+                requireContext(),
+                "Choose how you would like to send feedback to the developer.",
+                "Developer-কে Feedback পাঠাতে একটি মাধ্যম বেছে নাও।"
+        ));
+        messengerBtn.setText(LanguageManager.text(requireContext(), "Messenger", "মেসেঞ্জার (Messenger)"));
+        instagramBtn.setText(LanguageManager.text(requireContext(), "Instagram", "ইনস্টাগ্রাম (Instagram)"));
+        emailBtn.setText(LanguageManager.text(requireContext(), "Email", "ইমেইল (Email)"));
 
-    private void styleChip(TextView chip, boolean selected) {
-        if (selected) {
-            ThemePaletteManager.applyAccentBackground(chip, 16);
-            chip.setTextColor(0xFFFFFFFF);
-        } else {
-            chip.setBackgroundResource(R.drawable.bg_card_dark);
-            chip.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
-        }
-    }
+        ThemePaletteManager.applyNeutralOutline(messengerBtn, 14);
+        ThemePaletteManager.applyNeutralOutline(instagramBtn, 14);
+        ThemePaletteManager.applyAccentBackground(emailBtn, 14);
+        emailBtn.setTextColor(Color.WHITE);
 
-    private void updateSendButtonState() {
-        boolean ready = !selectedCategory.isEmpty() && feedbackInput.getText().toString().trim().length() > 0;
-        sendFeedbackBtn.setEnabled(ready);
-        ThemePaletteManager.applyAccentBackground(sendFeedbackBtn, 10);
-        sendFeedbackBtn.setAlpha(ready ? 1f : 0.45f);
-    }
+        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_PorteBo_Dialog)
+                .setTitle(LanguageManager.text(requireContext(), "Send feedback", "Feedback পাঠাও"))
+                .setView(view)
+                .setNegativeButton(LanguageManager.text(requireContext(), "Cancel", "বাতিল"), null)
+                .create();
 
-    private void sendFeedback() {
-        String text = feedbackInput.getText().toString().trim();
-        long now = System.currentTimeMillis();
-        if (selectedCategory.isEmpty() || text.isEmpty()) return;
-        if (now - PrefsManager.getLastFeedbackMillis() < 30000L) {
-            Toast.makeText(
-                    requireContext(),
-                    LanguageManager.text(requireContext(), "Wait 30 seconds before sending again.", "৩০ সেকেন্ড পরে আবার পাঠাও।"),
-                    Toast.LENGTH_SHORT
-            ).show();
-            return;
-        }
-        if (PrefsManager.getFeedbackCountToday() >= 5) {
-            Toast.makeText(
-                    requireContext(),
-                    LanguageManager.text(requireContext(), "Daily limit of 5 messages reached.", "আজ ৫টি মেসেজ পাঠানো হয়েছে।"),
-                    Toast.LENGTH_SHORT
-            ).show();
-            return;
-        }
-        sendFeedbackBtn.setEnabled(false);
-        attachImageView.setEnabled(false);
-        MessageManager.submitAnonymous(requireContext(), selectedCategory, text, selectedFeedbackImage, (ok, msg) -> {
-            if (!isAdded()) return;
-            attachImageView.setEnabled(true);
-            updateSendButtonState();
-            Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show();
-            if (ok) {
-                PrefsManager.recordFeedback(now);
-                feedbackInput.setText("");
-                selectedCategory = "";
-                updateFeedbackChips();
-                clearFeedbackImage();
-                updateSendButtonState();
-            }
+        messengerBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            openMessenger();
         });
+        instagramBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            openInstagram();
+        });
+        emailBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            openFeedbackEmail();
+        });
+
+        ThemePaletteManager.styleDialog(dialog, requireContext());
+        dialog.show();
     }
 
-    private void pickFeedbackImage() {
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.setType("image/*");
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    private void openMessenger() {
         try {
-            startActivityForResult(pick, REQ_FEEDBACK_IMAGE);
-        } catch (Exception e) {
-            Toast.makeText(
-                    requireContext(),
-                    LanguageManager.text(requireContext(), "Could not open image picker.", "ছবি বাছাই খোলা যায়নি।"),
-                    Toast.LENGTH_SHORT
-            ).show();
-        }
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(AppConfig.MESSENGER_URL));
+            startActivity(intent);
+            return;
+        } catch (Exception ignored) { }
+        copyToClipboard("Messenger", AppConfig.MESSENGER_URL, AppConfig.MESSENGER_URL + " copied.");
     }
 
-    private void clearFeedbackImage() {
-        selectedFeedbackImage = null;
-        if (feedbackPreviewView != null) feedbackPreviewView.setImageDrawable(null);
-        if (previewRow != null) previewRow.setVisibility(View.GONE);
-        if (imageHint != null) {
-            imageHint.setText(LanguageManager.text(requireContext(), "Screenshot (optional)", "স্ক্রিনশট (দরকার হলে)"));
-        }
+    private void openFeedbackEmail() {
+        String subject = "Porte Bo! Feedback (v" + UpdateManager.getCurrentVersionName(requireContext()) + ")";
+        try {
+            Intent intent = new Intent(Intent.ACTION_SENDTO);
+            intent.setData(Uri.parse("mailto:" + AppConfig.FEEDBACK_EMAIL + "?subject=" + Uri.encode(subject)));
+            startActivity(intent);
+            return;
+        } catch (Exception ignored) { }
+        try {
+            Intent fallback = new Intent(Intent.ACTION_SEND);
+            fallback.setType("message/rfc822");
+            fallback.putExtra(Intent.EXTRA_EMAIL, new String[]{AppConfig.FEEDBACK_EMAIL});
+            fallback.putExtra(Intent.EXTRA_SUBJECT, subject);
+            startActivity(Intent.createChooser(fallback, LanguageManager.text(requireContext(), "Send email", "ইমেইল পাঠাও")));
+            return;
+        } catch (Exception ignored) { }
+        copyToClipboard("Email", AppConfig.FEEDBACK_EMAIL, AppConfig.FEEDBACK_EMAIL + " copied.");
     }
 
-    private void onFeedbackImageSelected(Uri uri) {
-        selectedFeedbackImage = uri;
-        feedbackPreviewView.setImageURI(uri);
-        previewRow.setVisibility(View.VISIBLE);
-        imageHint.setText(LanguageManager.text(requireContext(), "Image attached (compressed <= 225 KB)", "ছবি সংযুক্ত · সর্বোচ্চ ২২৫ KB হবে"));
+    private void copyToClipboard(String label, String value, String toastText) {
+        try {
+            ClipboardManager c = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            if (c != null) {
+                c.setPrimaryClip(ClipData.newPlainText(label, value));
+                Toast.makeText(requireContext(), toastText, Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception ignored) { }
     }
 
     private void tapVersion() {
@@ -905,15 +839,21 @@ public class SettingsFragment extends Fragment {
                     requireContext(),
                     LanguageManager.text(
                             requireContext(),
-                            left + " more taps to open Developer Login.",
-                            "Dev লগইন খুলতে আর " + BengaliDateFormat.toBengaliDigits(String.valueOf(left)) + " বার ট্যাপ করো।"
+                            left + " more taps to unlock Developer Tools.",
+                            "Dev টুলস খুলতে আর " + BengaliDateFormat.toBengaliDigits(String.valueOf(left)) + " বার ট্যাপ করো।"
                     ),
                     Toast.LENGTH_SHORT
             ).show();
         }
         if (versionTapCount >= 7) {
             versionTapCount = 0;
-            startActivityForResult(new Intent(requireContext(), DevModeActivity.class), REQ_DEV_LOGIN);
+            PrefsManager.setDevModeEnabled(true);
+            refreshDevVisibility();
+            Toast.makeText(
+                    requireContext(),
+                    LanguageManager.text(requireContext(), "Developer tools unlocked.", "Developer টুলস চালু হয়েছে।"),
+                    Toast.LENGTH_SHORT
+            ).show();
         }
     }
 
@@ -1144,33 +1084,12 @@ public class SettingsFragment extends Fragment {
             startActivity(i);
             return;
         } catch (Exception ignored) { }
-        try {
-            ClipboardManager c = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
-            if (c != null) {
-                c.setPrimaryClip(ClipData.newPlainText("Instagram", "@" + AppConfig.INSTAGRAM_USERNAME));
-                Toast.makeText(requireContext(), "@" + AppConfig.INSTAGRAM_USERNAME + " copied.", Toast.LENGTH_SHORT).show();
-            }
-        } catch (Exception ignored) { }
+        copyToClipboard("Instagram", "@" + AppConfig.INSTAGRAM_USERNAME, "@" + AppConfig.INSTAGRAM_USERNAME + " copied.");
     }
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_FEEDBACK_IMAGE && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
-            Uri uri = data.getData();
-            try {
-                requireContext().getContentResolver().takePersistableUriPermission(
-                        uri,
-                        data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION
-                );
-            } catch (Exception ignored) { }
-            onFeedbackImageSelected(uri);
-            return;
-        }
-        if (requestCode == REQ_DEV_LOGIN && resultCode == Activity.RESULT_OK) {
-            refreshDevVisibility();
-            return;
-        }
         if (requestCode == REQ_PUBLISH_APK && resultCode == Activity.RESULT_OK && data != null && pendingPublish != null) {
             Uri uri = data.getData();
             if (uri != null) {
