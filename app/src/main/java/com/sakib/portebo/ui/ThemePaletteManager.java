@@ -16,17 +16,14 @@ import android.view.Window;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
-
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
-
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.sakib.portebo.R;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -34,7 +31,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 public final class ThemePaletteManager {
-    public static final String DEFAULT_PALETTE_ID = "red";
+    private static final String DEFAULT_PALETTE_ID = "red";
     private static final String PREF_NAME = "portebo_prefs";
     private static final String KEY_COLOR_MODE = "app_color_mode";
     private static final String KEY_SOLID_HEX = "app_color_solid_hex";
@@ -63,7 +60,6 @@ public final class ThemePaletteManager {
     private static final int PAPER_BG_APP = 0xFF191817;
     private static final int PAPER_BG_CARD = 0xFF222120;
     private static final int PAPER_BG_SUBTLE = 0xFF2B2927;
-    private static final int PAPER_BG_ELEVATED = 0xFF302E2B;
     private static final int PAPER_PILL_INDICATOR = 0xFF35322F;
     private static final int PAPER_BORDER_CARD = 0xFF3A3835;
     private static final int PAPER_BG_INPUT = 0xFF272522;
@@ -131,17 +127,12 @@ public final class ThemePaletteManager {
         applyEyeComfortToWindow(activity.getWindow(), activity, animate);
     }
 
-    public static void applyEyeComfortToWindow(Window window, Context context) {
-        applyEyeComfortToWindow(window, context, false);
-    }
-
     public static void applyEyeComfortToWindow(Window window, Context context, boolean animate) {
         if (window == null || context == null) return;
         View decorRaw = window.getDecorView();
         if (!(decorRaw instanceof ViewGroup)) return;
         final ViewGroup decor = (ViewGroup) decorRaw;
         final Context appContext = context.getApplicationContext();
-
         final View existing = decor.findViewWithTag(TAG_EYE_COMFORT_OVERLAY);
         final boolean enabled = isEyeComfortEnabled(appContext);
         final boolean isDark = isDarkTheme(context);
@@ -323,7 +314,6 @@ public final class ThemePaletteManager {
 
     private static void applyDarkPaperToTree(View view, boolean toPaper) {
         if (view == null || TAG_EYE_COMFORT_OVERLAY.equals(view.getTag())) return;
-
         Drawable bg = view.getBackground();
         if (bg instanceof ColorDrawable) {
             int cur = ((ColorDrawable) bg).getColor();
@@ -349,7 +339,6 @@ public final class ThemePaletteManager {
                 }
             }
         }
-
         if (view instanceof MaterialButton && !ACCENT_BG_VIEWS.containsKey(view)) {
             MaterialButton btn = (MaterialButton) view;
             ColorStateList bgTint = btn.getBackgroundTintList();
@@ -365,7 +354,6 @@ public final class ThemePaletteManager {
                 if (next != cur) btn.setStrokeColor(ColorStateList.valueOf(next));
             }
         }
-
         if (view instanceof MaterialCardView) {
             MaterialCardView card = (MaterialCardView) view;
             ColorStateList bgTint = card.getCardBackgroundColor();
@@ -378,14 +366,12 @@ public final class ThemePaletteManager {
             int nextStroke = mapDarkPaperColor(stroke, toPaper);
             if (nextStroke != stroke) card.setStrokeColor(nextStroke);
         }
-
         if (view instanceof TextView) {
             TextView tv = (TextView) view;
             int cur = tv.getCurrentTextColor();
             int next = mapDarkPaperColor(cur, toPaper);
             if (next != cur) tv.setTextColor(next);
         }
-
         if (view instanceof RecyclerView) {
             RecyclerView rv = (RecyclerView) view;
             if (!ATTACHED_RV_HOOKS.containsKey(rv)) {
@@ -402,7 +388,6 @@ public final class ThemePaletteManager {
                 });
             }
         }
-
         if (view instanceof ViewGroup) {
             ViewGroup vg = (ViewGroup) view;
             for (int i = 0; i < vg.getChildCount(); i++) {
@@ -434,7 +419,6 @@ public final class ThemePaletteManager {
                 case PAPER_BG_APP: return DARK_BG_APP;
                 case PAPER_BG_CARD: return DARK_BG_CARD;
                 case PAPER_BG_SUBTLE: return DARK_BG_SUBTLE;
-                case PAPER_BG_ELEVATED:
                 case PAPER_PILL_INDICATOR: return DARK_BG_ELEVATED;
                 case PAPER_BORDER_CARD: return DARK_BORDER_CARD;
                 case PAPER_BG_INPUT: return DARK_BG_INPUT;
@@ -679,28 +663,10 @@ public final class ThemePaletteManager {
     }
 
     public static int getSelectedThemeStyle(Context context) {
-        return getThemeStyle(closestPaletteId(context), false);
+        return R.style.Theme_PorteBo;
     }
 
     public static int getSelectedFullscreenThemeStyle(Context context) {
-        return getThemeStyle(closestPaletteId(context), true);
-    }
-
-    private static String closestPaletteId(Context context) {
-        float[] hsv = new float[3];
-        Color.colorToHSV(resolveRawPrimaryColor(context), hsv);
-        if (hsv[1] < 0.22f) return "slate";
-        float hue = hsv[0];
-        if (hue < 20 || hue >= 345) return "red";
-        if (hue < 45) return "orange";
-        if (hue < 160) return "green";
-        if (hue < 195) return "teal";
-        if (hue < 245) return "blue";
-        if (hue < 295) return "purple";
-        return "pink";
-    }
-
-    private static int getThemeStyle(String id, boolean fullscreen) {
-        return fullscreen ? R.style.Theme_PorteBo_FullscreenAMOLED : R.style.Theme_PorteBo;
+        return R.style.Theme_PorteBo_FullscreenAMOLED;
     }
 }

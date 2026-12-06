@@ -16,10 +16,6 @@ public final class NotificationMuteHelper {
         return NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.getPackageName());
     }
 
-    public static boolean isDndAccessGranted(Context context) {
-        return isNotificationAccessGranted(context);
-    }
-
     public static void openNotificationAccessSettings(Context context) {
         if (context == null) return;
         try {
@@ -38,8 +34,6 @@ public final class NotificationMuteHelper {
             }
         }
     }
-
-    public static void openDndSettings(Context context) { openNotificationAccessSettings(context); }
 
     public static void setMuted(Context context, String packageName, boolean muted) {
         if (context == null || packageName == null) return;

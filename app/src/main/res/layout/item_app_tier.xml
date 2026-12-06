@@ -116,7 +116,6 @@
                 android:background="@drawable/bg_pill_segment_selected" />
 
             <LinearLayout
-                android:id="@+id/layoutPillButtons"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="horizontal">

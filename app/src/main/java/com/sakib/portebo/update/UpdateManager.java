@@ -11,18 +11,14 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-
 import androidx.core.content.FileProvider;
-
 import com.sakib.portebo.AppConfig;
 import com.sakib.portebo.PorteBoApp;
 import com.sakib.portebo.message.MessageManager;
 import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.util.BengaliDateFormat;
-
 import org.json.JSONArray;
 import org.json.JSONObject;
-
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.File;
@@ -39,7 +35,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class UpdateManager {
-
     public interface UpdateCallback {
         void onUpdateResult(boolean hasUpdate, String latestVersion, String releaseNotes);
     }
@@ -67,12 +62,8 @@ public final class UpdateManager {
     private static final String PREFS_UPDATE = "portebo_update_prefs";
     private static final String KEY_PENDING_INSTALL = "pending_install";
     private static final String KEY_PENDING_APK_PATH = "pending_apk_path";
-
     private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static volatile boolean available;
-    private static volatile String latest = "1.1";
-    private static volatile String notes = "";
     private static volatile String apkUrl = "";
 
     private UpdateManager() {
@@ -94,10 +85,6 @@ public final class UpdateManager {
         } catch (Exception ignored) {
             return 2L;
         }
-    }
-
-    public static int getCurrentVersionCode(Context context) {
-        return (int) getInstalledVersionCode(context);
     }
 
     public static String getCurrentVersionName(Context context) {
@@ -145,26 +132,22 @@ public final class UpdateManager {
         if (!hasPendingInstall(appContext)) {
             return null;
         }
-
         String path = getPendingApkPath(appContext);
         if (path == null || path.trim().isEmpty()) {
             clearPendingInstall(appContext);
             return null;
         }
-
         File apkFile = new File(path);
         if (!apkFile.isFile() || apkFile.length() < 1024L) {
             clearPendingInstall(appContext);
             return null;
         }
-
         PackageManager pm = appContext.getPackageManager();
         PackageInfo archiveInfo = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
         if (archiveInfo == null || !appContext.getPackageName().equals(archiveInfo.packageName)) {
             clearPendingInstall(appContext);
             return null;
         }
-
         long apkVersionCode = Build.VERSION.SDK_INT >= 28
                 ? archiveInfo.getLongVersionCode()
                 : archiveInfo.versionCode;
@@ -172,7 +155,6 @@ public final class UpdateManager {
             clearPendingInstall(appContext);
             return null;
         }
-
         String versionName = archiveInfo.versionName == null ? "" : archiveInfo.versionName;
         return new PendingUpdate(apkFile, versionName, apkVersionCode);
     }
@@ -193,7 +175,6 @@ public final class UpdateManager {
     public static boolean installApk(Context context, File apkFile) {
         if (context == null || apkFile == null || !apkFile.isFile()) return false;
         Context appContext = context.getApplicationContext();
-
         if (Build.VERSION.SDK_INT >= 26 && !appContext.getPackageManager().canRequestPackageInstalls()) {
             savePendingInstall(appContext, apkFile.getAbsolutePath());
             Intent settingsIntent = new Intent(
@@ -282,9 +263,6 @@ public final class UpdateManager {
                     connection.disconnect();
                 }
             }
-            available = hasUpdate;
-            latest = latestVersion;
-            notes = releaseNotes;
             apkUrl = assetUrl;
             final boolean result = hasUpdate;
             final String resultVersion = latestVersion;
@@ -315,18 +293,6 @@ public final class UpdateManager {
         }
     }
 
-    public static boolean isUpdateAvailable() {
-        return available;
-    }
-
-    public static String getLatestVersionName() {
-        return latest;
-    }
-
-    public static String getLatestReleaseNotes() {
-        return notes;
-    }
-
     public static void downloadAndInstall(Context context, String url, ReleaseCallback callback) {
         downloadAndInstall(context, url, null, callback);
     }
@@ -345,6 +311,7 @@ public final class UpdateManager {
                 if (targetUrl.isEmpty()) {
                     throw new IllegalStateException("no_apk_asset");
                 }
+
                 String startLabel = bn ? "ডাউনলোড শুরু হচ্ছে…" : "Starting download…";
                 UpdateNotificationManager.showProgress(appContext, 0, 0, startLabel, null);
                 notifyProgress(progressListener, 0, startLabel, null);
@@ -498,6 +465,7 @@ public final class UpdateManager {
                     connection.disconnect();
                 }
             }
+
             final boolean result = success;
             final String resultMessage = message;
             MAIN.post(() -> {
@@ -540,23 +508,27 @@ public final class UpdateManager {
                 createConnection.setRequestProperty("Authorization", token.startsWith("Bearer ") ? token : "Bearer " + token);
                 createConnection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
                 createConnection.setRequestProperty("Content-Type", "application/json");
+
                 JSONObject releaseRequest = new JSONObject();
                 releaseRequest.put("tag_name", "v" + version.trim());
                 releaseRequest.put("name", title.trim());
                 releaseRequest.put("body", "Updated: " + cleanBody);
                 releaseRequest.put("draft", true);
                 releaseRequest.put("prerelease", false);
+
                 try (OutputStream output = createConnection.getOutputStream()) {
                     output.write(releaseRequest.toString().getBytes("UTF-8"));
                 }
                 if (createConnection.getResponseCode() != 201) {
                     throw new IllegalStateException();
                 }
+
                 JSONObject release = new JSONObject(read(createConnection.getInputStream()));
                 String uploadTemplate = release.optString("upload_url", "");
                 if (uploadTemplate.isEmpty()) {
                     throw new IllegalStateException();
                 }
+
                 String uploadUrl = uploadTemplate.replaceAll("\\{[^}]*\\}$", "")
                         + "?name=portebo-" + URLEncoder.encode(version, "UTF-8") + ".apk";
                 uploadConnection = (HttpURLConnection) new URL(uploadUrl).openConnection();
@@ -567,6 +539,7 @@ public final class UpdateManager {
                 uploadConnection.setRequestProperty("Accept", "application/vnd.github+json");
                 uploadConnection.setRequestProperty("Authorization", token.startsWith("Bearer ") ? token : "Bearer " + token);
                 uploadConnection.setRequestProperty("Content-Type", "application/vnd.android.package-archive");
+
                 try (InputStream input = appContext.getContentResolver().openInputStream(apkUri);
                      OutputStream output = uploadConnection.getOutputStream()) {
                     if (input == null) {
@@ -581,12 +554,14 @@ public final class UpdateManager {
                 if (uploadConnection.getResponseCode() != 201) {
                     throw new IllegalStateException();
                 }
+
                 JSONObject uploadResult = new JSONObject(read(uploadConnection.getInputStream()));
                 assetUrl = uploadResult.optString("browser_download_url", "");
                 String releaseId = release.optString("id", "");
                 if (releaseId.isEmpty()) {
                     throw new IllegalStateException();
                 }
+
                 HttpURLConnection publishConnection = (HttpURLConnection) new URL(
                         "https://api.github.com/repos/" + AppConfig.GITHUB_OWNER + "/" + AppConfig.GITHUB_REPO + "/releases/" + releaseId
                 ).openConnection();
@@ -598,6 +573,7 @@ public final class UpdateManager {
                 publishConnection.setRequestProperty("Accept", "application/vnd.github+json");
                 publishConnection.setRequestProperty("Authorization", token.startsWith("Bearer ") ? token : "Bearer " + token);
                 publishConnection.setRequestProperty("Content-Type", "application/json");
+
                 JSONObject publishRequest = new JSONObject();
                 publishRequest.put("draft", false);
                 try (OutputStream output = publishConnection.getOutputStream()) {
@@ -607,6 +583,7 @@ public final class UpdateManager {
                     throw new IllegalStateException();
                 }
                 publishConnection.disconnect();
+
                 success = true;
                 message = bn ? "নতুন Version পাবলিশ হয়েছে।" : "New version published.";
                 MessageManager.addHistory(appContext, "release_v" + version, title, cleanBody, "Update");
@@ -618,6 +595,7 @@ public final class UpdateManager {
                 if (createConnection != null) createConnection.disconnect();
                 if (uploadConnection != null) uploadConnection.disconnect();
             }
+
             final boolean result = success;
             final String resultMessage = message;
             final String resultUrl = assetUrl;

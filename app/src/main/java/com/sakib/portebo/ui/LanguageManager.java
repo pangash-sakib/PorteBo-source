@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.os.Build;
-import android.view.View;
 import java.util.Locale;
 
 public final class LanguageManager {
@@ -47,6 +46,4 @@ public final class LanguageManager {
     public static String text(Context context, String english, String bangla) {
         return isBangla(context) ? bangla : english;
     }
-
-    public static void apply(View view) { }
 }

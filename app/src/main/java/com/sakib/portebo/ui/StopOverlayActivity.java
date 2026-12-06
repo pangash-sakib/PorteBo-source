@@ -7,7 +7,8 @@ import android.widget.TextView;
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
 
-public class FakeBatteryOverlayActivity extends PaletteActivity {
+public class StopOverlayActivity extends PaletteActivity {
+
     @Override
     protected int getPaletteThemeStyle() {
         return ThemePaletteManager.getSelectedFullscreenThemeStyle(this);
@@ -22,13 +23,11 @@ public class FakeBatteryOverlayActivity extends PaletteActivity {
                         | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
                         | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         );
-        setContentView(R.layout.overlay_fake_battery);
-
+        setContentView(R.layout.overlay_stop_screen);
         TextView title = findViewById(R.id.tvOverlayBlockTitle);
         TextView boxTitle = findViewById(R.id.tvOverlayBlockBoxTitle);
         TextView desc = findViewById(R.id.tvOverlayBlockDesc);
         MaterialButton closeBtn = findViewById(R.id.btnCloseBlockedApp);
-
         title.setText(LanguageManager.text(this, "Stop — this app is now closed", "থামো — এই App এখন বন্ধ"));
         boxTitle.setText(LanguageManager.text(this, "Lockdown is running", "Lockdown চলছে"));
         desc.setText(LanguageManager.text(this, "This app cannot be used during lockdown.", "Lockdown চলাকালীন এই App ওপেন করা যাবে না।"));

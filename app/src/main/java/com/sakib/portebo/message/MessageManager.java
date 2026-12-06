@@ -41,10 +41,6 @@ public final class MessageManager {
         }
     }
 
-    public static List<MessageItem> getAnnouncements(Context context) {
-        return getHistory(context);
-    }
-
     public static List<MessageItem> getHistory(Context context) {
         SharedPreferences p = context.getSharedPreferences(PREF, 0);
         List<MessageItem> out = new ArrayList<>();
@@ -107,10 +103,6 @@ public final class MessageManager {
         c.getSharedPreferences(PREF, 0).edit().putInt("unread", 0).apply();
     }
 
-    public static void clearUnreadCount(Context c) {
-        markAllAsRead(c);
-    }
-
     public static void refreshReleases(Context c) {
         IO.execute(() -> {
             HttpURLConnection conn = null;
@@ -121,7 +113,7 @@ public final class MessageManager {
                 conn.setReadTimeout(7000);
                 conn.setRequestProperty("Accept", "application/vnd.github+json");
                 if (conn.getResponseCode() != 200) return;
-                JSONArray a = new JSONArray(read(conn, 200));
+                JSONArray a = new JSONArray(read(conn));
                 for (int i = a.length() - 1; i >= 0; i--) {
                     JSONObject r = a.getJSONObject(i);
                     String tag = r.optString("tag_name");
@@ -138,8 +130,8 @@ public final class MessageManager {
         });
     }
 
-    private static String read(HttpURLConnection c, int code) throws Exception {
-        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+    private static String read(HttpURLConnection c) throws Exception {
+        InputStream in = c.getInputStream();
         if (in == null) return "{}";
         BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
         StringBuilder b = new StringBuilder();

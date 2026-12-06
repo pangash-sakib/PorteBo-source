@@ -63,7 +63,7 @@ public class SettingsFragment extends Fragment {
     private MaterialButton allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn;
     private MaterialButton devDebugBtn, devPublishBtn, devLogoutBtn;
     private MaterialButton sendFeedbackBtn, collapseAboutBtn, checkUpdatesBtn;
-    private TextView settingsTitle, settingsSubtitle, themeTitle, themeDesc, langTitle, langDesc;
+    private TextView settingsTitle, settingsSubtitle, themeDesc, langDesc;
     private TextView appColorTitle, appColorDesc, permTitle, permDesc, permLockedBadge, mutePermLabel;
     private TextView accStatus, overlayStatus, muteStatus, devToolsTitle;
     private TextView messagesTitle, messagesSubtitle, messagesLockedBadge, messagesChevron;
@@ -117,11 +117,9 @@ public class SettingsFragment extends Fragment {
         logoView = v.findViewById(R.id.ivSettingsAppLogo);
         settingsTitle = v.findViewById(R.id.tvSettingsTitle);
         settingsSubtitle = v.findViewById(R.id.tvSettingsSubtitle);
-        themeTitle = v.findViewById(R.id.tvSettingsThemeTitle);
         themeDesc = v.findViewById(R.id.tvSettingsThemeDesc);
         eyeComfortBtn = v.findViewById(R.id.btnSettingsEyeComfort);
         themeToggle = v.findViewById(R.id.btnSettingsThemeToggle);
-        langTitle = v.findViewById(R.id.tvSettingsLanguageTitle);
         langDesc = v.findViewById(R.id.tvSettingsLanguageDesc);
         englishBtn = v.findViewById(R.id.btnLanguageEnglish);
         banglaBtn = v.findViewById(R.id.btnLanguageBangla);

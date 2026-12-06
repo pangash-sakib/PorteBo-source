@@ -26,8 +26,6 @@ public final class BengaliDateFormat {
         return ctx != null && LanguageManager.isBangla(ctx);
     }
 
-    public static String format(String raw) { return format(PorteBoApp.getInstance(), raw); }
-
     public static String format(Context context, String raw) {
         boolean bn = isBn(context);
         Date d = parse(raw);
@@ -65,8 +63,6 @@ public final class BengaliDateFormat {
         return null;
     }
 
-    public static String formatTime(int hour, int minute) { return formatTime(PorteBoApp.getInstance(), hour, minute); }
-
     public static String formatTime(Context context, int hour, int minute) {
         boolean bn = isBn(context);
         int h = hour % 12;
@@ -76,8 +72,6 @@ public final class BengaliDateFormat {
                 : String.format(Locale.US, "%d:%02d %s", h, minute, hour < 12 ? "AM" : "PM");
         return bn ? toBengaliDigits(out) : out;
     }
-
-    public static String formatDateOnly(long millis) { return formatDateOnly(PorteBoApp.getInstance(), millis); }
 
     public static String formatDateOnly(Context context, long millis) {
         boolean bn = isBn(context);

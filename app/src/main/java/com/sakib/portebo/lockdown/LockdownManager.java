@@ -11,31 +11,18 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class LockdownManager {
-    public enum LockdownSource { NONE, QUICK, DAILY_ROUTINE, EXAM_ROUTINE }
-
     private static final String LOCK = "portebo_lockdown";
     private static final String ROUTINE = "routine_data";
     private static final String KEY_END_TIMESTAMP = "end_timestamp";
     private static final String KEY_END_ELAPSED = "end_elapsed";
     private static final String KEY_BOOT_COUNT = "boot_count";
     private static final String KEY_ANCHOR_ELAPSED = "anchor_elapsed";
-    private static final String KEY_SOURCE = "lockdown_source";
     private static final Object QUICK_LOCK = new Object();
 
     private LockdownManager() { }
 
-    public static boolean isLockdownActive() {
-        Context c = com.sakib.portebo.PorteBoApp.getInstance();
-        return c != null && isLockdownActive(c);
-    }
-
     public static boolean isLockdownActive(Context c) {
         return getLockdownEndTimestamp(c) > 0L;
-    }
-
-    public static long getRemainingSeconds() {
-        Context c = com.sakib.portebo.PorteBoApp.getInstance();
-        return c == null ? 0L : getRemainingSeconds(c);
     }
 
     public static long getRemainingSeconds(Context c) {
@@ -44,11 +31,6 @@ public final class LockdownManager {
         long trustedNow = PrefsManager.syncClockAndGetTrustedNow(app);
         long end = getLockdownEndTimestampWithNow(app, trustedNow);
         return end > trustedNow ? (end - trustedNow) / 1000L : 0L;
-    }
-
-    public static long getLockdownEndTimestamp() {
-        Context c = com.sakib.portebo.PorteBoApp.getInstance();
-        return c == null ? 0L : getLockdownEndTimestamp(c);
     }
 
     /** Always reads the current persisted quick, daily, and scheduled lockdowns using trusted time. */
@@ -74,33 +56,6 @@ public final class LockdownManager {
         return end > trustedNow ? end : 0L;
     }
 
-    public static LockdownSource getActiveSource() {
-        Context c = com.sakib.portebo.PorteBoApp.getInstance();
-        if (c == null) return LockdownSource.NONE;
-        Context app = c.getApplicationContext();
-        long trustedNow = PrefsManager.syncClockAndGetTrustedNow(app);
-        if (getQuickLockdownEndTimestamp(app, trustedNow) > trustedNow) {
-            String src = app.getSharedPreferences(LOCK, Context.MODE_PRIVATE).getString(KEY_SOURCE, "QUICK");
-            try {
-                return LockdownSource.valueOf(src);
-            } catch (Exception ignored) {
-                return LockdownSource.QUICK;
-            }
-        }
-        SharedPreferences r = app.getSharedPreferences(ROUTINE, Context.MODE_PRIVATE);
-        if (r.getBoolean("daily_enabled", false)
-                && dailyWindowEnd(
-                        trustedNow,
-                        r.getString("start", "18:00"),
-                        r.getString("end", "22:00"),
-                        r.getString("timezone_id", "")
-                ) > trustedNow) {
-            return LockdownSource.DAILY_ROUTINE;
-        }
-        return scheduledWindowEnd(trustedNow, r.getString("exams", "[]")) > trustedNow
-                ? LockdownSource.EXAM_ROUTINE : LockdownSource.NONE;
-    }
-
     private static long getQuickLockdownEndTimestamp(Context app, long trustedNow) {
         synchronized (QUICK_LOCK) {
             SharedPreferences lockPrefs = app.getSharedPreferences(LOCK, Context.MODE_PRIVATE);
@@ -108,7 +63,6 @@ public final class LockdownManager {
             if (endTimestamp <= 0L) {
                 return 0L;
             }
-
             long endElapsed = lockPrefs.getLong(KEY_END_ELAPSED, -1L);
             int savedBootCount = lockPrefs.getInt(KEY_BOOT_COUNT, -1);
             long anchorElapsed = lockPrefs.getLong(KEY_ANCHOR_ELAPSED, -1L);
@@ -151,7 +105,6 @@ public final class LockdownManager {
             SharedPreferences lockPrefs = app.getSharedPreferences(LOCK, Context.MODE_PRIVATE);
             long endTimestamp = lockPrefs.getLong(KEY_END_TIMESTAMP, 0L);
             if (endTimestamp <= 0L) return;
-
             long remainingMs = endTimestamp - trustedNow;
             if (remainingMs <= 0L) {
                 clearQuickLockdown(lockPrefs);
@@ -173,7 +126,6 @@ public final class LockdownManager {
                 .remove(KEY_END_ELAPSED)
                 .remove(KEY_BOOT_COUNT)
                 .remove(KEY_ANCHOR_ELAPSED)
-                .remove(KEY_SOURCE)
                 .commit();
     }
 
@@ -276,7 +228,7 @@ public final class LockdownManager {
         };
     }
 
-    public static void startLockdown(Context c, int minutes, LockdownSource source) {
+    public static void startLockdown(Context c, int minutes) {
         if (c == null || minutes <= 0) return;
         Context app = c.getApplicationContext();
         long trustedNow = PrefsManager.syncClockAndGetTrustedNow(app);
@@ -291,7 +243,6 @@ public final class LockdownManager {
                     .putLong(KEY_END_ELAPSED, endElapsed)
                     .putInt(KEY_BOOT_COUNT, bootCount)
                     .putLong(KEY_ANCHOR_ELAPSED, nowElapsed)
-                    .putString(KEY_SOURCE, source == null ? LockdownSource.QUICK.name() : source.name())
                     .commit();
         }
         AppMonitorService.checkImmediateForegroundLock(app);

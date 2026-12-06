@@ -1,6 +1,5 @@
 package com.sakib.portebo.service;
 
-import android.content.ComponentName;
 import android.content.Context;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -60,9 +59,5 @@ public class PorteBoNotificationListener extends NotificationListenerService {
                 }
             }
         } catch (Exception ignored) { }
-    }
-
-    public static ComponentName getComponentName(Context context) {
-        return new ComponentName(context, PorteBoNotificationListener.class);
     }
 }

@@ -1,16 +1,13 @@
 package com.sakib.portebo.util;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.provider.Settings;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.animation.AccelerateDecelerateInterpolator;
-import android.view.animation.PathInterpolator;
-import android.view.HapticFeedbackConstants;
 import android.view.animation.OvershootInterpolator;
 
 public class AnimUtils {
-
     public static boolean areAnimationsEnabled(Context context) {
         if (context == null) return false;
         try {
@@ -21,23 +18,6 @@ public class AnimUtils {
         } catch (Exception e) {
             return true;
         }
-    }
-
-    public static void pulse(View view) {
-        if (view == null) return;
-        if (!areAnimationsEnabled(view.getContext())) return;
-        view.animate()
-            .scaleX(1.025f)
-            .scaleY(1.025f)
-            .setDuration(120)
-            .setInterpolator(new AccelerateDecelerateInterpolator())
-            .withEndAction(() -> {
-                view.animate()
-                    .scaleX(1.0f)
-                    .scaleY(1.0f)
-                    .setDuration(130)
-                    .start();
-            }).start();
     }
 
     public static void shake(View view) {
@@ -76,45 +56,6 @@ public class AnimUtils {
                         if (onEnd != null) onEnd.run();
                     }).start();
             }).start();
-    }
-
-    public static void rotate(View view, float degrees) {
-        if (view == null) return;
-        if (!areAnimationsEnabled(view.getContext())) {
-            view.setRotation(degrees);
-            return;
-        }
-        view.animate()
-            .rotation(degrees)
-            .setDuration(200)
-            .setInterpolator(new AccelerateDecelerateInterpolator())
-            .start();
-    }
-
-    public static void slideIndicator(View indicator, float targetX, int targetWidth) {
-        if (indicator == null) return;
-        if (!areAnimationsEnabled(indicator.getContext())) {
-            indicator.setTranslationX(targetX);
-            if (targetWidth > 0) {
-                indicator.getLayoutParams().width = targetWidth;
-                indicator.requestLayout();
-            }
-            return;
-        }
-        indicator.animate()
-            .translationX(targetX)
-            .setDuration(180)
-            .setInterpolator(new AccelerateDecelerateInterpolator())
-            .start();
-        if (targetWidth > 0 && indicator.getWidth() != targetWidth) {
-            ValueAnimator widthAnim = ValueAnimator.ofInt(indicator.getWidth(), targetWidth);
-            widthAnim.setDuration(180);
-            widthAnim.addUpdateListener(animation -> {
-                indicator.getLayoutParams().width = (int) animation.getAnimatedValue();
-                indicator.requestLayout();
-            });
-            widthAnim.start();
-        }
     }
 
     public static void fadeInSlideUp(View view, int delayMs) {

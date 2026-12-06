@@ -42,7 +42,7 @@ public class HomeFragment extends Fragment {
     private TextView status, diagnostic, nextLockdown;
     private TextView appsHeader, goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
     private View badge;
-    private MaterialButton toggleLockdown, seeMore, testStopButton;
+    private MaterialButton toggleLockdown, seeMore, previewStopButton;
     private boolean expanded, greyExpanded;
     private long lastNextUpdate;
     private List<AppItem> greyApps = new ArrayList<>();
@@ -73,7 +73,7 @@ public class HomeFragment extends Fragment {
         badge = r.findViewById(R.id.tvNoCancelBadge);
         toggleLockdown = r.findViewById(R.id.btnToggleLockdown);
         seeMore = r.findViewById(R.id.btnSeeMore);
-        testStopButton = r.findViewById(R.id.btnTestBatteryOverlay);
+        previewStopButton = r.findViewById(R.id.btnPreviewStopScreen);
         appsHeader = r.findViewById(R.id.tvHomeAppsHeader);
         goToTiers = r.findViewById(R.id.btnGoToTiers);
         stopTitle = r.findViewById(R.id.tvStopTestTitle);
@@ -87,20 +87,24 @@ public class HomeFragment extends Fragment {
                 ((MainActivity) getActivity()).switchFragment(1);
             }
         });
-        testStopButton.setOnClickListener(v ->
-                startActivity(new Intent(requireContext(), FakeBatteryOverlayActivity.class))
+
+        previewStopButton.setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), StopOverlayActivity.class))
         );
+
         toggleLockdown.setOnClickListener(v -> {
             if (!ParentControlManager.requireEditAccess(requireContext())) return;
             if (!LockdownManager.isLockdownActive(requireContext())) {
-                LockdownManager.startLockdown(requireContext(), 60, LockdownManager.LockdownSource.QUICK);
+                LockdownManager.startLockdown(requireContext(), 60);
             }
             updateStatus();
         });
+
         seeMore.setOnClickListener(v -> {
             expanded = !expanded;
             refreshApps();
         });
+
         greySeeMore.setOnClickListener(v -> {
             greyExpanded = !greyExpanded;
             showGreyApps();
@@ -123,7 +127,7 @@ public class HomeFragment extends Fragment {
     private void applyBrandingAndCopy() {
         if (!isAdded()) return;
         ThemePaletteManager.applyAccentBackground(toggleLockdown, 14);
-        ThemePaletteManager.applyAccentBackground(testStopButton, 12);
+        ThemePaletteManager.applyAccentBackground(previewStopButton, 12);
         ThemePaletteManager.applyAccentBackground(badge, 12);
         ThemePaletteManager.applyAccentText(goToTiers, greySeeMore);
         ThemePaletteManager.applyNeutralOutline(seeMore, 14);
@@ -132,7 +136,7 @@ public class HomeFragment extends Fragment {
         goToTiers.setText(LanguageManager.text(requireContext(), "Change app rules", "Rule চেঞ্জ করো"));
         stopTitle.setText(LanguageManager.text(requireContext(), "Stop screen test", "Block স্ক্রিন টেস্ট"));
         stopSubtitle.setText(LanguageManager.text(requireContext(), "Preview the app block screen", "App ব্লক স্ক্রিন কেমন দেখায় চেক করো"));
-        testStopButton.setText(LanguageManager.text(requireContext(), "Preview stop screen", "Block স্ক্রিন দেখো"));
+        previewStopButton.setText(LanguageManager.text(requireContext(), "Preview stop screen", "Block স্ক্রিন দেখো"));
         greyTitle.setText(LanguageManager.text(requireContext(), "Greylist timers", "Greylist টাইমার"));
         greyDesc.setText(LanguageManager.text(
                 requireContext(),
@@ -235,7 +239,6 @@ public class HomeFragment extends Fragment {
             ));
             return;
         }
-
         Calendar target = Calendar.getInstance();
         target.setTimeInMillis(at);
         Calendar today = Calendar.getInstance();

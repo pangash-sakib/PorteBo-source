@@ -55,7 +55,6 @@ public class RoutineFragment extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         rootView = inflater.inflate(R.layout.fragment_routine, container, false);
         prefs = requireContext().getSharedPreferences("routine_data", Context.MODE_PRIVATE);
-
         noCancelTitle = rootView.findViewById(R.id.tvNoCancelTitle);
         noCancelDesc = rootView.findViewById(R.id.tvNoCancelDesc);
         dailyTitle = rootView.findViewById(R.id.tvDailyRoutineTitle);
@@ -72,7 +71,6 @@ public class RoutineFragment extends Fragment {
         start = rootView.findViewById(R.id.etRoutineStart);
         end = rootView.findViewById(R.id.etRoutineEnd);
         rv = rootView.findViewById(R.id.rvExams);
-
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
         loadExams();
         adapter = new ExamAdapter(requireContext(), exams);
@@ -83,11 +81,9 @@ public class RoutineFragment extends Fragment {
         end.setText(routine.getEndTime());
         start.setOnClickListener(v -> { if (canEdit()) pickTime(start, true); });
         end.setOnClickListener(v -> { if (canEdit()) pickTime(end, false); });
-
         lock1hBtn.setOnClickListener(v -> startLock(60));
         lock2hBtn.setOnClickListener(v -> startLock(120));
         lock4hBtn.setOnClickListener(v -> startLock(240));
-
         saveRoutineBtn.setOnClickListener(v -> {
             if (!canEdit()) return;
             String from = start.getText().toString();
@@ -104,9 +100,7 @@ public class RoutineFragment extends Fragment {
                     Toast.LENGTH_SHORT
             ).show();
         });
-
         addExamBtn.setOnClickListener(v -> showAdd());
-
         applyBrandingAndCopy();
         applyAccess();
         return rootView;
@@ -126,7 +120,6 @@ public class RoutineFragment extends Fragment {
                 "Once lockdown starts, it cannot be stopped until the timer finishes.",
                 "Lockdown একবার শুরু হলে টাইম শেষ না হওয়া পর্যন্ত Cancel করা যাবে না।"
         ));
-
         dailyTitle.setText(LanguageManager.text(requireContext(), "Daily routine", "ডেইলি Routine"));
         dailyDesc.setText(LanguageManager.text(
                 requireContext(),
@@ -134,7 +127,6 @@ public class RoutineFragment extends Fragment {
                 "Start আর End টাইম সিলেক্ট করে Routine Save করো।"
         ));
         saveRoutineBtn.setText(LanguageManager.text(requireContext(), "Save routine", "Routine Save করো"));
-
         quickTitle.setText(LanguageManager.text(requireContext(), "Quick lockdown", "কুইক Lockdown"));
         quickDesc.setText(LanguageManager.text(
                 requireContext(),
@@ -144,7 +136,6 @@ public class RoutineFragment extends Fragment {
         lock1hBtn.setText(LanguageManager.text(requireContext(), "1 hour", BengaliDateFormat.toBengaliDigits("1 ঘণ্টা")));
         lock2hBtn.setText(LanguageManager.text(requireContext(), "2 hours", BengaliDateFormat.toBengaliDigits("2 ঘণ্টা")));
         lock4hBtn.setText(LanguageManager.text(requireContext(), "4 hours", BengaliDateFormat.toBengaliDigits("4 ঘণ্টা")));
-
         examTitle.setText(LanguageManager.text(requireContext(), "Scheduled Lockdown", "Scheduled Lockdown"));
         examDesc.setText(LanguageManager.text(
                 requireContext(),
@@ -193,7 +184,6 @@ public class RoutineFragment extends Fragment {
             Date parsed = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(raw);
             if (parsed != null) cal.setTime(parsed);
         } catch (Exception ignored) { }
-
         DatePickerDialog dp = new DatePickerDialog(
                 requireContext(),
                 (view, year, month, dayOfMonth) -> {
@@ -209,7 +199,7 @@ public class RoutineFragment extends Fragment {
 
     private void startLock(int minutes) {
         if (!canEdit()) return;
-        LockdownManager.startLockdown(requireContext(), minutes, LockdownManager.LockdownSource.QUICK);
+        LockdownManager.startLockdown(requireContext(), minutes);
         Toast.makeText(
                 requireContext(),
                 LanguageManager.text(requireContext(), "Study lockdown started.", "Lockdown শুরু হয়েছে।"),
@@ -314,7 +304,6 @@ public class RoutineFragment extends Fragment {
         endTimeEt.setText("22:00");
 
         final int[] selectedDays = {3};
-
         Runnable refreshPresetsAndCountdown = () -> {
             stylePresetButton(p1, selectedDays[0] == 1, bn ? "১ দিন" : "1d");
             stylePresetButton(p3, selectedDays[0] == 3, bn ? "৩ দিন" : "3d");
@@ -329,7 +318,6 @@ public class RoutineFragment extends Fragment {
                     + " দিন " + BengaliDateFormat.toBengaliDigits(String.valueOf(h)) + " ঘণ্টা"
                     : "Exam countdown: " + d + "d " + h + "h until " + endDateEt.getText().toString());
         };
-
         Runnable autoFillExamEnd = () -> {
             endDateEt.setText(addDaysIso(startDateEt.getText().toString(), selectedDays[0]));
             endTimeEt.setText("09:00");
@@ -369,7 +357,6 @@ public class RoutineFragment extends Fragment {
             }
         });
         form.findViewById(R.id.rowExamModeToggle).setOnClickListener(v -> cbExamMode.toggle());
-
         p1.setOnClickListener(v -> { selectedDays[0] = 1; autoFillExamEnd.run(); });
         p3.setOnClickListener(v -> { selectedDays[0] = 3; autoFillExamEnd.run(); });
         p7.setOnClickListener(v -> { selectedDays[0] = 7; autoFillExamEnd.run(); });

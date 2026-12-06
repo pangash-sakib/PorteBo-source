@@ -7,17 +7,13 @@ import android.graphics.Paint;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
-
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
-
 import com.sakib.portebo.R;
 import com.sakib.portebo.util.BengaliDateFormat;
-
 import java.util.Locale;
 
 public class ClockDialView extends View {
-
     public interface OnTimeChangedListener {
         void onTimeChanged(int hour, int minute, boolean autoAdvanceToMinute);
     }
@@ -61,7 +57,6 @@ public class ClockDialView extends View {
         selectorPaint.setStyle(Paint.Style.FILL);
         dotPaint.setStyle(Paint.Style.FILL);
         dotPaint.setColor(Color.WHITE);
-
         outerTextPaint.setTextAlign(Paint.Align.CENTER);
         outerTextPaint.setTextSize(sp(14f));
         innerTextPaint.setTextAlign(Paint.Align.CENTER);
@@ -93,14 +88,6 @@ public class ClockDialView extends View {
         return selectingHour;
     }
 
-    public int getHour() {
-        return hour;
-    }
-
-    public int getMinute() {
-        return minute;
-    }
-
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
@@ -125,7 +112,6 @@ public class ClockDialView extends View {
 
         float outerR = radius * 0.78f;
         float innerR = radius * 0.49f;
-
         double targetDeg;
         float targetR;
         if (selectingHour) {
@@ -216,7 +202,6 @@ public class ClockDialView extends View {
         } else {
             minute = ((int) Math.round(angleDeg / 6.0)) % 60;
         }
-
         invalidate();
         if (listener != null) {
             listener.onTimeChanged(hour, minute, isUp && selectingHour);

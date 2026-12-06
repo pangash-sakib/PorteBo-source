@@ -14,7 +14,6 @@ public class BootReceiver extends BroadcastReceiver {
         PrefsManager.init(c);
         long trustedNow = PrefsManager.syncClockAndGetTrustedNow(c);
         String a = i.getAction();
-
         if (Intent.ACTION_BOOT_COMPLETED.equals(a)
                 || "android.intent.action.QUICKBOOT_POWERON".equals(a)) {
             LockdownManager.reanchorQuickLockdownOnBoot(c);
@@ -32,15 +31,12 @@ public class BootReceiver extends BroadcastReceiver {
         } else if ("com.sakib.portebo.DAILY_ROUTINE".equals(a)
                 || "com.sakib.portebo.EXAM_ROUTINE".equals(a)) {
             int durationMinutes = i.getIntExtra("duration", 240);
-            LockdownManager.LockdownSource src = "com.sakib.portebo.EXAM_ROUTINE".equals(a)
-                    ? LockdownManager.LockdownSource.EXAM_ROUTINE
-                    : LockdownManager.LockdownSource.DAILY_ROUTINE;
             long activeEnd = LockdownManager.getLockdownEndTimestamp(c);
             if (activeEnd > trustedNow) {
                 int remainingMinutes = Math.max(1, (int) ((activeEnd - trustedNow + 59_999L) / 60_000L));
-                LockdownManager.startLockdown(c, remainingMinutes, src);
+                LockdownManager.startLockdown(c, remainingMinutes);
             } else {
-                LockdownManager.startLockdown(c, Math.max(1, durationMinutes), src);
+                LockdownManager.startLockdown(c, Math.max(1, durationMinutes));
             }
             AlarmScheduler.rescheduleDailyAlarms(c);
         }

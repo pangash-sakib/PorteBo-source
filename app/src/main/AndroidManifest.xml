@@ -44,7 +44,7 @@
         </activity>
 
         <activity
-            android:name=".ui.FakeBatteryOverlayActivity"
+            android:name=".ui.StopOverlayActivity"
             android:exported="false"
             android:theme="@style/Theme.PorteBo.FullscreenAMOLED"
             android:showWhenLocked="true"

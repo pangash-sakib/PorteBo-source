@@ -8,10 +8,6 @@ public final class DailyRoutine {
     private final String endTime;
     private final String timezoneId;
 
-    public DailyRoutine(boolean enabled, String startTime, String endTime) {
-        this(enabled, startTime, endTime, TimeZone.getDefault().getID());
-    }
-
     public DailyRoutine(boolean enabled, String startTime, String endTime, String timezoneId) {
         this.enabled = enabled;
         this.startTime = startTime == null ? "18:00" : startTime;
@@ -22,10 +18,7 @@ public final class DailyRoutine {
     }
 
     public boolean isEnabled() { return enabled; }
-
     public String getStartTime() { return startTime; }
-
     public String getEndTime() { return endTime; }
-
     public String getTimezoneId() { return timezoneId; }
 }

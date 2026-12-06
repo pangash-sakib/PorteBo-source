@@ -28,8 +28,6 @@ import com.sakib.portebo.util.BengaliDateFormat;
 import java.util.Locale;
 
 public final class OverlayManager {
-    public enum OverlayState { NONE, BUBBLE, BLOCK, DOOMSCROLL }
-
     private static OverlayManager instance;
     private final Context appContext;
     private final AccessibilityService service;
@@ -39,8 +37,6 @@ public final class OverlayManager {
     private WindowManager.LayoutParams bubbleParams;
     private boolean blockAttached;
     private boolean doomscrollAttached;
-    private OverlayState state = OverlayState.NONE;
-
     private int blockGen = 0;
     private int doomscrollGen = 0;
     private int bubbleGen = 0;
@@ -71,21 +67,7 @@ public final class OverlayManager {
         return service == null ? null : (WindowManager) service.getSystemService(Context.WINDOW_SERVICE);
     }
 
-    private WindowManager.LayoutParams blockParams(int type) {
-        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
-                -1,
-                -1,
-                type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_FULLSCREEN
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT
-        );
-        p.gravity = Gravity.CENTER;
-        return p;
-    }
-
-    private WindowManager.LayoutParams modalOverlayParams(int type) {
+    private WindowManager.LayoutParams overlayWindowParams(int type) {
         WindowManager.LayoutParams p = new WindowManager.LayoutParams(
                 -1,
                 -1,
@@ -120,7 +102,7 @@ public final class OverlayManager {
                         service != null ? service : appContext,
                         ThemePaletteManager.getSelectedThemeStyle(appContext)
                 );
-                blockView = LayoutInflater.from(themed).inflate(R.layout.overlay_fake_battery, null);
+                blockView = LayoutInflater.from(themed).inflate(R.layout.overlay_stop_screen, null);
             }
             blockView.setClickable(true);
             blockView.setFocusable(false);
@@ -133,7 +115,7 @@ public final class OverlayManager {
             WindowManager swm = serviceWm();
             if (swm != null) {
                 try {
-                    swm.addView(blockView, blockParams(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY));
+                    swm.addView(blockView, overlayWindowParams(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY));
                     blockWm = swm;
                     markAttached(name, attached);
                     return;
@@ -145,7 +127,7 @@ public final class OverlayManager {
             }
             try {
                 WindowManager awm = appWm();
-                awm.addView(blockView, blockParams(appWindowType()));
+                awm.addView(blockView, overlayWindowParams(appWindowType()));
                 blockWm = awm;
                 markAttached(name, attached);
                 return;
@@ -189,7 +171,6 @@ public final class OverlayManager {
 
     private void markAttached(String name, Runnable attached) {
         blockAttached = true;
-        state = OverlayState.BLOCK;
         DebugLog.add("OVERLAY attached package=" + name
                 + " lockdown=" + (LockdownManager.isLockdownActive(appContext) ? "yes" : "no"));
         if (attached != null && blockView != null) blockView.post(attached);
@@ -206,12 +187,14 @@ public final class OverlayManager {
             root.setFocusable(false);
             int pad = ThemePaletteManager.dpToPx(appContext, 28);
             root.setPadding(pad, pad, pad, pad);
+
             TextView title = new TextView(themed);
             title.setText(LanguageManager.text(appContext, "Blocked: " + name, name + " এখন Block করা") + "\n\n" + warning);
             title.setTextColor(0xFFFFFFFF);
             title.setTextSize(19f);
             title.setGravity(Gravity.CENTER);
             root.addView(title);
+
             MaterialButton close = new MaterialButton(themed);
             close.setText(LanguageManager.text(appContext, "Close", "বন্ধ করো"));
             close.setTextColor(0xFFFFFFFF);
@@ -220,12 +203,12 @@ public final class OverlayManager {
             lp.topMargin = ThemePaletteManager.dpToPx(appContext, 20);
             close.setOnClickListener(v -> closeBlockedApp());
             root.addView(close, lp);
+
             WindowManager wm = appWm();
-            wm.addView(root, blockParams(appWindowType()));
+            wm.addView(root, overlayWindowParams(appWindowType()));
             fallbackView = root;
             blockWm = wm;
             blockAttached = true;
-            state = OverlayState.BLOCK;
             DebugLog.add("OVERLAY programmatic fallback attached package=" + name
                     + " lockdown=" + (LockdownManager.isLockdownActive(appContext) ? "yes" : "no"));
             if (attached != null) root.post(attached);
@@ -238,10 +221,6 @@ public final class OverlayManager {
     public void showGreylistExpiredOverlay(String name, String warning, Runnable attached) {
         String label = LanguageManager.text(appContext, name + " (Time up)", name + " (টাইম শেষ)");
         showBlacklistOverlay(label, warning, attached);
-    }
-
-    public void showGreylistExpiredOverlay(String name, String warning) {
-        showGreylistExpiredOverlay(name, warning, null);
     }
 
     public void showDoomscrollOverlay(
@@ -295,10 +274,9 @@ public final class OverlayManager {
             WindowManager swm = serviceWm();
             if (swm != null) {
                 try {
-                    swm.addView(doomscrollView, modalOverlayParams(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY));
+                    swm.addView(doomscrollView, overlayWindowParams(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY));
                     doomscrollWm = swm;
                     doomscrollAttached = true;
-                    state = OverlayState.DOOMSCROLL;
                     DebugLog.add("DOOMSCROLL overlay attached app=" + appName + " cooldown=" + cooldownSecondsLeft + "s noLeft=" + remainingNoSkips);
                     return;
                 } catch (WindowManager.BadTokenException | SecurityException | IllegalStateException ex) {
@@ -306,10 +284,9 @@ public final class OverlayManager {
                 }
             }
             WindowManager awm = appWm();
-            awm.addView(doomscrollView, modalOverlayParams(appWindowType()));
+            awm.addView(doomscrollView, overlayWindowParams(appWindowType()));
             doomscrollWm = awm;
             doomscrollAttached = true;
-            state = OverlayState.DOOMSCROLL;
             DebugLog.add("DOOMSCROLL app-window attached app=" + appName + " cooldown=" + cooldownSecondsLeft + "s noLeft=" + remainingNoSkips);
         } catch (Exception ex) {
             doomscrollAttached = false;
@@ -328,14 +305,12 @@ public final class OverlayManager {
             Runnable onNo
     ) {
         cancelCooldownTicker();
-
         TextView appLabel = root.findViewById(R.id.tvDoomscrollAppLabel);
         TextView questionTv = root.findViewById(R.id.tvDoomscrollQuestion);
         MaterialButton yesBtn = root.findViewById(R.id.btnDoomscrollYes);
 
         int sec = Math.max(0, remainingSeconds);
         String clock = BengaliDateFormat.digits(appContext, String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60));
-
         if (appLabel != null) {
             appLabel.setTextColor(ThemePaletteManager.resolvePrimaryColor(appContext));
             appLabel.setText(LanguageManager.text(
@@ -344,14 +319,12 @@ public final class OverlayManager {
                     appName + " · টাইমার বিরতি (" + clock + ")"
             ));
         }
-
         if (questionTv != null) {
             String q = (question != null && !question.trim().isEmpty())
                     ? question.trim()
                     : PrefsManager.getDoomscrollQuestion();
             questionTv.setText(q);
         }
-
         if (yesBtn != null) {
             ThemePaletteManager.applyAccentBackground(yesBtn, 14);
             yesBtn.setTextColor(0xFFFFFFFF);
@@ -362,7 +335,6 @@ public final class OverlayManager {
         }
 
         updateDoomscrollCooldownUi(root, Math.max(0, cooldownSecondsLeft), remainingNoSkips, onNo);
-
         if (cooldownSecondsLeft > 0) {
             final int[] remainingCd = { cooldownSecondsLeft };
             cooldownTicker = new Runnable() {
@@ -397,7 +369,6 @@ public final class OverlayManager {
                 cooldownBadge.setVisibility(View.GONE);
             }
         }
-
         if (skipsTv != null) {
             if (cooldownSecondsLeft > 0) {
                 skipsTv.setText(LanguageManager.text(
@@ -419,7 +390,6 @@ public final class OverlayManager {
                 ));
             }
         }
-
         if (noBtn != null) {
             ThemePaletteManager.applyNeutralOutline(noBtn, 14);
             noBtn.setBackgroundTintList(ColorStateList.valueOf(0xFF151E2E));
@@ -473,9 +443,6 @@ public final class OverlayManager {
         doomscrollAttached = false;
         doomscrollWm = null;
         doomscrollView = null;
-        if (state == OverlayState.DOOMSCROLL) {
-            state = bubble != null ? OverlayState.BUBBLE : OverlayState.NONE;
-        }
     }
 
     public boolean isDoomscrollVisible() {
@@ -563,7 +530,6 @@ public final class OverlayManager {
                     bubbleWm = awm;
                 }
                 bubble = v;
-                if (!doomscrollAttached && !blockAttached) state = OverlayState.BUBBLE;
                 DebugLog.add("BUBBLE attached package=" + app.getPackageName());
             } catch (Exception ex) {
                 DebugLog.add("BUBBLE failed exception=" + ex.getClass().getSimpleName() + ": " + ex.getMessage());
@@ -605,7 +571,6 @@ public final class OverlayManager {
                 bubble = null;
                 bubbleWm = null;
                 bubbleParams = null;
-                if (state == OverlayState.BUBBLE) state = OverlayState.NONE;
             }
         });
     }
@@ -634,7 +599,6 @@ public final class OverlayManager {
             blockAttached = false;
         }
         blockWm = null;
-        if (state == OverlayState.BLOCK) state = OverlayState.NONE;
     }
 
     private void cancelDelayedBlockHide() {

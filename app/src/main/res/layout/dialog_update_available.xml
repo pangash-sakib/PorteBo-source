@@ -50,10 +50,9 @@
         android:fillViewport="true">
 
         <LinearLayout
-            android:id="@+id/layoutUpdateNotesBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_card_dark"
+            android:background="@drawable/bg_card_surface"
             android:orientation="vertical"
             android:padding="14dp">
 

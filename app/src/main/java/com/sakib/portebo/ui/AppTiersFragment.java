@@ -132,7 +132,7 @@ public class AppTiersFragment extends Fragment {
 
     private void applyTabStyle(TextView tab, boolean selected) {
         if (selected) {
-            tab.setBackgroundResource(R.drawable.bg_card_dark);
+            tab.setBackgroundResource(R.drawable.bg_card_surface);
             tab.setAlpha(1f);
         } else {
             tab.setBackground(null);

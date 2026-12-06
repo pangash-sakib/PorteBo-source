@@ -14,10 +14,6 @@ public class AppItem {
     private boolean isProtected;
     private boolean isMuted;
 
-    public AppItem(String packageName, String name, Tier tier, int quotaSeconds, int usedSeconds) {
-        this(packageName, name, tier, quotaSeconds, usedSeconds, false);
-    }
-
     public AppItem(String packageName, String name, Tier tier, int quotaSeconds, int usedSeconds, boolean isProtected) {
         this.packageName = packageName;
         this.name = name;
@@ -29,12 +25,13 @@ public class AppItem {
 
     public String getPackageName() { return packageName; }
     public String getName() { return name; }
-    public String getRole() { return isProtected ? "System app · Always open" : "Study-time app"; }
+
     public String getRole(Context context) {
         return isProtected
                 ? LanguageManager.text(context, "System app · Always open", "System অ্যাপ · সবসময় খোলা")
                 : LanguageManager.text(context, "Study-time app", "পড়ার সময়ের App");
     }
+
     public Tier getTier() { return tier; }
     public void setTier(Tier tier) { this.tier = tier; }
     public int getQuotaSeconds() { return quotaSeconds; }

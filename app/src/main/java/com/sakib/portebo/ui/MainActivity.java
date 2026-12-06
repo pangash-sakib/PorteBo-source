@@ -1,6 +1,7 @@
 package com.sakib.portebo.ui;
 
 import com.sakib.portebo.util.BengaliDateFormat;
+
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -39,7 +40,6 @@ import com.sakib.portebo.util.AnimUtils;
 
 public class MainActivity extends PaletteActivity {
     private static final int REQ_POST_NOTIFICATIONS = 1091;
-
     private View indicator;
     private View floatingNavContainer;
     private ImageView logo;
@@ -49,7 +49,6 @@ public class MainActivity extends PaletteActivity {
     private TextView badge;
     private ImageView bellIcon;
     private GuardianAccessController guardianAccess;
-
     private int currentTab = 0;
     private boolean switching = false;
     private boolean restrictedDialogDismissed = false;
@@ -80,7 +79,6 @@ public class MainActivity extends PaletteActivity {
         super.onCreate(state);
         setContentView(R.layout.activity_main);
         bind();
-
         guardianAccess = new GuardianAccessController(this, this::refreshGuardianGates);
         logo.setOnLongClickListener(view -> {
             guardianAccess.openHiddenEntry();
@@ -96,6 +94,7 @@ public class MainActivity extends PaletteActivity {
         ensureFragments();
         applyTopAndNavColors();
         showTab(currentTab, false);
+
         if (!requestNotificationPermissionIfNeeded()) {
             maybeShowRestrictedSettingsDialog();
         }
@@ -113,7 +112,7 @@ public class MainActivity extends PaletteActivity {
         navLabels[0] = findViewById(R.id.tvNavHome);
         navLabels[1] = findViewById(R.id.tvNavTiers);
         navLabels[2] = findViewById(R.id.tvNavRoutine);
-        navLabels[3] = findViewById(R.id.tvNavAbout);
+        navLabels[3] = findViewById(R.id.tvNavSettings);
         bell = findViewById(R.id.btnNotificationBell);
         badge = findViewById(R.id.tvBellBadge);
         bellIcon = findViewById(R.id.ivBellIcon);
@@ -176,6 +175,7 @@ public class MainActivity extends PaletteActivity {
         if (pendingInstallDialog != null && pendingInstallDialog.isShowing()) {
             return;
         }
+
         UpdateManager.PendingUpdate pending = UpdateManager.getValidPendingUpdate(this);
         if (pending == null) {
             return;
@@ -245,11 +245,13 @@ public class MainActivity extends PaletteActivity {
             pendingInstallDialog = null;
             UpdateManager.installApk(MainActivity.this, pending.apkFile);
         });
+
         dismissBtn.setOnClickListener(v -> {
             UpdateManager.clearPendingInstall(MainActivity.this);
             dialog.dismiss();
             pendingInstallDialog = null;
         });
+
         dialog.setOnCancelListener(d -> {
             UpdateManager.clearPendingInstall(MainActivity.this);
             pendingInstallDialog = null;
@@ -270,6 +272,7 @@ public class MainActivity extends PaletteActivity {
         if (badge != null) {
             ThemePaletteManager.applyAccentBackground(badge, 8);
         }
+
         if (navLabels[0] != null) navLabels[0].setText(LanguageManager.text(this, "Home", "হোম"));
         if (navLabels[1] != null) navLabels[1].setText(LanguageManager.text(this, "App list", "App লিস্ট"));
         if (navLabels[2] != null) navLabels[2].setText(LanguageManager.text(this, "Routine", "রুটিন"));
@@ -308,7 +311,7 @@ public class MainActivity extends PaletteActivity {
                 R.id.navTabHome,
                 R.id.navTabTiers,
                 R.id.navTabRoutine,
-                R.id.navTabAbout
+                R.id.navTabSettings
         };
         for (int index = 0; index < navigationIds.length; index++) {
             final int tabIndex = index;
@@ -420,7 +423,6 @@ public class MainActivity extends PaletteActivity {
         if (tiers instanceof AppTiersFragment) ((AppTiersFragment) tiers).refreshAccess();
         if (routine instanceof RoutineFragment) ((RoutineFragment) routine).refreshAccess();
         if (settings instanceof SettingsFragment) ((SettingsFragment) settings).refreshAccess();
-
         if (ParentControlManager.isEnabled(this)) {
             long remaining = ParentControlManager.sessionRemainingMs();
             if (remaining > 0L) {

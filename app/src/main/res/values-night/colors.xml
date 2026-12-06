@@ -3,18 +3,15 @@
     <!-- Brand Primary -->
     <color name="primary_red">#E50914</color>
     <color name="primary_red_dark">#B80710</color>
-    <color name="primary_red_glow">#33E50914</color>
 
-    <!-- Dark Theme Palette (Matched to Simulation) -->
+    <!-- Dark Theme Palette -->
     <color name="bg_app">#090D16</color>
     <color name="bg_card">#111827</color>
     <color name="bg_card_subtle">#151E2E</color>
     <color name="bg_card_elevated">#1E293B</color>
     <color name="border_card">#1F2937</color>
     <color name="divider_subtle">#1E293B</color>
-    <color name="border_subtle">#1E293B</color>
     <color name="bg_input">#172030</color>
-    <color name="input_bg">#172030</color>
 
     <!-- Floating Pill & Segment Toggles -->
     <color name="bg_floating_nav">#151E2E</color>
@@ -29,7 +26,6 @@
     <!-- Tier Indicators -->
     <color name="tier_whitelist">#10B981</color>
     <color name="tier_greylist">#F59E0B</color>
-    <color name="tier_amber">#F59E0B</color>
     <color name="tier_blacklist">#EF4444</color>
 
     <!-- AMOLED Pure Black -->

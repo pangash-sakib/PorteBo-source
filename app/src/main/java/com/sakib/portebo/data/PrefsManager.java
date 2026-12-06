@@ -94,7 +94,6 @@ public final class PrefsManager {
             } else {
                 editor.apply();
             }
-
             return nowWall - trustedOffset;
         }
     }
@@ -197,7 +196,6 @@ public final class PrefsManager {
     }
 
     public static int getBubbleX() { return prefs != null ? prefs.getInt("bubble_x", 100) : 100; }
-
     public static int getBubbleY() { return prefs != null ? prefs.getInt("bubble_y", 300) : 300; }
 
     public static String getGreylistWarning() {
@@ -247,14 +245,6 @@ public final class PrefsManager {
         }
     }
 
-    public static String getThemePaletteId() { return prefs != null ? prefs.getString("theme_palette_id", "red") : "red"; }
-
-    public static void setThemePaletteId(String id) {
-        if (prefs != null && id != null && !id.isEmpty() && ParentControlManager.canEdit(appContext)) {
-            prefs.edit().putString("theme_palette_id", id).apply();
-        }
-    }
-
     public static boolean isDarkMode() { return prefs == null || prefs.getBoolean("dark_mode", true); }
 
     public static void setDarkMode(boolean darkMode) {
@@ -265,15 +255,5 @@ public final class PrefsManager {
 
     public static void setDevModeEnabled(boolean enabled) {
         if (prefs != null) prefs.edit().putBoolean("dev_mode_unlocked", enabled).apply();
-    }
-
-    public static boolean isEyeComfortEnabled() {
-        return prefs != null && prefs.getBoolean("eye_comfort_enabled", false);
-    }
-
-    public static void setEyeComfortEnabled(boolean enabled) {
-        if (prefs != null) {
-            prefs.edit().putBoolean("eye_comfort_enabled", enabled).apply();
-        }
     }
 }
