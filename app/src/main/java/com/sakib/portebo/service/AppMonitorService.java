@@ -29,7 +29,7 @@ import java.util.Random;
 
 public class AppMonitorService extends AccessibilityService {
     private static final long DOOMSCROLL_YES_COOLDOWN_MS = 15_000L;
-    private static final long HOME_EXIT_GRACE_MS = 1_200L;
+    private static final long HOME_EXIT_GRACE_MS = 800L;
     private static final long CHECKPOINT_INTERVAL_MS = 20_000L;
 
     private static final String SESSION_PREFS_NAME = "portebo_greylist_session";
@@ -56,6 +56,7 @@ public class AppMonitorService extends AccessibilityService {
     private long sessionBaseUsedMs;
 
     private final Runnable stabilize = this::onStableForeground;
+    private final Runnable closingRecheckRunnable = this::onClosingRecheck;
 
     private final Runnable bubbleTickRunnable = new Runnable() {
         @Override
@@ -316,6 +317,7 @@ public class AppMonitorService extends AccessibilityService {
 
     private void stopAllCallbacks() {
         handler.removeCallbacks(stabilize);
+        handler.removeCallbacks(closingRecheckRunnable);
         handler.removeCallbacks(bubbleTickRunnable);
         handler.removeCallbacks(doomscrollCheckRunnable);
         handler.removeCallbacks(quotaExpiryRunnable);
@@ -372,34 +374,65 @@ public class AppMonitorService extends AccessibilityService {
 
         if (isTransient(pkg)) return;
 
+        OverlayManager overlays = OverlayManager.getInstance(this);
         long now = SystemClock.elapsedRealtime();
         if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             if (rootPkg == null || isTransient(rootPkg)) {
                 return;
             }
-            if ((activePkg != null && rootPkg.equals(activePkg))
-                    || (doomscrollPkg != null && rootPkg.equals(doomscrollPkg))
-                    || (closingPkg != null && rootPkg.equals(closingPkg) && now < closingUntilMs)) {
+            boolean activeBubbleOk = activePkg != null && rootPkg.equals(activePkg)
+                    && !doomscrollPaused && overlays.isFloatingBubbleVisible();
+            boolean activeDoomOk = doomscrollPaused && doomscrollPkg != null
+                    && rootPkg.equals(doomscrollPkg) && overlays.isDoomscrollVisible();
+            if (activeBubbleOk || activeDoomOk) {
                 return;
             }
             pkg = rootPkg;
         }
 
         if (closingPkg != null) {
-            if (pkg.equals(closingPkg) && now < closingUntilMs) {
+            if (now >= closingUntilMs) {
+                closingPkg = null;
+                closingUntilMs = 0L;
+                handler.removeCallbacks(closingRecheckRunnable);
+            } else if (pkg.equals(closingPkg)) {
+                if (rootPkg == null || pkg.equals(rootPkg)) {
+                    handler.removeCallbacks(closingRecheckRunnable);
+                    handler.postDelayed(closingRecheckRunnable, (closingUntilMs - now) + 60L);
+                }
                 return;
             }
-            closingPkg = null;
-            closingUntilMs = 0L;
         }
 
         DebugLog.add("EVENT type=" + AccessibilityEvent.eventTypeToString(type) + " package=" + pkg);
 
-        boolean sameAsActive = pkg.equals(activePkg) || pkg.equals(doomscrollPkg);
-        if (!pkg.equals(pendingPkg) || (!sameAsActive && type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)) {
+        boolean activeUiMissing = (pkg.equals(activePkg) && !doomscrollPaused && !overlays.isFloatingBubbleVisible())
+                || (doomscrollPaused && pkg.equals(doomscrollPkg) && !overlays.isDoomscrollVisible());
+        boolean sameAsActive = !activeUiMissing && (pkg.equals(activePkg) || pkg.equals(doomscrollPkg));
+        if (sameAsActive) {
+            if (pendingPkg != null && !pkg.equals(pendingPkg)) {
+                pendingPkg = null;
+                handler.removeCallbacks(stabilize);
+            }
+            return;
+        }
+        if (!pkg.equals(pendingPkg) || type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             pendingPkg = pkg;
             handler.removeCallbacks(stabilize);
             handler.postDelayed(stabilize, 250L);
+        }
+    }
+
+    private void onClosingRecheck() {
+        String target = closingPkg;
+        closingPkg = null;
+        closingUntilMs = 0L;
+        if (!ready || target == null) return;
+        if (!screenInteractive || !isScreenOnAndUnlocked()) return;
+        String rootPkg = resolveCurrentRootPackage();
+        if (target.equals(rootPkg)) {
+            pendingPkg = target;
+            onStableForeground();
         }
     }
 
@@ -439,6 +472,7 @@ public class AppMonitorService extends AccessibilityService {
         }
 
         String rawPkg = pendingPkg;
+        pendingPkg = null;
         if (rawPkg == null) return;
 
         // Always confirm against the actual foreground window so minimize/launch animations don't misfire
@@ -446,17 +480,23 @@ public class AppMonitorService extends AccessibilityService {
         final String pkg;
         if (rootPkg != null && !isTransient(rootPkg) && !rawPkg.equals(rootPkg)) {
             pkg = rootPkg;
-            pendingPkg = rootPkg;
         } else {
             pkg = rawPkg;
         }
 
-        if (closingPkg != null && pkg.equals(closingPkg) && SystemClock.elapsedRealtime() < closingUntilMs) {
-            return;
-        }
-        if (closingPkg != null && !pkg.equals(closingPkg)) {
-            closingPkg = null;
-            closingUntilMs = 0L;
+        long now = SystemClock.elapsedRealtime();
+        if (closingPkg != null) {
+            if (now >= closingUntilMs) {
+                closingPkg = null;
+                closingUntilMs = 0L;
+                handler.removeCallbacks(closingRecheckRunnable);
+            } else if (pkg.equals(closingPkg)) {
+                if (rootPkg == null || pkg.equals(rootPkg)) {
+                    handler.removeCallbacks(closingRecheckRunnable);
+                    handler.postDelayed(closingRecheckRunnable, (closingUntilMs - now) + 60L);
+                }
+                return;
+            }
         }
 
         stablePkg = pkg;
@@ -464,15 +504,27 @@ public class AppMonitorService extends AccessibilityService {
 
         // If the doomscroll/cooldown prompt belongs to this exact app, keep it visible and paused
         if (doomscrollPaused && pkg.equals(doomscrollPkg)) {
-            if (!overlays.isDoomscrollVisible()) {
-                AppItem item = AppTierManager.getApp(pkg);
-                if (item != null) {
-                    long cooldownMs = PrefsManager.getDoomscrollCooldownRemainingMs(pkg);
-                    int cooldownSec = cooldownMs > 0L ? (int) ((cooldownMs + 999L) / 1000L) : 0;
-                    triggerDoomscrollOverlay(pkg, item, cooldownSec > 0, cooldownSec);
+            AppItem item = AppTierManager.getApp(pkg);
+            if (item != null) {
+                int used = PrefsManager.getGreylistUsedSeconds(pkg);
+                item.setUsedSeconds(Math.min(item.getQuotaSeconds(), used));
+                if (used >= item.getQuotaSeconds()) {
+                    clearDoomscrollPause();
+                } else {
+                    activeApp = item;
+                    activePkg = pkg;
+                    sessionBaseUsedMs = Math.min(item.getQuotaSeconds() * 1000L, used * 1000L);
+                    activeDay = PrefsManager.getCurrentDayKey();
+                    if (!overlays.isDoomscrollVisible()) {
+                        long cooldownMs = PrefsManager.getDoomscrollCooldownRemainingMs(pkg);
+                        int cooldownSec = cooldownMs > 0L ? (int) ((cooldownMs + 999L) / 1000L) : 0;
+                        triggerDoomscrollOverlay(pkg, item, cooldownSec > 0, cooldownSec);
+                    }
+                    return;
                 }
+            } else {
+                return;
             }
-            return;
         }
 
         if (doomscrollPaused && !pkg.equals(doomscrollPkg)) {
@@ -739,8 +791,15 @@ public class AppMonitorService extends AccessibilityService {
     }
 
     private void homeAfterOverlay(String reason, String pkg) {
+        long now = SystemClock.elapsedRealtime();
+        if (pkg != null && pkg.equals(closingPkg) && now < closingUntilMs) {
+            return;
+        }
+        pendingPkg = null;
+        handler.removeCallbacks(stabilize);
+        handler.removeCallbacks(closingRecheckRunnable);
         closingPkg = pkg;
-        closingUntilMs = SystemClock.elapsedRealtime() + HOME_EXIT_GRACE_MS;
+        closingUntilMs = now + HOME_EXIT_GRACE_MS;
         boolean ok = performGlobalAction(GLOBAL_ACTION_HOME);
         if (!ok) {
             try {

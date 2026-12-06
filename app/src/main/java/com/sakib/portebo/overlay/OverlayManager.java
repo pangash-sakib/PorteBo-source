@@ -41,6 +41,7 @@ public final class OverlayManager {
     private int doomscrollGen = 0;
     private int bubbleGen = 0;
     private Runnable delayedBlockHide;
+    private Runnable pendingBlockAttached;
     private Runnable cooldownTicker;
 
     private OverlayManager(Context context) {
@@ -96,6 +97,7 @@ public final class OverlayManager {
 
     private void showBlockOnMain(String name, String warning, Runnable attached) {
         cancelDelayedBlockHide();
+        cancelPendingBlockAttached();
         try {
             if (blockView == null) {
                 ContextThemeWrapper themed = new ContextThemeWrapper(
@@ -108,8 +110,7 @@ public final class OverlayManager {
             blockView.setFocusable(false);
             setBlockText(blockView, name, warning);
             if (blockAttached) {
-                View target = fallbackView != null ? fallbackView : blockView;
-                if (attached != null && target != null) target.post(attached);
+                postBlockAttached(attached);
                 return;
             }
             WindowManager swm = serviceWm();
@@ -173,7 +174,24 @@ public final class OverlayManager {
         blockAttached = true;
         DebugLog.add("OVERLAY attached package=" + name
                 + " lockdown=" + (LockdownManager.isLockdownActive(appContext) ? "yes" : "no"));
-        if (attached != null && blockView != null) blockView.post(attached);
+        postBlockAttached(attached);
+    }
+
+    private void postBlockAttached(Runnable attached) {
+        cancelPendingBlockAttached();
+        if (attached == null) return;
+        pendingBlockAttached = () -> {
+            pendingBlockAttached = null;
+            attached.run();
+        };
+        main.post(pendingBlockAttached);
+    }
+
+    private void cancelPendingBlockAttached() {
+        if (pendingBlockAttached != null) {
+            main.removeCallbacks(pendingBlockAttached);
+            pendingBlockAttached = null;
+        }
     }
 
     private void showProgrammaticFallback(String name, String warning, Runnable attached) {
@@ -211,7 +229,7 @@ public final class OverlayManager {
             blockAttached = true;
             DebugLog.add("OVERLAY programmatic fallback attached package=" + name
                     + " lockdown=" + (LockdownManager.isLockdownActive(appContext) ? "yes" : "no"));
-            if (attached != null) root.post(attached);
+            postBlockAttached(attached);
         } catch (Exception ex) {
             DebugLog.add("OVERLAY fallback failed package=" + name
                     + " exception=" + ex.getClass().getSimpleName() + ": " + ex.getMessage());
@@ -257,7 +275,7 @@ public final class OverlayManager {
             Runnable onNo
     ) {
         try {
-            if (doomscrollView == null || (!doomscrollAttached && doomscrollView.isAttachedToWindow())) {
+            if (doomscrollView == null || (!doomscrollAttached && (doomscrollView.isAttachedToWindow() || doomscrollView.getParent() != null))) {
                 ContextThemeWrapper themed = new ContextThemeWrapper(
                         service != null ? service : appContext,
                         ThemePaletteManager.getSelectedThemeStyle(appContext)
@@ -267,7 +285,7 @@ public final class OverlayManager {
             doomscrollView.setClickable(true);
             doomscrollView.setFocusable(false);
             bindDoomscrollView(doomscrollView, appName, remainingSeconds, remainingNoSkips, cooldownSecondsLeft, question, onYes, onNo);
-            if (doomscrollAttached && doomscrollView.isAttachedToWindow()) {
+            if (doomscrollAttached && (doomscrollView.isAttachedToWindow() || doomscrollView.getParent() != null)) {
                 return;
             }
             doomscrollAttached = false;
@@ -435,7 +453,7 @@ public final class OverlayManager {
 
     private void hideDoomscrollInternal() {
         cancelCooldownTicker();
-        if (doomscrollView != null && (doomscrollAttached || doomscrollView.isAttachedToWindow())) {
+        if (doomscrollView != null && (doomscrollAttached || doomscrollView.isAttachedToWindow() || doomscrollView.getParent() != null)) {
             try {
                 if (doomscrollWm != null) doomscrollWm.removeViewImmediate(doomscrollView);
             } catch (Exception ignored) { }
@@ -446,18 +464,19 @@ public final class OverlayManager {
     }
 
     public boolean isDoomscrollVisible() {
-        return doomscrollAttached && doomscrollView != null && doomscrollView.isAttachedToWindow();
+        return doomscrollAttached && doomscrollView != null
+                && (doomscrollView.isAttachedToWindow() || doomscrollView.getParent() != null);
     }
 
     public boolean isFloatingBubbleVisible() {
-        return bubble != null && bubble.isAttachedToWindow();
+        return bubble != null && (bubble.isAttachedToWindow() || bubble.getParent() != null);
     }
 
     public void showFloatingTimerBubble(AppItem app) {
         final int gen = ++bubbleGen;
         main.post(() -> {
             if (gen != bubbleGen) return;
-            if (bubble != null && bubble.isAttachedToWindow()) {
+            if (bubble != null && (bubble.isAttachedToWindow() || bubble.getParent() != null)) {
                 updateBubbleInfo(app);
                 return;
             }
@@ -578,6 +597,7 @@ public final class OverlayManager {
     public void hideBlockOverlay() {
         final int gen = ++blockGen;
         cancelDelayedBlockHide();
+        cancelPendingBlockAttached();
         main.post(() -> {
             if (gen == blockGen) {
                 hideBlockInternal();
@@ -586,6 +606,7 @@ public final class OverlayManager {
     }
 
     private void hideBlockInternal() {
+        cancelPendingBlockAttached();
         if (fallbackView != null) {
             try {
                 if (blockWm != null) blockWm.removeViewImmediate(fallbackView);
@@ -615,6 +636,7 @@ public final class OverlayManager {
     }
 
     private void closeBlockedApp() {
+        if (!blockAttached || delayedBlockHide != null) return;
         boolean moved = false;
         try {
             if (service != null) moved = service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
