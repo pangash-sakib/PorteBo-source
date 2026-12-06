@@ -276,6 +276,11 @@ public final class OverlayManager {
     ) {
         try {
             if (doomscrollView == null || (!doomscrollAttached && (doomscrollView.isAttachedToWindow() || doomscrollView.getParent() != null))) {
+                if (doomscrollView != null && doomscrollWm != null) {
+                    try {
+                        doomscrollWm.removeViewImmediate(doomscrollView);
+                    } catch (Exception ignored) { }
+                }
                 ContextThemeWrapper themed = new ContextThemeWrapper(
                         service != null ? service : appContext,
                         ThemePaletteManager.getSelectedThemeStyle(appContext)
