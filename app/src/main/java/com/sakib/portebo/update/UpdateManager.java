@@ -11,24 +11,24 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.Html;
+import android.util.Xml;
 import androidx.core.content.FileProvider;
 import com.sakib.portebo.AppConfig;
 import com.sakib.portebo.PorteBoApp;
 import com.sakib.portebo.message.MessageManager;
+import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.util.BengaliDateFormat;
-import org.json.JSONArray;
-import org.json.JSONObject;
+import org.xmlpull.v1.XmlPullParser;
 import java.io.BufferedInputStream;
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -60,9 +60,33 @@ public final class UpdateManager {
     private static final String PREFS_UPDATE = "portebo_update_prefs";
     private static final String KEY_PENDING_INSTALL = "pending_install";
     private static final String KEY_PENDING_APK_PATH = "pending_apk_path";
+    private static final int CONNECT_TIMEOUT_MS = 15000;
+    private static final int READ_TIMEOUT_MS = 20000;
+    private static final long RETRY_DELAY_MS = 2000L;
     private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile String apkUrl = "";
+    private static volatile String lastCheckError = "";
+
+    private static final class TagResult {
+        final String tag;
+        final int httpCode;
+        final String error;
+        final String detail;
+        final IOException ioException;
+
+        TagResult(String tag, int httpCode, String error, String detail, IOException ioException) {
+            this.tag = tag;
+            this.httpCode = httpCode;
+            this.error = error;
+            this.detail = detail;
+            this.ioException = ioException;
+        }
+    }
+
+    public static String getLastCheckError() {
+        return lastCheckError;
+    }
 
     private UpdateManager() {
     }
@@ -210,58 +234,35 @@ public final class UpdateManager {
     public static void checkForUpdate(Context context, UpdateCallback callback) {
         Context appContext = context.getApplicationContext();
         EXEC.execute(() -> {
+            long startMs = System.currentTimeMillis();
             boolean hasUpdate = false;
             String latestVersion = getCurrentVersionName(appContext);
             String releaseNotes = "";
-            String assetUrl = "";
-            HttpURLConnection connection = null;
-            try {
-                String releasesUrl = "https://api.github.com/repos/"
-                        + AppConfig.GITHUB_OWNER + "/" + AppConfig.GITHUB_REPO + "/releases?per_page=100";
-                connection = (HttpURLConnection) new URL(releasesUrl).openConnection();
-                connection.setConnectTimeout(7000);
-                connection.setReadTimeout(7000);
-                connection.setRequestProperty("Accept", "application/vnd.github+json");
-                if (connection.getResponseCode() == 200) {
-                    JSONArray releases = new JSONArray(read(connection.getInputStream()));
-                    for (int i = 0; i < releases.length(); i++) {
-                        JSONObject release = releases.getJSONObject(i);
-                        if (release.optBoolean("draft") || release.optBoolean("prerelease")) {
-                            continue;
-                        }
-                        String tag = release.optString("tag_name").replaceFirst("^[vV]", "");
-                        JSONObject apkAsset = null;
-                        if (release.optJSONArray("assets") != null) {
-                            JSONArray assets = release.getJSONArray("assets");
-                            for (int assetIndex = 0; assetIndex < assets.length(); assetIndex++) {
-                                JSONObject candidate = assets.getJSONObject(assetIndex);
-                                if (candidate.optString("name", "").toLowerCase(Locale.ROOT).endsWith(".apk")) {
-                                    apkAsset = candidate;
-                                    break;
-                                }
-                            }
-                        }
-                        if (apkAsset != null) {
-                            assetUrl = apkAsset.optString("browser_download_url", "");
-                        }
-                        if (compare(tag, getCurrentVersionName(appContext)) > 0) {
-                            hasUpdate = true;
-                            latestVersion = tag;
-                            releaseNotes = release.optString("body", "");
-                            if (apkAsset == null) {
-                                assetUrl = "";
-                            }
-                            break;
-                        }
-                    }
+
+            TagResult tagResult = resolveLatestTag(appContext);
+            if (tagResult.error.isEmpty()) {
+                lastCheckError = "";
+                apkUrl = buildDownloadUrl(tagResult.tag);
+                String strippedTag = tagResult.tag.replaceFirst("^[vV]", "");
+                if (compare(strippedTag, latestVersion) > 0) {
+                    hasUpdate = true;
+                    latestVersion = strippedTag;
+                    releaseNotes = fetchReleaseNotesFromAtom(appContext, tagResult.tag);
                 }
-            } catch (Exception ignored) {
-            } finally {
-                if (connection != null) {
-                    connection.disconnect();
-                }
+                long elapsedMs = System.currentTimeMillis() - startMs;
+                DebugLog.add("UpdateCheck: " + (hasUpdate ? "update_available" : "up_to_date")
+                        + " http=" + tagResult.httpCode
+                        + " tag=" + tagResult.tag
+                        + " ms=" + elapsedMs);
+            } else {
+                lastCheckError = tagResult.error;
+                long elapsedMs = System.currentTimeMillis() - startMs;
+                DebugLog.add("UpdateCheck: failed(" + tagResult.error + ")"
+                        + " " + tagResult.detail
+                        + " tag=-"
+                        + " ms=" + elapsedMs);
             }
-            apkUrl = assetUrl;
+
             final boolean result = hasUpdate;
             final String resultVersion = latestVersion;
             final String resultNotes = releaseNotes;
@@ -271,6 +272,185 @@ public final class UpdateManager {
                 }
             });
         });
+    }
+
+    private static String buildUserAgent(Context appContext) {
+        return "PorteBo/" + getCurrentVersionName(appContext) + " (Android)";
+    }
+
+    private static String buildDownloadUrl(String tag) {
+        return "https://github.com/"
+                + AppConfig.GITHUB_OWNER + "/" + AppConfig.GITHUB_REPO
+                + "/releases/download/" + tag + "/PorteBo-" + tag + ".apk";
+    }
+
+    private static TagResult resolveLatestTag(Context appContext) {
+        String latestUrl = "https://github.com/"
+                + AppConfig.GITHUB_OWNER + "/" + AppConfig.GITHUB_REPO + "/releases/latest";
+        String userAgent = buildUserAgent(appContext);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(latestUrl).openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                connection.setReadTimeout(READ_TIMEOUT_MS);
+                connection.setRequestProperty("User-Agent", userAgent);
+                int code = connection.getResponseCode();
+                if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP) {
+                    String location = connection.getHeaderField("Location");
+                    String tag = extractTagFromLocation(location);
+                    if (tag.isEmpty()) {
+                        return new TagResult("", code, "parse", "http=" + code, null);
+                    }
+                    return new TagResult(tag, code, "", "http=" + code, null);
+                }
+                return new TagResult("", code, "http_" + code, "http=" + code, null);
+            } catch (IOException e) {
+                if (attempt == 0) {
+                    try {
+                        Thread.sleep(RETRY_DELAY_MS);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return new TagResult("", 0, classifyIoError(e), e.getClass().getSimpleName(), e);
+                    }
+                    continue;
+                }
+                return new TagResult("", 0, classifyIoError(e), e.getClass().getSimpleName(), e);
+            } catch (Exception e) {
+                return new TagResult("", 0, "parse", e.getClass().getSimpleName(), null);
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+            }
+        }
+        return new TagResult("", 0, "network", "unknown", null);
+    }
+
+    private static String extractTagFromLocation(String location) {
+        if (location == null) return "";
+        String clean = location.trim();
+        int queryIdx = clean.indexOf('?');
+        if (queryIdx >= 0) clean = clean.substring(0, queryIdx);
+        int hashIdx = clean.indexOf('#');
+        if (hashIdx >= 0) clean = clean.substring(0, hashIdx);
+        while (clean.endsWith("/")) {
+            clean = clean.substring(0, clean.length() - 1);
+        }
+        int slashIdx = clean.lastIndexOf('/');
+        String segment = slashIdx >= 0 ? clean.substring(slashIdx + 1).trim() : clean;
+        if (segment.isEmpty()
+                || "releases".equalsIgnoreCase(segment)
+                || "latest".equalsIgnoreCase(segment)) {
+            return "";
+        }
+        return segment;
+    }
+
+    private static String classifyIoError(IOException e) {
+        if (e instanceof java.net.UnknownHostException) return "dns";
+        if (e instanceof java.net.SocketTimeoutException) return "timeout";
+        return "network";
+    }
+
+    private static String fetchReleaseNotesFromAtom(Context appContext, String tag) {
+        if (tag == null || tag.trim().isEmpty()) return "";
+        String atomUrl = "https://github.com/"
+                + AppConfig.GITHUB_OWNER + "/" + AppConfig.GITHUB_REPO + "/releases.atom";
+        String userAgent = buildUserAgent(appContext);
+        String targetSuffix = "/tag/" + tag.trim();
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(atomUrl).openConnection();
+                connection.setInstanceFollowRedirects(true);
+                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                connection.setReadTimeout(READ_TIMEOUT_MS);
+                connection.setRequestProperty("User-Agent", userAgent);
+                connection.setRequestProperty("Accept", "application/atom+xml, application/xml, text/xml");
+
+                if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
+                    return "";
+                }
+
+                try (InputStream input = new BufferedInputStream(connection.getInputStream())) {
+                    return parseAtomReleaseNotes(input, targetSuffix);
+                }
+            } catch (IOException e) {
+                if (attempt == 0) {
+                    try {
+                        Thread.sleep(RETRY_DELAY_MS);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return "";
+                    }
+                    continue;
+                }
+                return "";
+            } catch (Exception ignored) {
+                return "";
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+            }
+        }
+        return "";
+    }
+
+    private static String parseAtomReleaseNotes(InputStream input, String targetSuffix) throws Exception {
+        XmlPullParser parser = Xml.newPullParser();
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false);
+        parser.setInput(input, "UTF-8");
+
+        boolean inEntry = false;
+        boolean matchesTag = false;
+        String contentHtml = "";
+
+        int eventType = parser.getEventType();
+        while (eventType != XmlPullParser.END_DOCUMENT) {
+            if (eventType == XmlPullParser.START_TAG) {
+                String name = parser.getName();
+                if ("entry".equals(name)) {
+                    inEntry = true;
+                    matchesTag = false;
+                    contentHtml = "";
+                } else if (inEntry && "link".equals(name)) {
+                    String href = parser.getAttributeValue(null, "href");
+                    if (href != null) {
+                        String cleanHref = href.trim();
+                        while (cleanHref.endsWith("/")) {
+                            cleanHref = cleanHref.substring(0, cleanHref.length() - 1);
+                        }
+                        if (cleanHref.endsWith(targetSuffix)) {
+                            matchesTag = true;
+                        }
+                    }
+                } else if (inEntry && "content".equals(name)) {
+                    contentHtml = parser.nextText();
+                }
+            } else if (eventType == XmlPullParser.END_TAG) {
+                if ("entry".equals(parser.getName())) {
+                    if (inEntry && matchesTag) {
+                        if (contentHtml == null || contentHtml.trim().isEmpty()) {
+                            return "";
+                        }
+                        CharSequence spanned = Build.VERSION.SDK_INT >= 24
+                                ? Html.fromHtml(contentHtml, Html.FROM_HTML_MODE_LEGACY)
+                                : Html.fromHtml(contentHtml);
+                        return spanned.toString().trim();
+                    }
+                    inEntry = false;
+                    matchesTag = false;
+                    contentHtml = "";
+                }
+            }
+            eventType = parser.next();
+        }
+        return "";
     }
 
     private static int compare(String firstVersion, String secondVersion) {
@@ -307,6 +487,19 @@ public final class UpdateManager {
             try {
                 String targetUrl = url == null || url.trim().isEmpty() ? apkUrl : url.trim();
                 if (targetUrl.isEmpty()) {
+                    TagResult tagResult = resolveLatestTag(appContext);
+                    if (tagResult.error.isEmpty()) {
+                        lastCheckError = "";
+                        targetUrl = buildDownloadUrl(tagResult.tag);
+                        apkUrl = targetUrl;
+                    } else {
+                        lastCheckError = tagResult.error;
+                        if (tagResult.ioException != null) {
+                            throw tagResult.ioException;
+                        }
+                    }
+                }
+                if (targetUrl.isEmpty()) {
                     throw new IllegalStateException("no_apk_asset");
                 }
 
@@ -316,8 +509,9 @@ public final class UpdateManager {
 
                 connection = (HttpURLConnection) new URL(targetUrl).openConnection();
                 connection.setInstanceFollowRedirects(true);
-                connection.setConnectTimeout(12000);
-                connection.setReadTimeout(30000);
+                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                connection.setReadTimeout(READ_TIMEOUT_MS);
+                connection.setRequestProperty("User-Agent", buildUserAgent(appContext));
                 int responseCode = connection.getResponseCode();
                 if (responseCode != 200) {
                     throw new IllegalStateException("http_" + responseCode);
@@ -477,16 +671,5 @@ public final class UpdateManager {
     private static void notifyProgress(ProgressListener listener, int percent, String stage, String eta) {
         if (listener == null) return;
         MAIN.post(() -> listener.onProgress(percent, stage, eta));
-    }
-
-    private static String read(InputStream input) throws Exception {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(input, "UTF-8"));
-        StringBuilder builder = new StringBuilder();
-        String line;
-        while ((line = reader.readLine()) != null) {
-            builder.append(line);
-        }
-        reader.close();
-        return builder.toString();
     }
 }
