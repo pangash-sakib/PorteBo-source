@@ -1,6 +1,9 @@
 package com.sakib.portebo.ui;
 
 import android.Manifest;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -19,6 +22,7 @@ import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -55,8 +59,9 @@ public class SettingsFragment extends Fragment {
     private static final int REQ_POST_NOTIFICATIONS = 735;
     private static final int COLOR_GREEN = 0xFF10B981;
     private static final int COLOR_RED = 0xFFEF4444;
+    private static final long COLLAPSE_ANIM_MS = 220L;
 
-    private ImageView logoView, eyeComfortBtn;
+    private ImageView logoView, eyeComfortBtn, messagesChevron, aboutChevron;
     private View colorPreviewView, messagesExpandedLayout, devToolsCard, aboutExpandedLayout;
     private AnimatedThemeToggleView themeToggle;
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
@@ -66,9 +71,9 @@ public class SettingsFragment extends Fragment {
     private TextView settingsTitle, settingsSubtitle, themeDesc, langDesc;
     private TextView appColorTitle, appColorDesc, permTitle, permDesc, permLockedBadge, mutePermLabel;
     private TextView accStatus, overlayStatus, muteStatus, devToolsTitle;
-    private TextView messagesTitle, messagesSubtitle, messagesLockedBadge, messagesChevron;
+    private TextView messagesTitle, messagesSubtitle, messagesLockedBadge;
     private TextView greyWarningLabel, blackWarningLabel, doomscrollLabel;
-    private TextView aboutTitle, aboutSubtitle, aboutChevron, versionPill;
+    private TextView aboutTitle, aboutSubtitle, versionPill;
     private TextView guideWhiteTitle, guideWhiteDesc, guideGreyTitle, guideGreyDesc, guideBlackTitle, guideBlackDesc;
     private TextView footerInstagram;
     private EditText greyWarningInput, blackWarningInput, doomscrollInput;
@@ -80,6 +85,7 @@ public class SettingsFragment extends Fragment {
     private int versionTapCount = 0;
     private long firstTapMs = 0L;
     private PendingPublish pendingPublish;
+    private ValueAnimator messagesAnimator, aboutAnimator;
 
     private static final class PendingPublish {
         final String version, title, notes, token;
@@ -290,16 +296,14 @@ public class SettingsFragment extends Fragment {
 
     private void setupMessagesSection(View root) {
         loadWarningInputs();
+        messagesAnimator = setSectionExpanded(messagesExpandedLayout, messagesChevron, messagesExpanded, false, messagesAnimator);
+        updateChevronContentDescription(messagesChevron, messagesExpanded);
         View header = root.findViewById(R.id.rowMessagesHeader);
         if (header != null) {
             header.setOnClickListener(v -> {
                 messagesExpanded = !messagesExpanded;
-                if (messagesExpandedLayout != null) {
-                    messagesExpandedLayout.setVisibility(messagesExpanded ? View.VISIBLE : View.GONE);
-                }
-                if (messagesChevron != null) {
-                    messagesChevron.setText(messagesExpanded ? "⌃" : "⌄");
-                }
+                messagesAnimator = setSectionExpanded(messagesExpandedLayout, messagesChevron, messagesExpanded, true, messagesAnimator);
+                updateChevronContentDescription(messagesChevron, messagesExpanded);
             });
         }
         if (saveWarningsBtn != null) {
@@ -350,19 +354,178 @@ public class SettingsFragment extends Fragment {
     }
 
     private void setupAboutAndFeedback(View root) {
+        aboutAnimator = setSectionExpanded(aboutExpandedLayout, aboutChevron, aboutExpanded, false, aboutAnimator);
+        updateChevronContentDescription(aboutChevron, aboutExpanded);
         root.findViewById(R.id.rowAboutHeader).setOnClickListener(v -> {
             aboutExpanded = !aboutExpanded;
-            aboutExpandedLayout.setVisibility(aboutExpanded ? View.VISIBLE : View.GONE);
-            aboutChevron.setText(aboutExpanded ? "⌃" : "⌄");
+            aboutAnimator = setSectionExpanded(aboutExpandedLayout, aboutChevron, aboutExpanded, true, aboutAnimator);
+            updateChevronContentDescription(aboutChevron, aboutExpanded);
         });
         collapseAboutBtn.setOnClickListener(v -> {
+            if (!aboutExpanded) return;
             aboutExpanded = false;
-            aboutExpandedLayout.setVisibility(View.GONE);
-            aboutChevron.setText("⌄");
+            aboutAnimator = setSectionExpanded(aboutExpandedLayout, aboutChevron, false, true, aboutAnimator);
+            updateChevronContentDescription(aboutChevron, false);
         });
         versionPill.setOnClickListener(v -> tapVersion());
         footerInstagram.setOnClickListener(v -> openInstagram());
         sendFeedbackBtn.setOnClickListener(v -> showFeedbackMethodDialog());
+    }
+
+    @Nullable
+    private ValueAnimator setSectionExpanded(
+            @Nullable View section,
+            @Nullable ImageView chevron,
+            boolean expanded,
+            boolean animate,
+            @Nullable ValueAnimator runningAnimator
+    ) {
+        if (runningAnimator != null) {
+            runningAnimator.cancel();
+        }
+        boolean canAnimate = animate && isAdded() && AnimUtils.areAnimationsEnabled(requireContext());
+
+        if (chevron != null) {
+            chevron.animate().cancel();
+            float targetRotation = expanded ? 180f : 0f;
+            if (canAnimate) {
+                chevron.animate()
+                        .rotation(targetRotation)
+                        .setDuration(COLLAPSE_ANIM_MS)
+                        .setInterpolator(new AccelerateDecelerateInterpolator())
+                        .start();
+            } else {
+                chevron.setRotation(targetRotation);
+            }
+        }
+
+        if (section == null) return null;
+
+        ViewGroup.LayoutParams rawLp = section.getLayoutParams();
+        if (!canAnimate) {
+            if (rawLp != null) {
+                rawLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                section.setLayoutParams(rawLp);
+            }
+            section.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            return null;
+        }
+
+        if (expanded) {
+            int startHeight = section.getVisibility() == View.VISIBLE ? section.getHeight() : 0;
+            section.setVisibility(View.VISIBLE);
+            int parentWidth = section.getParent() instanceof View ? ((View) section.getParent()).getWidth() : 0;
+            int widthSpec = parentWidth > 0
+                    ? View.MeasureSpec.makeMeasureSpec(parentWidth, View.MeasureSpec.EXACTLY)
+                    : View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            int heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            section.measure(widthSpec, heightSpec);
+            int targetHeight = section.getMeasuredHeight();
+
+            if (targetHeight <= startHeight) {
+                if (rawLp != null) {
+                    rawLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    section.setLayoutParams(rawLp);
+                }
+                return null;
+            }
+
+            if (rawLp != null) {
+                rawLp.height = startHeight;
+                section.setLayoutParams(rawLp);
+            }
+
+            ValueAnimator animator = ValueAnimator.ofInt(startHeight, targetHeight);
+            animator.setDuration(COLLAPSE_ANIM_MS);
+            animator.setInterpolator(new AccelerateDecelerateInterpolator());
+            animator.addUpdateListener(anim -> {
+                ViewGroup.LayoutParams lp = section.getLayoutParams();
+                if (lp != null) {
+                    lp.height = (int) anim.getAnimatedValue();
+                    section.setLayoutParams(lp);
+                }
+            });
+            animator.addListener(new AnimatorListenerAdapter() {
+                private boolean cancelled = false;
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    cancelled = true;
+                }
+
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (cancelled) return;
+                    ViewGroup.LayoutParams lp = section.getLayoutParams();
+                    if (lp != null) {
+                        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                        section.setLayoutParams(lp);
+                    }
+                }
+            });
+            animator.start();
+            return animator;
+        } else {
+            if (section.getVisibility() != View.VISIBLE) {
+                if (rawLp != null) {
+                    rawLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    section.setLayoutParams(rawLp);
+                }
+                section.setVisibility(View.GONE);
+                return null;
+            }
+
+            int startHeight = section.getHeight();
+            if (startHeight <= 0) {
+                if (rawLp != null) {
+                    rawLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    section.setLayoutParams(rawLp);
+                }
+                section.setVisibility(View.GONE);
+                return null;
+            }
+
+            ValueAnimator animator = ValueAnimator.ofInt(startHeight, 0);
+            animator.setDuration(COLLAPSE_ANIM_MS);
+            animator.setInterpolator(new AccelerateDecelerateInterpolator());
+            animator.addUpdateListener(anim -> {
+                ViewGroup.LayoutParams lp = section.getLayoutParams();
+                if (lp != null) {
+                    lp.height = (int) anim.getAnimatedValue();
+                    section.setLayoutParams(lp);
+                }
+            });
+            animator.addListener(new AnimatorListenerAdapter() {
+                private boolean cancelled = false;
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    cancelled = true;
+                }
+
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (cancelled) return;
+                    section.setVisibility(View.GONE);
+                    ViewGroup.LayoutParams lp = section.getLayoutParams();
+                    if (lp != null) {
+                        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                        section.setLayoutParams(lp);
+                    }
+                }
+            });
+            animator.start();
+            return animator;
+        }
+    }
+
+    private void updateChevronContentDescription(@Nullable ImageView chevron, boolean expanded) {
+        if (chevron == null || !isAdded()) return;
+        chevron.setContentDescription(LanguageManager.text(
+                requireContext(),
+                expanded ? "Collapse" : "Expand",
+                expanded ? "বন্ধ করুন" : "খুলুন"
+        ));
     }
 
     private void setupUpdateCheck() {
@@ -509,6 +672,8 @@ public class SettingsFragment extends Fragment {
 
         updateEyeComfortButton();
         updateLanguageButtons();
+        updateChevronContentDescription(messagesChevron, messagesExpanded);
+        updateChevronContentDescription(aboutChevron, aboutExpanded);
     }
 
     private void updateLanguageButtons() {
@@ -1123,6 +1288,20 @@ public class SettingsFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (messagesAnimator != null) {
+            messagesAnimator.cancel();
+            messagesAnimator = null;
+        }
+        if (aboutAnimator != null) {
+            aboutAnimator.cancel();
+            aboutAnimator = null;
+        }
+        if (messagesChevron != null) {
+            messagesChevron.animate().cancel();
+        }
+        if (aboutChevron != null) {
+            aboutChevron.animate().cancel();
+        }
         if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
             restrictedSettingsDialog.dismiss();
         }
