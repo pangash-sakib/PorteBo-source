@@ -41,8 +41,6 @@ import androidx.fragment.app.Fragment;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.textfield.TextInputEditText;
-import com.google.android.material.textfield.TextInputLayout;
 import com.sakib.portebo.AppConfig;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.PrefsManager;
@@ -55,7 +53,6 @@ import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.NotificationMuteHelper;
 
 public class SettingsFragment extends Fragment {
-    private static final int REQ_PUBLISH_APK = 732;
     private static final int REQ_POST_NOTIFICATIONS = 735;
     private static final int COLOR_GREEN = 0xFF10B981;
     private static final int COLOR_RED = 0xFFEF4444;
@@ -66,7 +63,7 @@ public class SettingsFragment extends Fragment {
     private AnimatedThemeToggleView themeToggle;
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
     private MaterialButton allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn;
-    private MaterialButton devDebugBtn, devPublishBtn, devLogoutBtn;
+    private MaterialButton devDebugBtn, devLogoutBtn;
     private MaterialButton sendFeedbackBtn, collapseAboutBtn, checkUpdatesBtn;
     private TextView settingsTitle, settingsSubtitle, themeDesc, langDesc;
     private TextView appColorTitle, appColorDesc, permTitle, permDesc, permLockedBadge, mutePermLabel;
@@ -84,19 +81,7 @@ public class SettingsFragment extends Fragment {
     private boolean languageSwitching = false;
     private int versionTapCount = 0;
     private long firstTapMs = 0L;
-    private PendingPublish pendingPublish;
     private ValueAnimator messagesAnimator, aboutAnimator;
-
-    private static final class PendingPublish {
-        final String version, title, notes, token;
-
-        PendingPublish(String v, String t, String n, String k) {
-            version = v;
-            title = t;
-            notes = n;
-            token = k;
-        }
-    }
 
     @Nullable
     @Override
@@ -158,7 +143,6 @@ public class SettingsFragment extends Fragment {
         devToolsCard = v.findViewById(R.id.cardDevTools);
         devToolsTitle = v.findViewById(R.id.tvDevToolsTitle);
         devDebugBtn = v.findViewById(R.id.btnDevDebugLog);
-        devPublishBtn = v.findViewById(R.id.btnDevPublishRelease);
         devLogoutBtn = v.findViewById(R.id.btnDevLogout);
         aboutTitle = v.findViewById(R.id.tvAboutCardTitle);
         aboutSubtitle = v.findViewById(R.id.tvAboutCardSubtitle);
@@ -341,7 +325,6 @@ public class SettingsFragment extends Fragment {
 
     private void setupDevTools() {
         devDebugBtn.setOnClickListener(v -> showDebugLogDialog());
-        devPublishBtn.setOnClickListener(v -> showPublishDialog());
         devLogoutBtn.setOnClickListener(v -> {
             PrefsManager.setDevModeEnabled(false);
             refreshDevVisibility();
@@ -557,7 +540,6 @@ public class SettingsFragment extends Fragment {
         if (saveWarningsBtn != null) {
             ThemePaletteManager.applyAccentBackground(saveWarningsBtn, 12);
         }
-        ThemePaletteManager.applyAccentBackground(devPublishBtn, 14);
         ThemePaletteManager.applyNeutralOutline(devDebugBtn, 14);
         ThemePaletteManager.applyAccentBackground(sendFeedbackBtn, 12);
         ThemePaletteManager.applyNeutralOutline(collapseAboutBtn, 12);
@@ -638,7 +620,6 @@ public class SettingsFragment extends Fragment {
 
         devToolsTitle.setText(LanguageManager.text(requireContext(), "Developer tools", "Developer টুলস"));
         devDebugBtn.setText(LanguageManager.text(requireContext(), "Debug log", "Debug লগ"));
-        devPublishBtn.setText(LanguageManager.text(requireContext(), "Publish new release", "নতুন Version পাবলিশ"));
         devLogoutBtn.setText(LanguageManager.text(requireContext(), "Logout dev mode", "Dev মোড Logout"));
 
         aboutTitle.setText(LanguageManager.text(requireContext(), "About Porte Bo!", "Porte Bo! সম্পর্কে"));
@@ -1163,71 +1144,6 @@ public class SettingsFragment extends Fragment {
         dialog.show();
     }
 
-    private void showPublishDialog() {
-        View form = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_publish_release, null, false);
-        TextView desc = form.findViewById(R.id.tvPublishDesc);
-        TextView tokenNote = form.findViewById(R.id.tvPublishTokenNote);
-        TextInputLayout versionField = form.findViewById(R.id.tilReleaseVersion);
-        TextInputLayout titleField = form.findViewById(R.id.tilReleaseTitle);
-        TextInputLayout notesField = form.findViewById(R.id.tilReleaseNotes);
-        TextInputLayout tokenField = form.findViewById(R.id.tilGithubToken);
-        TextInputEditText version = form.findViewById(R.id.etReleaseVersion);
-        TextInputEditText title = form.findViewById(R.id.etReleaseTitle);
-        TextInputEditText notes = form.findViewById(R.id.etReleaseNotes);
-        TextInputEditText token = form.findViewById(R.id.etGithubToken);
-
-        desc.setText(LanguageManager.text(requireContext(), "Enter release details, then select the APK to publish.", "রিলিজের তথ্য দাও। এরপর APK বেছে নিয়ে প্রকাশ করো।"));
-        versionField.setHint(LanguageManager.text(requireContext(), "Version (e.g. 1.8.0)", "ভার্সন নম্বর (যেমন 1.8.0)"));
-        titleField.setHint(LanguageManager.text(requireContext(), "Release title", "রিলিজের টাইটেল"));
-        notesField.setHint(LanguageManager.text(requireContext(), "Release notes", "রিলিজ নোট"));
-        tokenNote.setText(LanguageManager.text(requireContext(), "Token is not saved; used only for this release upload.", "Token সেভ হবে না; শুধু এই Release আপলোডে ইউজ হবে।"));
-
-        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_PorteBo_Dialog)
-                .setTitle(LanguageManager.text(requireContext(), "Publish new release", "নতুন Version পাবলিশ করো"))
-                .setView(form)
-                .setNegativeButton(LanguageManager.text(requireContext(), "Cancel", "বাতিল"), null)
-                .setPositiveButton(LanguageManager.text(requireContext(), "Select APK", "APK বেছে নাও"), null)
-                .create();
-
-        dialog.setOnShowListener(x -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            versionField.setError(null);
-            titleField.setError(null);
-            tokenField.setError(null);
-            String ver = version.getText() == null ? "" : version.getText().toString().trim();
-            String name = title.getText() == null ? "" : title.getText().toString().trim();
-            String body = notes.getText() == null ? "" : notes.getText().toString().trim();
-            String key = token.getText() == null ? "" : token.getText().toString().trim();
-            if (ver.isEmpty()) {
-                versionField.setError(LanguageManager.text(requireContext(), "Enter version number", "ভার্সন নম্বর দাও"));
-                return;
-            }
-            if (name.isEmpty()) {
-                titleField.setError(LanguageManager.text(requireContext(), "Enter release title", "রিলিজ টাইটেল দাও"));
-                return;
-            }
-            if (key.isEmpty()) {
-                tokenField.setError(LanguageManager.text(requireContext(), "Enter GitHub token", "GitHub token দাও"));
-                return;
-            }
-            pendingPublish = new PendingPublish(ver, name, body, key);
-            dialog.dismiss();
-            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            pick.setType("application/vnd.android.package-archive");
-            pick.addCategory(Intent.CATEGORY_OPENABLE);
-            try {
-                startActivityForResult(pick, REQ_PUBLISH_APK);
-            } catch (Exception e) {
-                Toast.makeText(
-                        requireContext(),
-                        LanguageManager.text(requireContext(), "Could not open file picker.", "ফাইল বাছাই খোলা যায়নি।"),
-                        Toast.LENGTH_SHORT
-                ).show();
-            }
-        }));
-        ThemePaletteManager.styleDialog(dialog, requireContext());
-        dialog.show();
-    }
-
     private void openSettingsIntent(Intent intent) {
         try {
             startActivity(intent);
@@ -1248,27 +1164,6 @@ public class SettingsFragment extends Fragment {
             return;
         } catch (Exception ignored) { }
         copyToClipboard("Instagram", "@" + AppConfig.INSTAGRAM_USERNAME, "@" + AppConfig.INSTAGRAM_USERNAME + " copied.");
-    }
-
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_PUBLISH_APK && resultCode == Activity.RESULT_OK && data != null && pendingPublish != null) {
-            Uri uri = data.getData();
-            if (uri != null) {
-                UpdateManager.publishRelease(
-                        requireContext(),
-                        uri,
-                        pendingPublish.version,
-                        pendingPublish.title,
-                        pendingPublish.notes,
-                        pendingPublish.token,
-                        (ok, msg, url) -> {
-                            if (isAdded()) Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show();
-                        }
-                );
-            }
-        }
     }
 
     @Override
