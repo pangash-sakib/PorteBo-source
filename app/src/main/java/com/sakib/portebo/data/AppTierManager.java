@@ -76,7 +76,7 @@ public final class AppTierManager {
     public static synchronized void addApp(Context c, String pkg, String name) {
         if (!ParentControlManager.canEdit(c) || appMap.containsKey(pkg)) return;
         boolean p = isProtectedSystemApp(c, pkg);
-        appMap.put(pkg, new AppItem(pkg, name, p ? AppItem.Tier.WHITELIST : AppItem.Tier.GREYLIST, 300, 0, p));
+        appMap.put(pkg, new AppItem(pkg, name, AppItem.Tier.WHITELIST, 300, 0, p));
         saveTiersDebounced(c);
     }
 
@@ -110,7 +110,7 @@ public final class AppTierManager {
                 appMap.put(pkg, new AppItem(
                         pkg,
                         label,
-                        prot ? AppItem.Tier.WHITELIST : AppItem.Tier.GREYLIST,
+                        AppItem.Tier.WHITELIST,
                         300,
                         PrefsManager.getGreylistUsedSeconds(pkg),
                         prot
@@ -152,21 +152,6 @@ public final class AppTierManager {
                 appMap.clear();
             }
         }
-        if (appMap.isEmpty()) {
-            preset("com.google.android.calculator", "Calculator", AppItem.Tier.WHITELIST);
-            preset("com.adobe.reader", "PDF reader", AppItem.Tier.WHITELIST);
-            preset("com.google.android.apps.docs.editors.docs", "Google Docs", AppItem.Tier.WHITELIST);
-            preset("com.google.android.keep", "Keep", AppItem.Tier.WHITELIST);
-            preset("com.whatsapp", "WhatsApp", AppItem.Tier.GREYLIST);
-            preset("org.telegram.messenger", "Telegram", AppItem.Tier.GREYLIST);
-            preset("com.instagram.android", "Instagram", AppItem.Tier.BLACKLIST);
-            preset("com.facebook.katana", "Facebook", AppItem.Tier.BLACKLIST);
-        }
-    }
-
-    private static void preset(String p, String n, AppItem.Tier t) {
-        boolean prot = isProtectedSystemApp(appContext, p);
-        appMap.put(p, new AppItem(p, n, prot ? AppItem.Tier.WHITELIST : t, 300, PrefsManager.getGreylistUsedSeconds(p), prot));
     }
 
     public static synchronized void saveTiersDebounced(Context c) {
