@@ -7,6 +7,7 @@ import android.view.ViewGroup;
 import android.widget.ImageButton;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.PrefsManager;
@@ -21,10 +22,17 @@ import java.util.List;
 public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     private final Context context;
     private final List<ExamItem> examList;
+    @Nullable
+    private final Runnable onChanged;
 
     public ExamAdapter(Context context, List<ExamItem> examList) {
+        this(context, examList, null);
+    }
+
+    public ExamAdapter(Context context, List<ExamItem> examList, @Nullable Runnable onChanged) {
         this.context = context;
         this.examList = examList;
+        this.onChanged = onChanged;
     }
 
     @NonNull
@@ -74,6 +82,9 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
                 if (pos != RecyclerView.NO_POSITION) {
                     examList.remove(pos);
                     notifyItemRemoved(pos);
+                    if (onChanged != null) {
+                        onChanged.run();
+                    }
                 }
             });
         });

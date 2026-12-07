@@ -1,6 +1,8 @@
 package com.sakib.portebo.ui;
 
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -46,8 +48,19 @@ public class HomeFragment extends Fragment {
     private boolean expanded, greyExpanded;
     private long lastNextUpdate;
     private List<AppItem> greyApps = new ArrayList<>();
+    private SharedPreferences routinePrefs;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable refreshRoutineRunnable = () -> {
+        if (!isAdded() || getView() == null) return;
+        lastNextUpdate = 0L;
+        updateStatus();
+    };
+    private final SharedPreferences.OnSharedPreferenceChangeListener routinePrefsListener =
+            (sharedPreferences, key) -> {
+                handler.removeCallbacks(refreshRoutineRunnable);
+                handler.post(refreshRoutineRunnable);
+            };
     private final Runnable refreshTick = new Runnable() {
         @Override
         public void run() {
@@ -290,8 +303,22 @@ public class HomeFragment extends Fragment {
     }
 
     @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!hidden && isAdded() && getView() != null) {
+            lastNextUpdate = 0L;
+            updateStatus();
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
+        if (routinePrefs == null) {
+            routinePrefs = requireContext().getApplicationContext()
+                    .getSharedPreferences("routine_data", Context.MODE_PRIVATE);
+        }
+        routinePrefs.registerOnSharedPreferenceChangeListener(routinePrefsListener);
         applyBrandingAndCopy();
         refreshAccess();
         lastNextUpdate = 0L;
@@ -304,6 +331,10 @@ public class HomeFragment extends Fragment {
     @Override
     public void onPause() {
         handler.removeCallbacks(refreshTick);
+        handler.removeCallbacks(refreshRoutineRunnable);
+        if (routinePrefs != null) {
+            routinePrefs.unregisterOnSharedPreferenceChangeListener(routinePrefsListener);
+        }
         super.onPause();
     }
 }

@@ -73,7 +73,7 @@ public class RoutineFragment extends Fragment {
         rv = rootView.findViewById(R.id.rvExams);
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
         loadExams();
-        adapter = new ExamAdapter(requireContext(), exams);
+        adapter = new ExamAdapter(requireContext(), exams, this::saveExams);
         rv.setAdapter(adapter);
 
         DailyRoutine routine = PrefsManager.getDailyRoutine(requireContext());
