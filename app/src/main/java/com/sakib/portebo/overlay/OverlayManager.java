@@ -275,7 +275,7 @@ public final class OverlayManager {
             Runnable onNo
     ) {
         try {
-            if (doomscrollView == null || (!doomscrollAttached && (doomscrollView.isAttachedToWindow() || doomscrollView.getParent() != null))) {
+            if (doomscrollView == null || (!doomscrollAttached && (doomscrollView.isAttachedToWindow()))) {
                 if (doomscrollView != null && doomscrollWm != null) {
                     try {
                         doomscrollWm.removeViewImmediate(doomscrollView);
@@ -290,7 +290,7 @@ public final class OverlayManager {
             doomscrollView.setClickable(true);
             doomscrollView.setFocusable(false);
             bindDoomscrollView(doomscrollView, appName, remainingSeconds, remainingNoSkips, cooldownSecondsLeft, question, onYes, onNo);
-            if (doomscrollAttached && (doomscrollView.isAttachedToWindow() || doomscrollView.getParent() != null)) {
+            if (doomscrollAttached && (doomscrollView.isAttachedToWindow())) {
                 return;
             }
             doomscrollAttached = false;
@@ -458,7 +458,7 @@ public final class OverlayManager {
 
     private void hideDoomscrollInternal() {
         cancelCooldownTicker();
-        if (doomscrollView != null && (doomscrollAttached || doomscrollView.isAttachedToWindow() || doomscrollView.getParent() != null)) {
+        if (doomscrollView != null && (doomscrollAttached || doomscrollView.isAttachedToWindow())) {
             try {
                 if (doomscrollWm != null) doomscrollWm.removeViewImmediate(doomscrollView);
             } catch (Exception ignored) { }
@@ -470,18 +470,18 @@ public final class OverlayManager {
 
     public boolean isDoomscrollVisible() {
         return doomscrollAttached && doomscrollView != null
-                && (doomscrollView.isAttachedToWindow() || doomscrollView.getParent() != null);
+                && (doomscrollView.isAttachedToWindow());
     }
 
     public boolean isFloatingBubbleVisible() {
-        return bubble != null && (bubble.isAttachedToWindow() || bubble.getParent() != null);
+        return bubble != null && (bubble.isAttachedToWindow());
     }
 
     public void showFloatingTimerBubble(AppItem app) {
         final int gen = ++bubbleGen;
         main.post(() -> {
             if (gen != bubbleGen) return;
-            if (bubble != null && (bubble.isAttachedToWindow() || bubble.getParent() != null)) {
+            if (bubble != null && (bubble.isAttachedToWindow())) {
                 updateBubbleInfo(app);
                 return;
             }
