@@ -25,11 +25,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLEncoder;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -479,143 +477,6 @@ public final class UpdateManager {
     private static void notifyProgress(ProgressListener listener, int percent, String stage, String eta) {
         if (listener == null) return;
         MAIN.post(() -> listener.onProgress(percent, stage, eta));
-    }
-
-    public static void publishRelease(Context context, Uri apkUri, String version, String title, String body, String token, ReleaseCallback callback) {
-        Context appContext = context.getApplicationContext();
-        EXEC.execute(() -> {
-            boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(appContext));
-            boolean success = false;
-            String message = bn ? "Release পাবলিশ করা যায়নি।" : "Could not publish the release.";
-            String assetUrl = "";
-            HttpURLConnection createConnection = null;
-            HttpURLConnection uploadConnection = null;
-            try {
-                if (version == null || version.trim().isEmpty()
-                        || title == null || title.trim().isEmpty()
-                        || token == null || token.trim().isEmpty()) {
-                    throw new IllegalArgumentException();
-                }
-                String cleanBody = cleanReleaseNotes(body);
-                String releaseEndpoint = "https://api.github.com/repos/"
-                        + AppConfig.GITHUB_OWNER + "/" + AppConfig.GITHUB_REPO + "/releases";
-                createConnection = (HttpURLConnection) new URL(releaseEndpoint).openConnection();
-                createConnection.setRequestMethod("POST");
-                createConnection.setConnectTimeout(12000);
-                createConnection.setReadTimeout(30000);
-                createConnection.setDoOutput(true);
-                createConnection.setRequestProperty("Accept", "application/vnd.github+json");
-                createConnection.setRequestProperty("Authorization", token.startsWith("Bearer ") ? token : "Bearer " + token);
-                createConnection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-                createConnection.setRequestProperty("Content-Type", "application/json");
-
-                JSONObject releaseRequest = new JSONObject();
-                releaseRequest.put("tag_name", "v" + version.trim());
-                releaseRequest.put("name", title.trim());
-                releaseRequest.put("body", "Updated: " + cleanBody);
-                releaseRequest.put("draft", true);
-                releaseRequest.put("prerelease", false);
-
-                try (OutputStream output = createConnection.getOutputStream()) {
-                    output.write(releaseRequest.toString().getBytes("UTF-8"));
-                }
-                if (createConnection.getResponseCode() != 201) {
-                    throw new IllegalStateException();
-                }
-
-                JSONObject release = new JSONObject(read(createConnection.getInputStream()));
-                String uploadTemplate = release.optString("upload_url", "");
-                if (uploadTemplate.isEmpty()) {
-                    throw new IllegalStateException();
-                }
-
-                String uploadUrl = uploadTemplate.replaceAll("\\{[^}]*\\}$", "")
-                        + "?name=portebo-" + URLEncoder.encode(version, "UTF-8") + ".apk";
-                uploadConnection = (HttpURLConnection) new URL(uploadUrl).openConnection();
-                uploadConnection.setRequestMethod("POST");
-                uploadConnection.setConnectTimeout(12000);
-                uploadConnection.setReadTimeout(60000);
-                uploadConnection.setDoOutput(true);
-                uploadConnection.setRequestProperty("Accept", "application/vnd.github+json");
-                uploadConnection.setRequestProperty("Authorization", token.startsWith("Bearer ") ? token : "Bearer " + token);
-                uploadConnection.setRequestProperty("Content-Type", "application/vnd.android.package-archive");
-
-                try (InputStream input = appContext.getContentResolver().openInputStream(apkUri);
-                     OutputStream output = uploadConnection.getOutputStream()) {
-                    if (input == null) {
-                        throw new IllegalStateException();
-                    }
-                    byte[] buffer = new byte[16384];
-                    int count;
-                    while ((count = input.read(buffer)) > 0) {
-                        output.write(buffer, 0, count);
-                    }
-                }
-                if (uploadConnection.getResponseCode() != 201) {
-                    throw new IllegalStateException();
-                }
-
-                JSONObject uploadResult = new JSONObject(read(uploadConnection.getInputStream()));
-                assetUrl = uploadResult.optString("browser_download_url", "");
-                String releaseId = release.optString("id", "");
-                if (releaseId.isEmpty()) {
-                    throw new IllegalStateException();
-                }
-
-                HttpURLConnection publishConnection = (HttpURLConnection) new URL(
-                        "https://api.github.com/repos/" + AppConfig.GITHUB_OWNER + "/" + AppConfig.GITHUB_REPO + "/releases/" + releaseId
-                ).openConnection();
-                publishConnection.setRequestMethod("POST");
-                publishConnection.setRequestProperty("X-HTTP-Method-Override", "PATCH");
-                publishConnection.setConnectTimeout(12000);
-                publishConnection.setReadTimeout(30000);
-                publishConnection.setDoOutput(true);
-                publishConnection.setRequestProperty("Accept", "application/vnd.github+json");
-                publishConnection.setRequestProperty("Authorization", token.startsWith("Bearer ") ? token : "Bearer " + token);
-                publishConnection.setRequestProperty("Content-Type", "application/json");
-
-                JSONObject publishRequest = new JSONObject();
-                publishRequest.put("draft", false);
-                try (OutputStream output = publishConnection.getOutputStream()) {
-                    output.write(publishRequest.toString().getBytes("UTF-8"));
-                }
-                if (publishConnection.getResponseCode() != 200) {
-                    throw new IllegalStateException();
-                }
-                publishConnection.disconnect();
-
-                success = true;
-                message = bn ? "নতুন Version পাবলিশ হয়েছে।" : "New version published.";
-                MessageManager.addHistory(appContext, "release_v" + version, title, cleanBody, "Update");
-            } catch (Exception ignored) {
-                message = bn
-                        ? "পাবলিশ হয়নি। GitHub token, পারমিশন আর APK ফাইল চেক করো।"
-                        : "Publishing failed. Check the GitHub token, permissions, and APK file.";
-            } finally {
-                if (createConnection != null) createConnection.disconnect();
-                if (uploadConnection != null) uploadConnection.disconnect();
-            }
-
-            final boolean result = success;
-            final String resultMessage = message;
-            final String resultUrl = assetUrl;
-            MAIN.post(() -> {
-                if (callback != null) {
-                    callback.done(result, resultMessage, resultUrl);
-                }
-            });
-        });
-    }
-
-    private static String cleanReleaseNotes(String text) {
-        String cleaned = text == null ? "" : text.trim();
-        while (cleaned.toLowerCase(Locale.ROOT).startsWith("updated:")) {
-            cleaned = cleaned.substring("updated:".length()).trim();
-            if (cleaned.startsWith("-")) {
-                cleaned = cleaned.substring(1).trim();
-            }
-        }
-        return cleaned;
     }
 
     private static String read(InputStream input) throws Exception {
