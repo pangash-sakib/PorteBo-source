@@ -35,6 +35,9 @@ public final class ThemedTimePickerDialog {
         TextView btnToggleManual = view.findViewById(R.id.btnToggleManualTime);
         TextView tvHourTile = view.findViewById(R.id.tvHourTile);
         TextView tvMinuteTile = view.findViewById(R.id.tvMinuteTile);
+        LinearLayout layoutAmPm = view.findViewById(R.id.layoutAmPmToggle);
+        TextView tvAm = view.findViewById(R.id.tvPeriodAm);
+        TextView tvPm = view.findViewById(R.id.tvPeriodPm);
         ClockDialView dial = view.findViewById(R.id.clockDialView);
         LinearLayout manualRow = view.findViewById(R.id.layoutManualTime);
         EditText etHour = view.findViewById(R.id.etManualHour);
@@ -48,12 +51,14 @@ public final class ThemedTimePickerDialog {
         ThemePaletteManager.applyNeutralOutline(btnCancel, 14);
         btnOk.setBackground(activeAccentDrawable(context, 14));
         styleNeutralPill(context, btnToggleManual, 12);
+        styleNeutralPill(context, layoutAmPm, 14);
 
         final int[] current = {Math.max(0, Math.min(23, initialHour)), Math.max(0, Math.min(59, initialMinute))};
+        final boolean[] isPm = {current[0] >= 12};
         final boolean[] manualMode = {false};
 
         Runnable refreshTiles = () -> {
-            tvHourTile.setText(BengaliDateFormat.digits(context, String.format(Locale.US, "%02d", current[0])));
+            tvHourTile.setText(BengaliDateFormat.digits(context, String.valueOf(toDisplayHour12(current[0]))));
             tvMinuteTile.setText(BengaliDateFormat.digits(context, String.format(Locale.US, "%02d", current[1])));
             boolean hourActive = dial.isSelectingHour();
             if (hourActive) {
@@ -66,6 +71,17 @@ public final class ThemedTimePickerDialog {
                 tvHourTile.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
                 tvMinuteTile.setBackground(activeAccentDrawable(context, 14));
                 tvMinuteTile.setTextColor(Color.WHITE);
+            }
+            if (isPm[0]) {
+                tvAm.setBackground(null);
+                tvAm.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+                tvPm.setBackground(activeAccentDrawable(context, 10));
+                tvPm.setTextColor(Color.WHITE);
+            } else {
+                tvAm.setBackground(activeAccentDrawable(context, 10));
+                tvAm.setTextColor(Color.WHITE);
+                tvPm.setBackground(null);
+                tvPm.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
             }
             btnToggleManual.setText(manualMode[0]
                     ? LanguageManager.text(context, "Clock", "ঘড়ি")
@@ -85,9 +101,27 @@ public final class ThemedTimePickerDialog {
             refreshTiles.run();
         });
 
+        View.OnClickListener periodClick = v -> {
+            boolean nextPm = (v == tvPm);
+            if (isPm[0] == nextPm) return;
+            if (manualMode[0]) {
+                int h12 = clampInt(etHour.getText().toString(), 1, 12, toDisplayHour12(current[0]));
+                current[0] = to24Hour(h12, nextPm);
+                current[1] = clampInt(etMinute.getText().toString(), 0, 59, current[1]);
+            } else {
+                current[0] = to24Hour(toDisplayHour12(current[0]), nextPm);
+            }
+            isPm[0] = nextPm;
+            dial.setPm(nextPm);
+            refreshTiles.run();
+        };
+        tvAm.setOnClickListener(periodClick);
+        tvPm.setOnClickListener(periodClick);
+
         dial.setOnTimeChangedListener((h, m, autoAdvance) -> {
             current[0] = h;
             current[1] = m;
+            isPm[0] = h >= 12;
             if (autoAdvance) {
                 dial.setSelectingHour(false);
             }
@@ -97,12 +131,13 @@ public final class ThemedTimePickerDialog {
         btnToggleManual.setOnClickListener(v -> {
             manualMode[0] = !manualMode[0];
             if (manualMode[0]) {
-                etHour.setText(String.format(Locale.US, "%02d", current[0]));
+                etHour.setText(String.format(Locale.US, "%d", toDisplayHour12(current[0])));
                 etMinute.setText(String.format(Locale.US, "%02d", current[1]));
                 dial.setVisibility(View.GONE);
                 manualRow.setVisibility(View.VISIBLE);
             } else {
-                current[0] = clampInt(etHour.getText().toString(), 0, 23, current[0]);
+                int h12 = clampInt(etHour.getText().toString(), 1, 12, toDisplayHour12(current[0]));
+                current[0] = to24Hour(h12, isPm[0]);
                 current[1] = clampInt(etMinute.getText().toString(), 0, 59, current[1]);
                 dial.setTime(current[0], current[1]);
                 manualRow.setVisibility(View.GONE);
@@ -115,7 +150,8 @@ public final class ThemedTimePickerDialog {
         btnCancel.setOnClickListener(v -> dialog.dismiss());
         btnOk.setOnClickListener(v -> {
             if (manualMode[0]) {
-                current[0] = clampInt(etHour.getText().toString(), 0, 23, current[0]);
+                int h12 = clampInt(etHour.getText().toString(), 1, 12, toDisplayHour12(current[0]));
+                current[0] = to24Hour(h12, isPm[0]);
                 current[1] = clampInt(etMinute.getText().toString(), 0, 59, current[1]);
             }
             if (listener != null) {
@@ -126,6 +162,17 @@ public final class ThemedTimePickerDialog {
 
         ThemePaletteManager.styleDialog(dialog, context);
         dialog.show();
+    }
+
+    private static int toDisplayHour12(int hour24) {
+        int h = hour24 % 12;
+        return h == 0 ? 12 : h;
+    }
+
+    private static int to24Hour(int hour12, boolean isPm) {
+        int clamped = Math.max(1, Math.min(12, hour12));
+        int base = clamped % 12;
+        return isPm ? (12 + base) : base;
     }
 
     private static GradientDrawable activeAccentDrawable(Context context, int radiusDp) {
@@ -151,11 +198,7 @@ public final class ThemedTimePickerDialog {
 
     private static int clampInt(String raw, int min, int max, int fallback) {
         try {
-            String ascii = raw.trim()
-                    .replace('০', '0').replace('১', '1').replace('২', '2')
-                    .replace('৩', '3').replace('৪', '4').replace('৫', '5')
-                    .replace('৬', '6').replace('৭', '7').replace('৮', '8')
-                    .replace('৯', '9');
+            String ascii = BengaliDateFormat.toAsciiDigits(raw.trim());
             int v = Integer.parseInt(ascii);
             return Math.max(min, Math.min(max, v));
         } catch (Exception ignored) {

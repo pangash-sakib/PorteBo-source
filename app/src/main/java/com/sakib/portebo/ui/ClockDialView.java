@@ -24,7 +24,6 @@ public class ClockDialView extends View {
     private final Paint selectorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint outerTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint innerTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint selectedTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private int hour = 18;
@@ -58,11 +57,9 @@ public class ClockDialView extends View {
         dotPaint.setStyle(Paint.Style.FILL);
         dotPaint.setColor(Color.WHITE);
         outerTextPaint.setTextAlign(Paint.Align.CENTER);
-        outerTextPaint.setTextSize(sp(14f));
-        innerTextPaint.setTextAlign(Paint.Align.CENTER);
-        innerTextPaint.setTextSize(sp(12f));
+        outerTextPaint.setTextSize(sp(15f));
         selectedTextPaint.setTextAlign(Paint.Align.CENTER);
-        selectedTextPaint.setTextSize(sp(14f));
+        selectedTextPaint.setTextSize(sp(15f));
         selectedTextPaint.setFakeBoldText(true);
         selectedTextPaint.setColor(Color.WHITE);
     }
@@ -75,6 +72,19 @@ public class ClockDialView extends View {
         this.hour = Math.max(0, Math.min(23, hour));
         this.minute = Math.max(0, Math.min(59, minute));
         invalidate();
+    }
+
+    public boolean isPm() {
+        return hour >= 12;
+    }
+
+    public void setPm(boolean pm) {
+        int base = hour % 12;
+        int nextHour = pm ? (12 + base) : base;
+        if (this.hour != nextHour) {
+            this.hour = nextHour;
+            invalidate();
+        }
     }
 
     public void setSelectingHour(boolean selectingHour) {
@@ -103,7 +113,6 @@ public class ClockDialView extends View {
         facePaint.setColor(ContextCompat.getColor(ctx, R.color.bg_card_subtle));
         borderPaint.setColor(ContextCompat.getColor(ctx, R.color.border_card));
         outerTextPaint.setColor(ContextCompat.getColor(ctx, R.color.text_primary));
-        innerTextPaint.setColor(ContextCompat.getColor(ctx, R.color.text_secondary));
         handPaint.setColor(accent);
         selectorPaint.setColor(accent);
 
@@ -111,41 +120,24 @@ public class ClockDialView extends View {
         canvas.drawCircle(cx, cy, radius, borderPaint);
 
         float outerR = radius * 0.78f;
-        float innerR = radius * 0.49f;
-        double targetDeg;
-        float targetR;
-        if (selectingHour) {
-            boolean isInner = (hour == 0 || hour >= 13);
-            targetR = isInner ? innerR : outerR;
-            int step = hour % 12;
-            targetDeg = step * 30.0;
-        } else {
-            targetR = outerR;
-            targetDeg = minute * 6.0;
-        }
-
+        double targetDeg = selectingHour ? ((hour % 12) * 30.0) : (minute * 6.0);
         double targetRad = Math.toRadians(targetDeg);
-        float selX = cx + (float) (targetR * Math.sin(targetRad));
-        float selY = cy - (float) (targetR * Math.cos(targetRad));
+        float selX = cx + (float) (outerR * Math.sin(targetRad));
+        float selY = cy - (float) (outerR * Math.cos(targetRad));
 
         canvas.drawLine(cx, cy, selX, selY, handPaint);
         canvas.drawCircle(cx, cy, dp(4f), selectorPaint);
         canvas.drawCircle(selX, selY, dp(18f), selectorPaint);
 
         if (selectingHour) {
+            int activeHour12 = (hour % 12 == 0) ? 12 : (hour % 12);
             for (int i = 0; i < 12; i++) {
                 int outerVal = (i == 0) ? 12 : i;
                 double rad = Math.toRadians(i * 30.0);
                 float tx = cx + (float) (outerR * Math.sin(rad));
                 float ty = cy - (float) (outerR * Math.cos(rad));
                 String label = BengaliDateFormat.digits(ctx, String.valueOf(outerVal));
-                drawCenteredText(canvas, label, tx, ty, hour == outerVal ? selectedTextPaint : outerTextPaint);
-
-                int innerVal = (i == 0) ? 0 : (12 + i);
-                float ix = cx + (float) (innerR * Math.sin(rad));
-                float iy = cy - (float) (innerR * Math.cos(rad));
-                String innerLabel = BengaliDateFormat.digits(ctx, String.format(Locale.US, "%02d", innerVal));
-                drawCenteredText(canvas, innerLabel, ix, iy, hour == innerVal ? selectedTextPaint : innerTextPaint);
+                drawCenteredText(canvas, label, tx, ty, activeHour12 == outerVal ? selectedTextPaint : outerTextPaint);
             }
         } else {
             for (int i = 0; i < 12; i++) {
@@ -191,14 +183,12 @@ public class ClockDialView extends View {
 
         float dx = x - cx;
         float dy = y - cy;
-        double dist = Math.hypot(dx, dy);
         double angleDeg = Math.toDegrees(Math.atan2(dx, -dy));
         if (angleDeg < 0.0) angleDeg += 360.0;
 
         if (selectingHour) {
             int step = ((int) Math.round(angleDeg / 30.0)) % 12;
-            boolean inner = dist < radius * 0.63f;
-            hour = inner ? (step == 0 ? 0 : 12 + step) : (step == 0 ? 12 : step);
+            hour = isPm() ? (step == 0 ? 12 : 12 + step) : (step == 0 ? 0 : step);
         } else {
             minute = ((int) Math.round(angleDeg / 6.0)) % 60;
         }

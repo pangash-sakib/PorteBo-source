@@ -64,13 +64,27 @@ public final class BengaliDateFormat {
     }
 
     public static String formatTime(Context context, int hour, int minute) {
-        boolean bn = isBn(context);
-        int h = hour % 12;
+        int clampedHour = Math.max(0, Math.min(23, hour));
+        int clampedMinute = Math.max(0, Math.min(59, minute));
+        int h = clampedHour % 12;
         if (h == 0) h = 12;
-        String out = bn
-                ? String.format(Locale.US, "%d:%02d", h, minute)
-                : String.format(Locale.US, "%d:%02d %s", h, minute, hour < 12 ? "AM" : "PM");
-        return bn ? toBengaliDigits(out) : out;
+        String out = String.format(Locale.US, "%d:%02d %s", h, clampedMinute, clampedHour < 12 ? "AM" : "PM");
+        return isBn(context) ? toBengaliDigits(out) : out;
+    }
+
+    public static String formatTime(Context context, String raw24h) {
+        if (raw24h == null) return "";
+        String[] parts = toAsciiDigits(raw24h.trim()).split(":");
+        if (parts.length == 2) {
+            try {
+                int hour = Integer.parseInt(parts[0].trim());
+                int minute = Integer.parseInt(parts[1].trim());
+                if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+                    return formatTime(context, hour, minute);
+                }
+            } catch (Exception ignored) { }
+        }
+        return digits(context, raw24h);
     }
 
     public static String formatDateOnly(Context context, long millis) {
@@ -92,6 +106,16 @@ public final class BengaliDateFormat {
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             b.append(c >= '0' && c <= '9' ? (char) ('০' + c - '0') : c);
+        }
+        return b.toString();
+    }
+
+    public static String toAsciiDigits(String s) {
+        if (s == null) return "";
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            b.append(c >= '০' && c <= '৯' ? (char) ('0' + c - '০') : c);
         }
         return b.toString();
     }

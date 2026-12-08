@@ -46,6 +46,8 @@ public class RoutineFragment extends Fragment {
     private ExamAdapter adapter;
     private final List<ExamItem> exams = new ArrayList<>();
     private EditText start, end;
+    private String dailyStart24 = "18:00";
+    private String dailyEnd24 = "22:00";
     private SharedPreferences prefs;
     private View rootView;
     private TextView noCancelTitle, noCancelDesc, dailyTitle, dailyDesc, quickTitle, quickDesc, examTitle, examDesc;
@@ -78,8 +80,10 @@ public class RoutineFragment extends Fragment {
         rv.setAdapter(adapter);
 
         DailyRoutine routine = PrefsManager.getDailyRoutine(requireContext());
-        start.setText(routine.getStartTime());
-        end.setText(routine.getEndTime());
+        dailyStart24 = routine.getStartTime();
+        dailyEnd24 = routine.getEndTime();
+        start.setText(BengaliDateFormat.formatTime(requireContext(), dailyStart24));
+        end.setText(BengaliDateFormat.formatTime(requireContext(), dailyEnd24));
         start.setOnClickListener(v -> { if (canEdit()) pickTime(start, true); });
         end.setOnClickListener(v -> { if (canEdit()) pickTime(end, false); });
         lock1hBtn.setOnClickListener(v -> startLock(60));
@@ -87,8 +91,8 @@ public class RoutineFragment extends Fragment {
         lock4hBtn.setOnClickListener(v -> startLock(240));
         saveRoutineBtn.setOnClickListener(v -> {
             if (!canEdit()) return;
-            String from = start.getText().toString();
-            String to = end.getText().toString();
+            String from = dailyStart24;
+            String to = dailyEnd24;
             String tzId = TimeZone.getDefault().getID();
             PrefsManager.saveDailyRoutine(requireContext(), new DailyRoutine(true, from, to, tzId));
             AlarmScheduler.scheduleDaily(requireContext(), from, to, tzId);
@@ -172,36 +176,50 @@ public class RoutineFragment extends Fragment {
                 "নির্দিষ্ট Start ও End তারিখ-সময় সেট করো, অথবা Exam Mode অন করে কাউন্টডাউন দাও।"
         ));
         addExamBtn.setText(LanguageManager.text(requireContext(), "Add scheduled lockdown", "Scheduled Lockdown যোগ করো"));
+        start.setHint(BengaliDateFormat.formatTime(requireContext(), 18, 0));
+        end.setHint(BengaliDateFormat.formatTime(requireContext(), 22, 0));
+        start.setText(BengaliDateFormat.formatTime(requireContext(), dailyStart24));
+        end.setText(BengaliDateFormat.formatTime(requireContext(), dailyEnd24));
     }
 
     private boolean canEdit() {
-        return ParentControlManager.requireEditAccess(requireContext());
+        return ParentControlManager.canEdit(requireContext());
     }
 
     private void pickTime(EditText target, boolean isStart) {
         if (!canEdit()) return;
-        int hour = isStart ? 18 : 22;
-        int minute = 0;
-        try {
-            String raw = normalizeDigits(target.getText().toString().trim());
-            String[] parts = raw.split(":");
-            if (parts.length == 2) {
-                hour = Math.max(0, Math.min(23, Integer.parseInt(parts[0].trim())));
-                minute = Math.max(0, Math.min(59, Integer.parseInt(parts[1].trim())));
-            }
-        } catch (Exception ignored) {
-            Calendar cal = Calendar.getInstance();
-            cal.setTimeInMillis(PrefsManager.syncClockAndGetTrustedNow(requireContext()));
-            hour = cal.get(Calendar.HOUR_OF_DAY);
-            minute = cal.get(Calendar.MINUTE);
-        }
+        String stored24 = isStart ? dailyStart24 : dailyEnd24;
+        int[] fallback = parseStoredOrNow(stored24);
+        int hour = fallback[0];
+        int minute = fallback[1];
         boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(requireContext()));
         String title = isStart
                 ? (bn ? "Start টাইম সিলেক্ট করো" : "Select start time")
                 : (bn ? "End টাইম সিলেক্ট করো" : "Select end time");
         ThemedTimePickerDialog.show(requireContext(), title, hour, minute, (h, m) -> {
-            target.setText(String.format(Locale.US, "%02d:%02d", h, m));
+            String value24 = String.format(Locale.US, "%02d:%02d", h, m);
+            if (isStart) {
+                dailyStart24 = value24;
+            } else {
+                dailyEnd24 = value24;
+            }
+            target.setText(BengaliDateFormat.formatTime(requireContext(), h, m));
         });
+    }
+
+    private int[] parseStoredOrNow(String raw24) {
+        try {
+            String raw = normalizeDigits(raw24 == null ? "" : raw24.trim());
+            String[] parts = raw.split(":");
+            if (parts.length == 2) {
+                int h = Math.max(0, Math.min(23, Integer.parseInt(parts[0].trim())));
+                int m = Math.max(0, Math.min(59, Integer.parseInt(parts[1].trim())));
+                return new int[]{h, m};
+            }
+        } catch (Exception ignored) { }
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(PrefsManager.syncClockAndGetTrustedNow(requireContext()));
+        return new int[]{cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE)};
     }
 
     private void pickDate(EditText target, @Nullable Runnable afterPicked) {
@@ -327,18 +345,22 @@ public class RoutineFragment extends Fragment {
         long trustedNow = PrefsManager.syncClockAndGetTrustedNow(requireContext());
         SimpleDateFormat dateFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
         String todayIso = dateFmt.format(new Date(trustedNow));
+        final String[] schedStart24 = {"18:00"};
+        final String[] schedEnd24 = {"22:00"};
+        startTimeEt.setHint(BengaliDateFormat.formatTime(requireContext(), 18, 0));
+        endTimeEt.setHint(BengaliDateFormat.formatTime(requireContext(), 22, 0));
         startDateEt.setText(todayIso);
-        startTimeEt.setText("18:00");
+        startTimeEt.setText(BengaliDateFormat.formatTime(requireContext(), schedStart24[0]));
         endDateEt.setText(todayIso);
-        endTimeEt.setText("22:00");
+        endTimeEt.setText(BengaliDateFormat.formatTime(requireContext(), schedEnd24[0]));
 
         final int[] selectedDays = {3};
         Runnable refreshPresetsAndCountdown = () -> {
             stylePresetButton(p1, selectedDays[0] == 1, bn ? "১ দিন" : "1d");
             stylePresetButton(p3, selectedDays[0] == 3, bn ? "৩ দিন" : "3d");
             stylePresetButton(p7, selectedDays[0] == 7, bn ? "৭ দিন" : "7d");
-            long startMs = parseDateTimeMs(startDateEt.getText().toString(), startTimeEt.getText().toString(), tzId);
-            long endMs = parseDateTimeMs(endDateEt.getText().toString(), endTimeEt.getText().toString(), tzId);
+            long startMs = parseDateTimeMs(startDateEt.getText().toString(), schedStart24[0], tzId);
+            long endMs = parseDateTimeMs(endDateEt.getText().toString(), schedEnd24[0], tzId);
             long diffMs = Math.max(0L, endMs - startMs);
             long d = diffMs / 86_400_000L;
             long h = (diffMs % 86_400_000L) / 3_600_000L;
@@ -349,7 +371,8 @@ public class RoutineFragment extends Fragment {
         };
         Runnable autoFillExamEnd = () -> {
             endDateEt.setText(addDaysIso(startDateEt.getText().toString(), selectedDays[0]));
-            endTimeEt.setText("09:00");
+            schedEnd24[0] = "09:00";
+            endTimeEt.setText(BengaliDateFormat.formatTime(requireContext(), schedEnd24[0]));
             refreshPresetsAndCountdown.run();
         };
 
@@ -359,22 +382,26 @@ public class RoutineFragment extends Fragment {
         }));
         startTimeEt.setOnClickListener(v -> {
             if (!canEdit()) return;
+            int[] hm = parseStoredOrNow(schedStart24[0]);
             ThemedTimePickerDialog.show(requireContext(),
                     bn ? "Start টাইম সিলেক্ট করো" : "Select start time",
-                    18, 0,
+                    hm[0], hm[1],
                     (h, m) -> {
-                        startTimeEt.setText(String.format(Locale.US, "%02d:%02d", h, m));
+                        schedStart24[0] = String.format(Locale.US, "%02d:%02d", h, m);
+                        startTimeEt.setText(BengaliDateFormat.formatTime(requireContext(), h, m));
                         refreshPresetsAndCountdown.run();
                     });
         });
         endDateEt.setOnClickListener(v -> pickDate(endDateEt, refreshPresetsAndCountdown));
         endTimeEt.setOnClickListener(v -> {
             if (!canEdit()) return;
+            int[] hm = parseStoredOrNow(schedEnd24[0]);
             ThemedTimePickerDialog.show(requireContext(),
                     bn ? "End টাইম সিলেক্ট করো" : "Select end time",
-                    22, 0,
+                    hm[0], hm[1],
                     (h, m) -> {
-                        endTimeEt.setText(String.format(Locale.US, "%02d:%02d", h, m));
+                        schedEnd24[0] = String.format(Locale.US, "%02d:%02d", h, m);
+                        endTimeEt.setText(BengaliDateFormat.formatTime(requireContext(), h, m));
                         refreshPresetsAndCountdown.run();
                     });
         });
@@ -395,9 +422,9 @@ public class RoutineFragment extends Fragment {
             if (!canEdit()) return;
             String name = subject.getText().toString().trim();
             String sDate = startDateEt.getText().toString().trim();
-            String sTime = startTimeEt.getText().toString().trim();
+            String sTime = schedStart24[0];
             String eDate = endDateEt.getText().toString().trim();
-            String eTime = endTimeEt.getText().toString().trim();
+            String eTime = schedEnd24[0];
             if (name.isEmpty() || sDate.isEmpty() || eDate.isEmpty()) {
                 Toast.makeText(
                         requireContext(),

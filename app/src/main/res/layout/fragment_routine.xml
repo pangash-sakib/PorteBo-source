@@ -101,7 +101,7 @@
                         android:focusable="false"
                         android:fontFeatureSettings="tnum"
                         android:gravity="center"
-                        android:hint="18:00"
+                        android:hint="6:00 PM"
                         android:textColor="@color/text_primary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -116,7 +116,7 @@
                         android:focusable="false"
                         android:fontFeatureSettings="tnum"
                         android:gravity="center"
-                        android:hint="22:00"
+                        android:hint="10:00 PM"
                         android:textColor="@color/text_primary"
                         android:textSize="14sp"
                         android:textStyle="bold" />

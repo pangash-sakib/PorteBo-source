@@ -44,17 +44,17 @@
 
         <TextView
             android:id="@+id/tvHourTile"
-            android:layout_width="86dp"
+            android:layout_width="74dp"
             android:layout_height="62dp"
             android:gravity="center"
-            android:text="21"
+            android:text="6"
             android:textSize="28sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingHorizontal="10dp"
+            android:paddingHorizontal="8dp"
             android:text=":"
             android:textColor="@color/text_primary"
             android:textSize="28sp"
@@ -62,12 +62,41 @@
 
         <TextView
             android:id="@+id/tvMinuteTile"
-            android:layout_width="86dp"
+            android:layout_width="74dp"
             android:layout_height="62dp"
             android:gravity="center"
-            android:text="15"
+            android:text="00"
             android:textSize="28sp"
             android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/layoutAmPmToggle"
+            android:layout_width="56dp"
+            android:layout_height="62dp"
+            android:layout_marginStart="10dp"
+            android:orientation="vertical"
+            android:padding="2dp">
+
+            <TextView
+                android:id="@+id/tvPeriodAm"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="@string/time_period_am"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvPeriodPm"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="@string/time_period_pm"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
     <com.sakib.portebo.ui.ClockDialView
@@ -92,7 +121,7 @@
             android:layout_height="56dp"
             android:background="@color/bg_input"
             android:gravity="center"
-            android:hint="HH"
+            android:hint="12"
             android:inputType="number"
             android:maxLength="2"
             android:textColor="@color/text_primary"

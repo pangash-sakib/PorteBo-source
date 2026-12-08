@@ -281,17 +281,11 @@ public class HomeFragment extends Fragment {
         }
 
         String dayBn = isToday ? "আজ" : (isTomorrow ? "আগামীকাল" : BengaliDateFormat.formatDateOnly(requireContext(), at));
-        String periodBn = (hour < 5 || hour >= 20) ? "রাত"
-                : hour < 6 ? "ভোর"
-                : hour < 12 ? "সকাল"
-                : hour < 16 ? "দুপুর"
-                : hour < 18 ? "বিকেল"
-                : "সন্ধ্যা";
         String clockBn = BengaliDateFormat.formatTime(requireContext(), hour, minute);
         String waitBn = mins < 60L
                 ? BengaliDateFormat.toBengaliDigits(mins + " মিনিট পরে")
                 : BengaliDateFormat.toBengaliDigits(hrs + " ঘণ্টা" + (remMins == 0 ? "" : " " + remMins + " মিনিট") + " পরে");
-        nextLockdown.setText("নেক্সট Lockdown: " + dayBn + " " + periodBn + " " + clockBn + " (" + waitBn + ")");
+        nextLockdown.setText("নেক্সট Lockdown: " + dayBn + " " + clockBn + " (" + waitBn + ")");
     }
 
     public void refreshAccess() {

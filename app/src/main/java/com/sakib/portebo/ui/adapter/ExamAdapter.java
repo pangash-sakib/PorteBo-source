@@ -50,9 +50,10 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
                 : item.getSubject();
         holder.tvSubject.setText(heading);
 
-        String range = item.getStartDate() + " " + item.getStartTime()
-                + " → " + item.getEndDate() + " " + item.getEndTime();
-        String subtitle = BengaliDateFormat.digits(context, range);
+        String subtitle = BengaliDateFormat.digits(context, item.getStartDate())
+                + " " + BengaliDateFormat.formatTime(context, item.getStartTime())
+                + " → " + BengaliDateFormat.digits(context, item.getEndDate())
+                + " " + BengaliDateFormat.formatTime(context, item.getEndTime());
 
         if (item.isExamMode()) {
             long trustedNow = PrefsManager.syncClockAndGetTrustedNow(context);
