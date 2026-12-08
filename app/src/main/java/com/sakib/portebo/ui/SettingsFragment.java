@@ -51,6 +51,7 @@ import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.NotificationMuteHelper;
+import java.lang.ref.WeakReference;
 
 public class SettingsFragment extends Fragment {
     private static final int REQ_POST_NOTIFICATIONS = 735;
@@ -1021,6 +1022,7 @@ public class SettingsFragment extends Fragment {
         ProgressBar pb = view.findViewById(R.id.pbUpdateProgress);
         MaterialButton btnLater = view.findViewById(R.id.btnUpdateLater);
         MaterialButton btnDownload = view.findViewById(R.id.btnUpdateDownload);
+        MaterialButton btnOpenRelease = view.findViewById(R.id.btnUpdateOpenReleasePage);
 
         tvTitle.setText(LanguageManager.text(requireContext(), "New version available", "নতুন Version পাওয়া গেছে"));
         String verText = (version != null && (version.startsWith("v") || version.startsWith("V")))
@@ -1037,8 +1039,10 @@ public class SettingsFragment extends Fragment {
                 : notes.trim());
         btnLater.setText(LanguageManager.text(requireContext(), "Later", "পরে"));
         btnDownload.setText(LanguageManager.text(requireContext(), "Download & install", "Download ও Install"));
+        btnOpenRelease.setText(getString(R.string.btn_open_release_page));
         ThemePaletteManager.applyNeutralOutline(btnLater, 14);
         ThemePaletteManager.applyAccentBackground(btnDownload, 14);
+        ThemePaletteManager.applyNeutralOutline(btnOpenRelease, 14);
 
         int accent = ThemePaletteManager.resolvePrimaryColor(requireContext());
         pb.setProgressTintList(ColorStateList.valueOf(accent));
@@ -1046,6 +1050,7 @@ public class SettingsFragment extends Fragment {
 
         AlertDialog dialog = new AlertDialog.Builder(requireContext()).setView(view).create();
         btnLater.setOnClickListener(v -> dialog.dismiss());
+        btnOpenRelease.setOnClickListener(v -> UpdateManager.openReleasePage(requireContext()));
         btnDownload.setOnClickListener(v -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     && ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.POST_NOTIFICATIONS)
@@ -1062,35 +1067,62 @@ public class SettingsFragment extends Fragment {
             tvStatus.setText(bn ? "ডাউনলোড শুরু হচ্ছে…" : "Starting download…");
             pb.setVisibility(View.VISIBLE);
             pb.setIndeterminate(true);
+            final WeakReference<SettingsFragment> fragRef = new WeakReference<>(this);
+            final WeakReference<AlertDialog> dialogRef = new WeakReference<>(dialog);
+            final WeakReference<TextView> statusRef = new WeakReference<>(tvStatus);
+            final WeakReference<ProgressBar> pbRef = new WeakReference<>(pb);
+            final WeakReference<MaterialButton> btnRef = new WeakReference<>(btnDownload);
             UpdateManager.downloadAndInstall(
                     requireActivity(),
                     null,
                     (percent, stage, eta) -> {
-                        if (!isAdded()) return;
+                        SettingsFragment frag = fragRef.get();
+                        AlertDialog d = dialogRef.get();
+                        TextView st = statusRef.get();
+                        ProgressBar bar = pbRef.get();
+                        Activity act = frag != null ? frag.getActivity() : null;
+                        if (frag == null || !frag.isAdded() || act == null || act.isFinishing() || act.isDestroyed()
+                                || d == null || !d.isShowing() || st == null || bar == null) {
+                            return;
+                        }
                         String statusLine = (eta != null && !eta.trim().isEmpty())
                                 ? (stage + " · " + eta)
                                 : stage;
-                        tvStatus.setText(statusLine);
+                        st.setText(statusLine);
                         if (percent > 0) {
-                            pb.setIndeterminate(false);
-                            pb.setMax(100);
-                            pb.setProgress(Math.min(100, percent));
+                            bar.setIndeterminate(false);
+                            bar.setMax(100);
+                            bar.setProgress(Math.min(100, percent));
                         } else {
-                            pb.setIndeterminate(true);
+                            bar.setIndeterminate(true);
                         }
                     },
                     (ok, msg, url) -> {
-                        if (!isAdded()) return;
+                        SettingsFragment frag = fragRef.get();
+                        AlertDialog d = dialogRef.get();
+                        TextView st = statusRef.get();
+                        ProgressBar bar = pbRef.get();
+                        MaterialButton btn = btnRef.get();
+                        Activity act = frag != null ? frag.getActivity() : null;
+                        if (frag == null || !frag.isAdded() || act == null || act.isFinishing() || act.isDestroyed()) {
+                            return;
+                        }
                         if (ok) {
-                            if (dialog.isShowing()) {
-                                dialog.dismiss();
+                            if (d != null && d.isShowing()) {
+                                d.dismiss();
                             }
-                            Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show();
+                            Toast.makeText(act.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
                         } else {
-                            btnDownload.setEnabled(true);
-                            btnDownload.setText(bn ? "আবার চেষ্টা করো" : "Try again");
-                            pb.setVisibility(View.GONE);
-                            tvStatus.setText(msg);
+                            if (btn != null) {
+                                btn.setEnabled(true);
+                                btn.setText(bn ? "আবার চেষ্টা করো" : "Try again");
+                            }
+                            if (bar != null) {
+                                bar.setVisibility(View.GONE);
+                            }
+                            if (st != null) {
+                                st.setText(msg);
+                            }
                         }
                     }
             );

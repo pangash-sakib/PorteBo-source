@@ -129,4 +129,17 @@
             android:textStyle="bold"
             app:backgroundTint="@null" />
     </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnUpdateOpenReleasePage"
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:layout_marginTop="10dp"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:text="@string/btn_open_release_page"
+        android:textAllCaps="false"
+        android:textColor="@color/text_primary"
+        android:textStyle="bold"
+        app:backgroundTint="@null" />
 </LinearLayout>

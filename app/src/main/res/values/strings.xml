@@ -45,4 +45,6 @@
     <string name="update_check_failed_rate_limit">Couldn\'t check for updates: GitHub is limiting requests, try again later.</string>
     <string name="update_check_failed_connection">Couldn\'t check for updates: Couldn\'t reach GitHub, check your connection.</string>
     <string name="update_download_in_progress">An update download is already in progress.</string>
+    <string name="btn_open_release_page">Open release page</string>
+    <string name="error_no_browser_release_page">No browser app found to open the release page.</string>
 </resources>

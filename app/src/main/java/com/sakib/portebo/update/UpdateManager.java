@@ -1,6 +1,7 @@
 package com.sakib.portebo.update;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -13,6 +14,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.text.Html;
 import android.util.Xml;
+import android.widget.Toast;
 import androidx.core.content.FileProvider;
 import com.sakib.portebo.AppConfig;
 import com.sakib.portebo.PorteBoApp;
@@ -96,6 +98,26 @@ public final class UpdateManager {
     public static void init(Context context) {
         checkForUpdate(context, null);
         MessageManager.refreshReleases(context.getApplicationContext());
+    }
+
+    public static void openReleasePage(Context context) {
+        if (context == null) return;
+        String url = "https://github.com/"
+                + AppConfig.GITHUB_OWNER + "/" + AppConfig.GITHUB_REPO + "/releases/latest";
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        if (!(context instanceof Activity)) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        try {
+            context.startActivity(intent);
+        } catch (ActivityNotFoundException ignored) {
+            boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(context));
+            Toast.makeText(
+                    context.getApplicationContext(),
+                    bn ? "রিলিজ পেজ খোলার জন্য কোনো ব্রাউজার পাওয়া যায়নি।" : "No browser app found to open the release page.",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
     }
 
     public static long getInstalledVersionCode(Context context) {
@@ -625,6 +647,10 @@ public final class UpdateManager {
                         || appContext.getPackageManager().canRequestPackageInstalls();
 
                 if (PorteBoApp.isAppVisible()) {
+                    if (canInstallNow) {
+                        String opening = bn ? "ইনস্টলার খোলা হচ্ছে…" : "Opening installer…";
+                        notifyProgress(progressListener, 100, opening, null);
+                    }
                     MAIN.post(() -> installApk(launchCtx, downloadedApk));
                     success = canInstallNow;
                     if (canInstallNow) {

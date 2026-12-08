@@ -44,4 +44,6 @@
     <string name="update_check_failed_rate_limit">আপডেট চেক করা যায়নি: GitHub এখন রিকোয়েস্ট সীমিত করেছে, পরে আবার চেষ্টা করো।</string>
     <string name="update_check_failed_connection">আপডেট চেক করা যায়নি: GitHub-এ পৌঁছানো যায়নি, তোমার ইন্টারনেট কানেকশন চেক করো।</string>
     <string name="update_download_in_progress">একটি Update ইতিমধ্যে ডাউনলোড হচ্ছে।</string>
+    <string name="btn_open_release_page">রিলিজ পেজ খুলুন</string>
+    <string name="error_no_browser_release_page">রিলিজ পেজ খোলার জন্য কোনো ব্রাউজার পাওয়া যায়নি।</string>
 </resources>

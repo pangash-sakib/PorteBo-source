@@ -1,9 +1,11 @@
 package com.sakib.portebo.ui;
 
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -15,6 +17,7 @@ import com.sakib.portebo.R;
 import com.sakib.portebo.message.MessageManager;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.BengaliDateFormat;
+import java.lang.ref.WeakReference;
 import java.util.List;
 
 public class NotificationsActivity extends PaletteActivity {
@@ -155,6 +158,31 @@ public class NotificationsActivity extends PaletteActivity {
             box.addView(details, dLp);
             card.setOnClickListener(v -> details.setVisibility(details.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
 
+            TextView statusText = new TextView(this);
+            statusText.setVisibility(View.GONE);
+            statusText.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            statusText.setTextSize(12f);
+            LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-1, -2);
+            sLp.topMargin = dp(8);
+            box.addView(statusText, sLp);
+
+            ProgressBar progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            progressBar.setVisibility(View.GONE);
+            progressBar.setMax(100);
+            progressBar.setProgress(0);
+            int accent = ThemePaletteManager.resolvePrimaryColor(this);
+            progressBar.setProgressTintList(ColorStateList.valueOf(accent));
+            progressBar.setIndeterminateTintList(ColorStateList.valueOf(accent));
+            LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(-1, dp(8));
+            pbLp.topMargin = dp(6);
+            box.addView(progressBar, pbLp);
+
+            LinearLayout buttonsRow = new LinearLayout(this);
+            buttonsRow.setOrientation(LinearLayout.HORIZONTAL);
+            buttonsRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
+            rowLp.topMargin = dp(10);
+
             MaterialButton action = new MaterialButton(this);
             boolean newer = compare(version(item.id), UpdateManager.getCurrentVersionName(this)) > 0;
             action.setAllCaps(false);
@@ -170,13 +198,91 @@ public class NotificationsActivity extends PaletteActivity {
                 ThemePaletteManager.applyNeutralOutline(action, 12);
                 action.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
             }
-            action.setOnClickListener(v ->
-                    UpdateManager.downloadAndInstall(this, null, (ok, msg, url) ->
-                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show())
-            );
-            LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(-2, dp(38));
-            aLp.topMargin = dp(10);
-            box.addView(action, aLp);
+            action.setOnClickListener(v -> {
+                boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(this));
+                action.setEnabled(false);
+                action.setText(bn ? "ডাউনলোড হচ্ছে…" : "Downloading…");
+                statusText.setVisibility(View.VISIBLE);
+                statusText.setText(bn ? "ডাউনলোড শুরু হচ্ছে…" : "Starting download…");
+                progressBar.setVisibility(View.VISIBLE);
+                progressBar.setIndeterminate(true);
+                final WeakReference<NotificationsActivity> actRef = new WeakReference<>(this);
+                final WeakReference<TextView> statusRef = new WeakReference<>(statusText);
+                final WeakReference<ProgressBar> pbRef = new WeakReference<>(progressBar);
+                final WeakReference<MaterialButton> actionRef = new WeakReference<>(action);
+                UpdateManager.downloadAndInstall(
+                        this,
+                        null,
+                        (percent, stage, eta) -> {
+                            NotificationsActivity act = actRef.get();
+                            TextView st = statusRef.get();
+                            ProgressBar bar = pbRef.get();
+                            if (act == null || act.isFinishing() || act.isDestroyed() || st == null || bar == null) {
+                                return;
+                            }
+                            String statusLine = (eta != null && !eta.trim().isEmpty())
+                                    ? (stage + " · " + eta)
+                                    : stage;
+                            st.setText(statusLine);
+                            if (percent > 0) {
+                                bar.setIndeterminate(false);
+                                bar.setMax(100);
+                                bar.setProgress(Math.min(100, percent));
+                            } else {
+                                bar.setIndeterminate(true);
+                            }
+                        },
+                        (ok, msg, url) -> {
+                            NotificationsActivity act = actRef.get();
+                            TextView st = statusRef.get();
+                            ProgressBar bar = pbRef.get();
+                            MaterialButton btn = actionRef.get();
+                            if (act == null || act.isFinishing() || act.isDestroyed()) {
+                                return;
+                            }
+                            if (ok) {
+                                if (bar != null) {
+                                    bar.setIndeterminate(false);
+                                    bar.setMax(100);
+                                    bar.setProgress(100);
+                                }
+                                if (st != null) {
+                                    st.setText(msg);
+                                }
+                                if (btn != null) {
+                                    btn.setEnabled(true);
+                                    btn.setText(LanguageManager.text(act, "Update", "Update করো"));
+                                }
+                            } else {
+                                if (btn != null) {
+                                    btn.setEnabled(true);
+                                    btn.setText(bn ? "আবার চেষ্টা করো" : "Try again");
+                                }
+                                if (bar != null) {
+                                    bar.setVisibility(View.GONE);
+                                }
+                                if (st != null) {
+                                    st.setText(msg);
+                                }
+                            }
+                            Toast.makeText(act.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
+                        }
+                );
+            });
+            buttonsRow.addView(action, new LinearLayout.LayoutParams(-2, dp(38)));
+
+            MaterialButton openRelease = new MaterialButton(this);
+            openRelease.setAllCaps(false);
+            openRelease.setTextSize(12f);
+            openRelease.setText(getString(R.string.btn_open_release_page));
+            ThemePaletteManager.applyNeutralOutline(openRelease, 12);
+            openRelease.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            openRelease.setOnClickListener(v -> UpdateManager.openReleasePage(this));
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-2, dp(38));
+            rLp.setMarginStart(dp(8));
+            buttonsRow.addView(openRelease, rLp);
+
+            box.addView(buttonsRow, rowLp);
         } else {
             TextView body = new TextView(this);
             body.setText(item.content);
