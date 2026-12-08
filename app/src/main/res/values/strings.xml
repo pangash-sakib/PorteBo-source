@@ -53,4 +53,15 @@
     <string name="lockdown_reminder_scheduled_title">Scheduled lockdown starts in 5 minutes</string>
     <string name="lockdown_reminder_body">Tap to open Porte Bo!</string>
     <string name="routine_saved_starts_in">Saved. Starts in %1$s</string>
+    <string name="update_channel_name">Updates</string>
+    <string name="update_channel_desc">Alerts when a new version is available or installed</string>
+    <string name="update_available_notif_title">New version %1$s available</string>
+    <string name="update_available_notif_subtext">See what\'s new in Notifications</string>
+    <string name="update_available_notif_body">Tap to view release notes and update</string>
+    <string name="update_installed_notif_title">Updated to v%1$s</string>
+    <string name="update_installed_notif_body">Tap to open Porte Bo!</string>
+    <string name="setup_reminder_channel_name">Setup reminders</string>
+    <string name="setup_reminder_channel_desc">One-time reminder if Accessibility permission is not turned on</string>
+    <string name="setup_reminder_notif_title">Finish setting up Porte Bo!</string>
+    <string name="setup_reminder_notif_body">Turn on Accessibility Service so lockdown can block distracting apps.</string>
 </resources>

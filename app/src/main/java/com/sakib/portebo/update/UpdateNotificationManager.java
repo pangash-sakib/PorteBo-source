@@ -1,32 +1,54 @@
 package com.sakib.portebo.update;
 
+import android.Manifest;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Build;
-
+import android.provider.Settings;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
-
 import com.sakib.portebo.R;
 import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.ui.MainActivity;
+import com.sakib.portebo.ui.NotificationsActivity;
 import com.sakib.portebo.ui.ThemePaletteManager;
+import com.sakib.portebo.util.BengaliDateFormat;
 
 public final class UpdateNotificationManager {
 
     private static final String CHANNEL_ID = "portebo_update_progress_v3";
+    private static final String UPDATES_CHANNEL_ID = "portebo_updates";
+    private static final String SETUP_CHANNEL_ID = "portebo_setup_reminders";
     private static final int NOTIFICATION_ID = 777;
     private static final int INSTALL_PENDING_REQUEST_CODE = 778;
+    private static final int NEW_VERSION_NOTIFICATION_ID = 780;
+    private static final int UPDATED_NOTIFICATION_ID = 781;
+    private static final int SETUP_REMINDER_NOTIFICATION_ID = 782;
+    private static final int NEW_VERSION_REQUEST_CODE = 783;
+    private static final int SETUP_REMINDER_REQUEST_CODE = 784;
+    private static final int UPDATED_REQUEST_CODE = 785;
 
     private UpdateNotificationManager() {
     }
 
+    private static Context localizedContext(Context context) {
+        Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        return LanguageManager.wrap(appContext);
+    }
+
     public static boolean areNotificationsEnabled(Context context) {
-        return context != null && NotificationManagerCompat.from(context).areNotificationsEnabled();
+        if (context == null) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        return NotificationManagerCompat.from(context).areNotificationsEnabled();
     }
 
     public static void createChannel(Context context) {
@@ -51,6 +73,40 @@ public final class UpdateNotificationManager {
             channel.setSound(null, null);
             channel.enableVibration(false);
             channel.setShowBadge(false);
+            manager.createNotificationChannel(channel);
+        }
+        createUpdatesChannel(context);
+        createSetupReminderChannel(context);
+    }
+
+    public static void createUpdatesChannel(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        if (manager.getNotificationChannel(UPDATES_CHANNEL_ID) == null) {
+            Context localized = localizedContext(context);
+            NotificationChannel channel = new NotificationChannel(
+                    UPDATES_CHANNEL_ID,
+                    localized.getString(R.string.update_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT
+            );
+            channel.setDescription(localized.getString(R.string.update_channel_desc));
+            manager.createNotificationChannel(channel);
+        }
+    }
+
+    public static void createSetupReminderChannel(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        if (manager.getNotificationChannel(SETUP_CHANNEL_ID) == null) {
+            Context localized = localizedContext(context);
+            NotificationChannel channel = new NotificationChannel(
+                    SETUP_CHANNEL_ID,
+                    localized.getString(R.string.setup_reminder_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT
+            );
+            channel.setDescription(localized.getString(R.string.setup_reminder_channel_desc));
             manager.createNotificationChannel(channel);
         }
     }
@@ -159,6 +215,111 @@ public final class UpdateNotificationManager {
 
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build());
+        } catch (SecurityException ignored) {
+        }
+    }
+
+    public static boolean showNewVersionAvailable(Context context, String version) {
+        if (context == null || !areNotificationsEnabled(context)) return false;
+        Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        createUpdatesChannel(appContext);
+        String cleanVer = version == null ? "" : version.trim().replaceFirst("^[vV]", "");
+        if (cleanVer.isEmpty()) return false;
+
+        Context localized = localizedContext(appContext);
+        String displayVer = BengaliDateFormat.digits(appContext, cleanVer);
+        Intent intent = new Intent(appContext, NotificationsActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                appContext,
+                NEW_VERSION_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(appContext, UPDATES_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_logo_porte_glyph)
+                .setContentTitle(localized.getString(R.string.update_available_notif_title, displayVer))
+                .setContentText(localized.getString(R.string.update_available_notif_body))
+                .setSubText(localized.getString(R.string.update_available_notif_subtext))
+                .setColor(ThemePaletteManager.resolvePrimaryColor(appContext))
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(pendingIntent)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT);
+
+        try {
+            NotificationManagerCompat.from(appContext).notify(NEW_VERSION_NOTIFICATION_ID, builder.build());
+            return true;
+        } catch (SecurityException ignored) {
+            return false;
+        }
+    }
+
+    public static void showUpdatedSuccess(Context context, String version) {
+        if (context == null || !areNotificationsEnabled(context)) return;
+        Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        createUpdatesChannel(appContext);
+        String cleanVer = version == null ? "" : version.trim().replaceFirst("^[vV]", "");
+        if (cleanVer.isEmpty()) {
+            cleanVer = UpdateManager.getCurrentVersionName(appContext).replaceFirst("^[vV]", "");
+        }
+
+        Context localized = localizedContext(appContext);
+        String displayVer = BengaliDateFormat.digits(appContext, cleanVer);
+        Intent intent = new Intent(appContext, MainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                appContext,
+                UPDATED_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(appContext, UPDATES_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_logo_porte_glyph)
+                .setContentTitle(localized.getString(R.string.update_installed_notif_title, displayVer))
+                .setContentText(localized.getString(R.string.update_installed_notif_body))
+                .setColor(ThemePaletteManager.resolvePrimaryColor(appContext))
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT);
+
+        try {
+            NotificationManagerCompat.from(appContext).notify(UPDATED_NOTIFICATION_ID, builder.build());
+        } catch (SecurityException ignored) {
+        }
+    }
+
+    public static void showSetupReminder(Context context) {
+        if (context == null || !areNotificationsEnabled(context)) return;
+        Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        createSetupReminderChannel(appContext);
+        Context localized = localizedContext(appContext);
+
+        Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                appContext,
+                SETUP_REMINDER_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(appContext, SETUP_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_logo_porte_glyph)
+                .setContentTitle(localized.getString(R.string.setup_reminder_notif_title))
+                .setContentText(localized.getString(R.string.setup_reminder_notif_body))
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(
+                        localized.getString(R.string.setup_reminder_notif_body)))
+                .setColor(ThemePaletteManager.resolvePrimaryColor(appContext))
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT);
+
+        try {
+            NotificationManagerCompat.from(appContext).notify(SETUP_REMINDER_NOTIFICATION_ID, builder.build());
         } catch (SecurityException ignored) {
         }
     }

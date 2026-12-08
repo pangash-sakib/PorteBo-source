@@ -20,6 +20,7 @@ import com.sakib.portebo.AppConfig;
 import com.sakib.portebo.PorteBoApp;
 import com.sakib.portebo.message.MessageManager;
 import com.sakib.portebo.overlay.DebugLog;
+import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.util.BengaliDateFormat;
 import org.xmlpull.v1.XmlPullParser;
@@ -63,6 +64,9 @@ public final class UpdateManager {
     private static final String PREFS_UPDATE = "portebo_update_prefs";
     private static final String KEY_PENDING_INSTALL = "pending_install";
     private static final String KEY_PENDING_APK_PATH = "pending_apk_path";
+    private static final String KEY_NOTIFIED_VERSION_TAG = "notified_version_tag";
+    private static final String KEY_PENDING_UPDATE_NOTICE = "pending_update_installed_notice";
+    private static final String KEY_PRE_UPDATE_VERSION_CODE = "pre_update_version_code";
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 20000;
     private static final long RETRY_DELAY_MS = 2000L;
@@ -96,8 +100,57 @@ public final class UpdateManager {
     }
 
     public static void init(Context context) {
-        checkForUpdate(context, null);
-        MessageManager.refreshReleases(context.getApplicationContext());
+        if (context == null) return;
+        Context appContext = context.getApplicationContext();
+        AlarmScheduler.scheduleDailyUpdateCheck(appContext);
+        AlarmScheduler.scheduleSetupReminderIfNeeded(appContext);
+        checkForUpdate(appContext, null);
+        MessageManager.refreshReleases(appContext);
+    }
+
+    private static String normalizeTagKey(String versionOrTag) {
+        return versionOrTag == null ? "" : versionOrTag.trim().replaceFirst("^[vV]", "");
+    }
+
+    public static boolean isVersionNotified(Context context, String versionOrTag) {
+        if (context == null) return false;
+        String normalized = normalizeTagKey(versionOrTag);
+        if (normalized.isEmpty()) return false;
+        String saved = updatePrefs(context).getString(KEY_NOTIFIED_VERSION_TAG, "");
+        return normalized.equals(normalizeTagKey(saved));
+    }
+
+    public static void markVersionNotified(Context context, String versionOrTag) {
+        if (context == null) return;
+        String normalized = normalizeTagKey(versionOrTag);
+        if (normalized.isEmpty()) return;
+        updatePrefs(context).edit()
+                .putString(KEY_NOTIFIED_VERSION_TAG, normalized)
+                .apply();
+    }
+
+    public static void markPendingUpdateNotice(Context context) {
+        if (context == null) return;
+        Context appContext = context.getApplicationContext();
+        updatePrefs(appContext).edit()
+                .putBoolean(KEY_PENDING_UPDATE_NOTICE, true)
+                .putLong(KEY_PRE_UPDATE_VERSION_CODE, getInstalledVersionCode(appContext))
+                .commit();
+    }
+
+    public static boolean consumePendingUpdateSuccess(Context context) {
+        if (context == null) return false;
+        Context appContext = context.getApplicationContext();
+        SharedPreferences prefs = updatePrefs(appContext);
+        if (!prefs.getBoolean(KEY_PENDING_UPDATE_NOTICE, false)) {
+            return false;
+        }
+        long fromVersionCode = prefs.getLong(KEY_PRE_UPDATE_VERSION_CODE, -1L);
+        prefs.edit()
+                .remove(KEY_PENDING_UPDATE_NOTICE)
+                .remove(KEY_PRE_UPDATE_VERSION_CODE)
+                .commit();
+        return fromVersionCode < 0L || getInstalledVersionCode(appContext) > fromVersionCode;
     }
 
     public static void openReleasePage(Context context) {
@@ -242,6 +295,7 @@ public final class UpdateManager {
 
         Intent installIntent = createInstallIntent(appContext, apkFile);
         clearPendingInstall(appContext);
+        markPendingUpdateNotice(appContext);
         Runnable launchInstaller = () -> {
             UpdateNotificationManager.showInstalling(appContext);
             appContext.startActivity(installIntent);
@@ -667,6 +721,7 @@ public final class UpdateManager {
                         savePendingInstall(appContext, downloadedApk.getAbsolutePath());
                     } else {
                         clearPendingInstall(appContext);
+                        markPendingUpdateNotice(appContext);
                     }
                     Intent installIntent = createInstallIntent(appContext, downloadedApk);
                     UpdateNotificationManager.showInstallReady(appContext, installIntent);

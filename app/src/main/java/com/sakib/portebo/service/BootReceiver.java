@@ -3,9 +3,15 @@ package com.sakib.portebo.service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.lockdown.LockdownManager;
+import com.sakib.portebo.ui.SettingsFragment;
+import com.sakib.portebo.update.UpdateManager;
+import com.sakib.portebo.update.UpdateNotificationManager;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class BootReceiver extends BroadcastReceiver {
     @Override
@@ -17,10 +23,63 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(a)
                 || "android.intent.action.QUICKBOOT_POWERON".equals(a)) {
             LockdownReminderNotificationHelper.createChannel(c);
+            UpdateNotificationManager.createChannel(c);
             LockdownManager.reanchorQuickLockdownOnBoot(c);
             AlarmScheduler.rescheduleDailyAlarms(c);
+            AlarmScheduler.rescheduleDailyUpdateCheck(c);
+            AlarmScheduler.scheduleSetupReminderIfNeeded(c);
             if (LockdownManager.isLockdownActive(c)) {
                 AppMonitorService.checkImmediateForegroundLock(c);
+            }
+        } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {
+            LockdownReminderNotificationHelper.createChannel(c);
+            UpdateNotificationManager.createChannel(c);
+            LockdownManager.reanchorQuickLockdownOnBoot(c);
+            AlarmScheduler.rescheduleDailyAlarms(c);
+            AlarmScheduler.rescheduleDailyUpdateCheck(c);
+            AlarmScheduler.scheduleSetupReminderIfNeeded(c);
+            if (LockdownManager.isLockdownActive(c)) {
+                AppMonitorService.checkImmediateForegroundLock(c);
+            }
+            if (UpdateManager.consumePendingUpdateSuccess(c)) {
+                UpdateNotificationManager.showUpdatedSuccess(c, UpdateManager.getCurrentVersionName(c));
+            }
+        } else if (AlarmScheduler.ACTION_DAILY_UPDATE_CHECK.equals(a)) {
+            final Context appContext = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+            final PendingResult pendingResult = goAsync();
+            final AtomicBoolean finished = new AtomicBoolean(false);
+            final Handler mainHandler = new Handler(Looper.getMainLooper());
+            final Runnable finishSafely = () -> {
+                if (finished.compareAndSet(false, true)) {
+                    try {
+                        pendingResult.finish();
+                    } catch (Exception ignored) { }
+                }
+            };
+            mainHandler.postDelayed(finishSafely, 45_000L);
+            try {
+                UpdateManager.checkForUpdate(appContext, (hasUpdate, latestVersion, releaseNotes) -> {
+                    try {
+                        if (hasUpdate
+                                && latestVersion != null
+                                && !latestVersion.trim().isEmpty()
+                                && !UpdateManager.isVersionNotified(appContext, latestVersion)) {
+                            if (UpdateNotificationManager.showNewVersionAvailable(appContext, latestVersion)) {
+                                UpdateManager.markVersionNotified(appContext, latestVersion);
+                            }
+                        }
+                    } finally {
+                        mainHandler.removeCallbacks(finishSafely);
+                        finishSafely.run();
+                    }
+                });
+            } catch (Throwable t) {
+                mainHandler.removeCallbacks(finishSafely);
+                finishSafely.run();
+            }
+        } else if (AlarmScheduler.ACTION_SETUP_REMINDER.equals(a)) {
+            if (AlarmScheduler.markSetupReminderHandled(c) && !SettingsFragment.isAccessibilityEnabled(c)) {
+                UpdateNotificationManager.showSetupReminder(c);
             }
         } else if (Intent.ACTION_TIME_CHANGED.equals(a)
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(a)) {

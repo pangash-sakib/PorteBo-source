@@ -11,6 +11,7 @@ import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.model.DailyRoutine;
 import com.sakib.portebo.model.ExamItem;
+import com.sakib.portebo.ui.SettingsFragment;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -20,14 +21,117 @@ import org.json.JSONObject;
 
 public final class AlarmScheduler {
     public static final String ACTION_LOCKDOWN_REMINDER = "com.sakib.portebo.LOCKDOWN_REMINDER";
+    public static final String ACTION_DAILY_UPDATE_CHECK = "com.sakib.portebo.DAILY_UPDATE_CHECK";
+    public static final String ACTION_SETUP_REMINDER = "com.sakib.portebo.SETUP_REMINDER";
     private static final long REMINDER_LEAD_MS = 5L * 60_000L;
+    private static final long SETUP_REMINDER_DELAY_MS = 60L * 60_000L;
     private static final int REQ_DAILY_ALARM = 8001;
     private static final int REQ_DAILY_REMINDER = 8002;
+    private static final int REQ_DAILY_UPDATE_CHECK = 8010;
+    private static final int REQ_SETUP_REMINDER = 8011;
     private static final int REQ_EXAM_ALARM_BASE = 9000;
     private static final int REQ_EXAM_REMINDER_BASE = 10000;
     private static final int MAX_EXAM_SLOTS = 1000;
+    private static final String PREFS_REMINDER_STATE = "portebo_update_prefs";
+    private static final String KEY_SETUP_REMINDER_DONE = "setup_reminder_done";
+    private static final String KEY_SETUP_REMINDER_AT_MS = "setup_reminder_at_ms";
 
     private AlarmScheduler() { }
+
+    public static void scheduleDailyUpdateCheck(Context c) {
+        scheduleDailyUpdateCheck(c, false);
+    }
+
+    public static void rescheduleDailyUpdateCheck(Context c) {
+        scheduleDailyUpdateCheck(c, true);
+    }
+
+    private static void scheduleDailyUpdateCheck(Context c, boolean force) {
+        if (c == null) return;
+        Context appContext = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+        AlarmManager am = (AlarmManager) appContext.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        Intent intent = new Intent(appContext, BootReceiver.class).setAction(ACTION_DAILY_UPDATE_CHECK);
+        if (!force) {
+            PendingIntent existing = PendingIntent.getBroadcast(
+                    appContext,
+                    REQ_DAILY_UPDATE_CHECK,
+                    intent,
+                    PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE
+            );
+            if (existing != null) {
+                return;
+            }
+        }
+        PendingIntent pi = PendingIntent.getBroadcast(
+                appContext,
+                REQ_DAILY_UPDATE_CHECK,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        long triggerElapsed = SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_DAY;
+        am.setInexactRepeating(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                triggerElapsed,
+                AlarmManager.INTERVAL_DAY,
+                pi
+        );
+    }
+
+    public static void scheduleSetupReminderIfNeeded(Context c) {
+        if (c == null) return;
+        Context appContext = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+        SharedPreferences prefs = appContext.getSharedPreferences(PREFS_REMINDER_STATE, Context.MODE_PRIVATE);
+        if (prefs.getBoolean(KEY_SETUP_REMINDER_DONE, false)) {
+            return;
+        }
+        long targetAtWallMs = prefs.getLong(KEY_SETUP_REMINDER_AT_MS, 0L);
+        long nowWallMs = System.currentTimeMillis();
+        if (targetAtWallMs <= 0L) {
+            if (SettingsFragment.isAccessibilityEnabled(appContext)) {
+                prefs.edit().putBoolean(KEY_SETUP_REMINDER_DONE, true).apply();
+                return;
+            }
+            targetAtWallMs = nowWallMs + SETUP_REMINDER_DELAY_MS;
+            prefs.edit().putLong(KEY_SETUP_REMINDER_AT_MS, targetAtWallMs).apply();
+        }
+        AlarmManager am = (AlarmManager) appContext.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        Intent intent = new Intent(appContext, BootReceiver.class).setAction(ACTION_SETUP_REMINDER);
+        PendingIntent existing = PendingIntent.getBroadcast(
+                appContext,
+                REQ_SETUP_REMINDER,
+                intent,
+                PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE
+        );
+        if (existing != null) {
+            return;
+        }
+        PendingIntent pi = PendingIntent.getBroadcast(
+                appContext,
+                REQ_SETUP_REMINDER,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        long remainingMs = Math.max(0L, targetAtWallMs - nowWallMs);
+        long triggerElapsed = SystemClock.elapsedRealtime() + remainingMs;
+        if (Build.VERSION.SDK_INT >= 23) {
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerElapsed, pi);
+        } else {
+            am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerElapsed, pi);
+        }
+    }
+
+    public static boolean markSetupReminderHandled(Context c) {
+        if (c == null) return false;
+        Context appContext = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+        SharedPreferences prefs = appContext.getSharedPreferences(PREFS_REMINDER_STATE, Context.MODE_PRIVATE);
+        if (prefs.getBoolean(KEY_SETUP_REMINDER_DONE, false)) {
+            return false;
+        }
+        prefs.edit().putBoolean(KEY_SETUP_REMINDER_DONE, true).commit();
+        return true;
+    }
 
     public static void scheduleDaily(Context c, String start, String end) {
         DailyRoutine routine = PrefsManager.getDailyRoutine(c);

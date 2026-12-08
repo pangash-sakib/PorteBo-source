@@ -52,4 +52,15 @@
     <string name="lockdown_reminder_scheduled_title">Scheduled Lockdown ৫ মিনিট পর শুরু হবে</string>
     <string name="lockdown_reminder_body">খুলতে ট্যাপ করো</string>
     <string name="routine_saved_starts_in">সেভ হয়েছে। %1$s পর শুরু হবে</string>
+    <string name="update_channel_name">আপডেট</string>
+    <string name="update_channel_desc">নতুন ভার্সন এলে বা আপডেট ইনস্টল হলে জানায়</string>
+    <string name="update_available_notif_title">নতুন ভার্সন %1$s পাওয়া গেছে</string>
+    <string name="update_available_notif_subtext">নতুন কী আছে তা Notification-এ দেখো</string>
+    <string name="update_available_notif_body">রিলিজ নোট দেখতে ও আপডেট করতে ট্যাপ করো</string>
+    <string name="update_installed_notif_title">v%1$s-এ আপডেট হয়েছে</string>
+    <string name="update_installed_notif_body">খুলতে ট্যাপ করো</string>
+    <string name="setup_reminder_channel_name">সেটআপ রিমাইন্ডার</string>
+    <string name="setup_reminder_channel_desc">Accessibility অনুমতি চালু না থাকলে একবার মনে করিয়ে দেয়</string>
+    <string name="setup_reminder_notif_title">Porte Bo! সেটআপ সম্পূর্ণ করো</string>
+    <string name="setup_reminder_notif_body">Lockdown ঠিকমতো কাজ করতে Accessibility Service চালু করো।</string>
 </resources>
