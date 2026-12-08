@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat;
 
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
+import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 
 import java.util.Locale;
@@ -147,6 +148,7 @@ public final class ThemedTimePickerDialog {
         });
 
         AlertDialog dialog = new AlertDialog.Builder(context).setView(view).create();
+        AnimUtils.attachPress(btnToggleManual, tvHourTile, tvMinuteTile, tvAm, tvPm, btnCancel, btnOk);
         btnCancel.setOnClickListener(v -> dialog.dismiss());
         btnOk.setOnClickListener(v -> {
             if (manualMode[0]) {

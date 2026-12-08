@@ -7,7 +7,6 @@ import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.PathInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -359,16 +358,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             h.indicator.setLayoutParams(lp);
         }
         float x = ix * w;
-        h.indicator.animate().cancel();
-        if (AnimUtils.areAnimationsEnabled(c)) {
-            h.indicator.animate()
-                    .translationX(x)
-                    .setDuration(220)
-                    .setInterpolator(new PathInterpolator(0.25f, 0.1f, 0.25f, 1f))
-                    .start();
-        } else {
-            h.indicator.setTranslationX(x);
-        }
+        AnimUtils.animateX(h.indicator, x, 220L);
         color(h, t);
         h.quota.setVisibility(t == AppItem.Tier.GREYLIST ? View.VISIBLE : View.GONE);
         h.quotaValue.setText(formatMinutes(a.getQuotaSeconds() / 60));

@@ -14,6 +14,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.sakib.portebo.R;
+import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.util.BengaliDateFormat;
 
@@ -157,6 +158,7 @@ public final class GuardianAccessController {
                 .setView(content, 0, 0, 0, 0)
                 .setNegativeButton(LanguageManager.text(activity, "Close", "বন্ধ"), null)
                 .create();
+        AnimUtils.attachPress(changePin, toggle, lockNow);
 
         changePin.setOnClickListener(v -> {
             if (!requireSessionOrClose(dialog)) return;

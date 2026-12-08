@@ -29,6 +29,7 @@ import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.service.AppMonitorService;
 import com.sakib.portebo.ui.adapter.ExamAdapter;
+import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -134,6 +135,7 @@ public class RoutineFragment extends Fragment {
             snackbar.show();
         });
         addExamBtn.setOnClickListener(v -> showAdd());
+        AnimUtils.attachPress(saveRoutineBtn, lock1hBtn, lock2hBtn, lock4hBtn, addExamBtn, start, end);
         applyBrandingAndCopy();
         applyAccess();
         return rootView;
@@ -241,6 +243,7 @@ public class RoutineFragment extends Fragment {
                 cal.get(Calendar.MONTH),
                 cal.get(Calendar.DAY_OF_MONTH)
         );
+        AnimUtils.prepareDialogEntrance(dp.getWindow(), requireContext());
         dp.show();
     }
 
@@ -418,6 +421,7 @@ public class RoutineFragment extends Fragment {
         p7.setOnClickListener(v -> { selectedDays[0] = 7; autoFillExamEnd.run(); });
 
         AlertDialog dialog = new AlertDialog.Builder(requireContext()).setView(form).create();
+        AnimUtils.attachPress(startDateEt, startTimeEt, endDateEt, endTimeEt, p1, p3, p7, saveBtn);
         saveBtn.setOnClickListener(view -> {
             if (!canEdit()) return;
             String name = subject.getText().toString().trim();

@@ -15,7 +15,6 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
-import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -229,6 +228,7 @@ public class MainActivity extends PaletteActivity {
         dismissBtn.setAllCaps(false);
         dismissBtn.setText(LanguageManager.text(this, "Dismiss", "বাদ দাও"));
         ThemePaletteManager.applyNeutralOutline(dismissBtn, 14);
+        AnimUtils.attachPress(installBtn, dismissBtn);
         LinearLayout.LayoutParams dismissLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ThemePaletteManager.dpToPx(this, 42)
@@ -309,7 +309,11 @@ public class MainActivity extends PaletteActivity {
         }
         recreatingForTheme = true;
         super.recreate();
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+        if (AnimUtils.areAnimationsEnabled(this)) {
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+        } else {
+            overridePendingTransition(0, 0);
+        }
     }
 
     public void recreateSmoothly() {
@@ -325,14 +329,17 @@ public class MainActivity extends PaletteActivity {
         };
         for (int index = 0; index < navigationIds.length; index++) {
             final int tabIndex = index;
-            findViewById(navigationIds[index]).setOnClickListener(view ->
-                    AnimUtils.pressFeedback(view, () -> switchFragment(tabIndex))
-            );
+            View tab = findViewById(navigationIds[index]);
+            AnimUtils.attachPress(tab);
+            tab.setOnClickListener(view -> switchFragment(tabIndex));
         }
-        bell.setOnClickListener(view ->
-                AnimUtils.pressFeedback(view, () ->
-                        startActivity(new Intent(this, NotificationsActivity.class)))
-        );
+        AnimUtils.attachPress(bell);
+        bell.setOnClickListener(view -> {
+            startActivity(new Intent(this, NotificationsActivity.class));
+            if (!AnimUtils.areAnimationsEnabled(this)) {
+                overridePendingTransition(0, 0);
+            }
+        });
     }
 
     private Fragment create(int index) {
@@ -370,10 +377,14 @@ public class MainActivity extends PaletteActivity {
     }
 
     private void showTab(int index, boolean animate) {
+        boolean forward = index >= currentTab;
         FragmentManager manager = getSupportFragmentManager();
         FragmentTransaction transaction = manager.beginTransaction().setReorderingAllowed(true);
         if (animate && AnimUtils.areAnimationsEnabled(this)) {
-            transaction.setCustomAnimations(R.anim.slide_in_right, R.anim.slide_out_left);
+            transaction.setCustomAnimations(
+                    forward ? R.anim.slide_in_right : R.anim.slide_in_left,
+                    forward ? R.anim.slide_out_left : R.anim.slide_out_right
+            );
         }
         for (int tabIndex = 0; tabIndex < 4; tabIndex++) {
             Fragment fragment = manager.findFragmentByTag(tag(tabIndex));
@@ -409,13 +420,10 @@ public class MainActivity extends PaletteActivity {
                 indicator.requestLayout();
             }
             float x = tabWidth * index + (tabWidth - pillWidth) / 2f;
-            if (animate && AnimUtils.areAnimationsEnabled(this)) {
-                indicator.animate()
-                        .translationX(x)
-                        .setDuration(220)
-                        .setInterpolator(new PathInterpolator(0.25f, 0.1f, 0.25f, 1f))
-                        .start();
+            if (animate) {
+                AnimUtils.animateX(indicator, x, 240L);
             } else {
+                indicator.animate().cancel();
                 indicator.setTranslationX(x);
             }
         });

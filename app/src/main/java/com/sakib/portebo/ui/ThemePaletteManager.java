@@ -24,6 +24,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.sakib.portebo.R;
+import com.sakib.portebo.util.AnimUtils;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -632,6 +633,7 @@ public final class ThemePaletteManager {
         final Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(R.drawable.bg_dialog_rounded);
+            AnimUtils.prepareDialogEntrance(window, context);
             View decor = window.getDecorView();
             if (decor != null) {
                 decor.setClipToOutline(true);

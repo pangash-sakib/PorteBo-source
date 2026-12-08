@@ -99,6 +99,11 @@ public class SettingsFragment extends Fragment {
         setupDevTools();
         setupAboutAndFeedback(v);
         setupUpdateCheck();
+        AnimUtils.attachPress(
+                eyeComfortBtn, themeToggle, englishBtn, banglaBtn, chooseColorBtn,
+                allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn,
+                devDebugBtn, devLogoutBtn, collapseAboutBtn, sendFeedbackBtn, checkUpdatesBtn, versionPill
+        );
         applyBrandingAndCopy();
         refreshPermissionStatus();
         refreshAccess();
@@ -231,24 +236,10 @@ public class SettingsFragment extends Fragment {
         languageSwitching = true;
         PrefsManager.setLanguage(language);
         updateLanguageButtons();
-        selectedButton.animate()
-                .scaleX(0.94f)
-                .scaleY(0.94f)
-                .setDuration(90L)
-                .withEndAction(() -> selectedButton.animate()
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setDuration(110L)
-                        .withEndAction(() -> {
-                            languageSwitching = false;
-                            if (getActivity() instanceof MainActivity) {
-                                ((MainActivity) getActivity()).recreateSmoothly();
-                            } else if (isAdded()) {
-                                requireActivity().recreate();
-                            }
-                        })
-                        .start())
-                .start();
+        AnimUtils.pressFeedback(selectedButton, () -> {
+            languageSwitching = false;
+            recreateHostingActivity();
+        });
     }
 
     private void setupColorPicker() {
@@ -260,6 +251,13 @@ public class SettingsFragment extends Fragment {
                 recreateHostingActivity();
             });
         });
+    }
+
+    private static View cardTargetForHeader(View header) {
+        if (header.getParent() instanceof View && ((View) header.getParent()).getParent() instanceof View) {
+            return (View) ((View) header.getParent()).getParent();
+        }
+        return header;
     }
 
     private void recreateHostingActivity() {
@@ -301,6 +299,7 @@ public class SettingsFragment extends Fragment {
         updateChevronContentDescription(messagesChevron, messagesExpanded);
         View header = root.findViewById(R.id.rowMessagesHeader);
         if (header != null) {
+            AnimUtils.attachPress(header, cardTargetForHeader(header));
             header.setOnClickListener(v -> {
                 messagesExpanded = !messagesExpanded;
                 messagesAnimator = setSectionExpanded(messagesExpandedLayout, messagesChevron, messagesExpanded, true, messagesAnimator);
@@ -356,7 +355,9 @@ public class SettingsFragment extends Fragment {
     private void setupAboutAndFeedback(View root) {
         aboutAnimator = setSectionExpanded(aboutExpandedLayout, aboutChevron, aboutExpanded, false, aboutAnimator);
         updateChevronContentDescription(aboutChevron, aboutExpanded);
-        root.findViewById(R.id.rowAboutHeader).setOnClickListener(v -> {
+        View aboutHeader = root.findViewById(R.id.rowAboutHeader);
+        AnimUtils.attachPress(aboutHeader, cardTargetForHeader(aboutHeader));
+        aboutHeader.setOnClickListener(v -> {
             aboutExpanded = !aboutExpanded;
             aboutAnimator = setSectionExpanded(aboutExpandedLayout, aboutChevron, aboutExpanded, true, aboutAnimator);
             updateChevronContentDescription(aboutChevron, aboutExpanded);
@@ -844,6 +845,7 @@ public class SettingsFragment extends Fragment {
         AlertDialog dialog = new MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_PorteBo_Dialog)
                 .setView(root)
                 .create();
+        AnimUtils.attachPress(appInfoBtn, accBtn, closeBtn);
 
         appInfoBtn.setOnClickListener(v -> launchSettingsExternal(
                 context,
@@ -938,6 +940,7 @@ public class SettingsFragment extends Fragment {
                 .setView(view)
                 .setNegativeButton(LanguageManager.text(requireContext(), "Cancel", "বাতিল"), null)
                 .create();
+        AnimUtils.attachPress(messengerBtn, instagramBtn, emailBtn);
 
         messengerBtn.setOnClickListener(v -> {
             dialog.dismiss();
@@ -1065,6 +1068,7 @@ public class SettingsFragment extends Fragment {
         pb.setIndeterminateTintList(ColorStateList.valueOf(accent));
 
         AlertDialog dialog = new AlertDialog.Builder(requireContext()).setView(view).create();
+        AnimUtils.attachPress(btnLater, btnDownload, btnOpenRelease);
         btnLater.setOnClickListener(v -> dialog.dismiss());
         btnOpenRelease.setOnClickListener(v -> UpdateManager.openReleasePage(requireContext()));
         btnDownload.setOnClickListener(v -> {
@@ -1185,6 +1189,7 @@ public class SettingsFragment extends Fragment {
                 .setView(box)
                 .setNegativeButton(LanguageManager.text(requireContext(), "Close", "বন্ধ"), null)
                 .create();
+        AnimUtils.attachPress(copy, clear);
         copy.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {

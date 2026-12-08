@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat;
 
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
+import com.sakib.portebo.util.AnimUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -117,6 +118,7 @@ public final class ColorPickerDialog {
                 int iconSize = ThemePaletteManager.dpToPx(context, 16);
                 tile.addView(check, new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER));
 
+                AnimUtils.attachPress(tile);
                 solidSwatchTiles.add(tile);
                 solidSwatchChecks.add(check);
                 row.addView(tile, cp);
@@ -132,6 +134,7 @@ public final class ColorPickerDialog {
             for (int c = 0; c < 3; c++) {
                 ThemePaletteManager.GradientPreset gp = ThemePaletteManager.GRADIENT_PRESETS[r * 3 + c];
                 LinearLayout item = new LinearLayout(context);
+                AnimUtils.attachPress(item);
                 item.setOrientation(LinearLayout.VERTICAL);
                 item.setGravity(Gravity.CENTER);
                 int p = ThemePaletteManager.dpToPx(context, 5);
@@ -362,6 +365,7 @@ public final class ColorPickerDialog {
         });
 
         AlertDialog dialog = new AlertDialog.Builder(context).setView(v).create();
+        AnimUtils.attachPress(tabSolid, tabGrad, cardStart, cardEnd, swapBtn, dirDiag, dirHoriz, dirVert, cancelBtn, applyBtn);
         cancelBtn.setOnClickListener(clicked -> dialog.dismiss());
         applyBtn.setOnClickListener(clicked -> {
             if (gradientMode[0]) {

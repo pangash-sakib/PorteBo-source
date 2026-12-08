@@ -26,6 +26,7 @@ import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.ui.adapter.GreylistMonitorAdapter;
 import com.sakib.portebo.ui.adapter.HomeAppAdapter;
+import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -122,6 +123,7 @@ public class HomeFragment extends Fragment {
             greyExpanded = !greyExpanded;
             showGreyApps();
         });
+        AnimUtils.attachPress(toggleLockdown, previewStopButton, goToTiers, seeMore, greySeeMore);
 
         rvApps.setLayoutManager(new GridLayoutManager(requireContext(), 4));
         rvApps.setItemAnimator(null);

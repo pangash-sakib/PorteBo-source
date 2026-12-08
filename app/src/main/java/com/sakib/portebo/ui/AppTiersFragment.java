@@ -21,6 +21,7 @@ import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.ui.adapter.AppPickerAdapter;
 import com.sakib.portebo.ui.adapter.AppTierAdapter;
+import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import java.util.List;
 
@@ -61,6 +62,7 @@ public class AppTiersFragment extends Fragment {
         w.setOnClickListener(v -> selectTier(AppItem.Tier.WHITELIST));
         g.setOnClickListener(v -> selectTier(AppItem.Tier.GREYLIST));
         b.setOnClickListener(v -> selectTier(AppItem.Tier.BLACKLIST));
+        AnimUtils.attachPress(addAppButton, all, w, g, b);
 
         search.addTextChangedListener(new TextWatcher() {
             @Override
@@ -211,6 +213,7 @@ public class AppTiersFragment extends Fragment {
         });
 
         AlertDialog d = new AlertDialog.Builder(requireContext()).setView(v).create();
+        AnimUtils.attachPress(doneBtn);
         doneBtn.setOnClickListener(x -> d.dismiss());
         ThemePaletteManager.styleDialog(d, requireContext());
         d.show();
