@@ -51,6 +51,7 @@ public class MainActivity extends PaletteActivity {
     private GuardianAccessController guardianAccess;
     private int currentTab = 0;
     private boolean switching = false;
+    private boolean recreatingForTheme = false;
     private boolean restrictedDialogDismissed = false;
     private AlertDialog restrictedSettingsDialog;
     private AlertDialog pendingInstallDialog;
@@ -301,9 +302,18 @@ public class MainActivity extends PaletteActivity {
         }
     }
 
+    @Override
+    public void recreate() {
+        if (recreatingForTheme || isFinishing() || isDestroyed()) {
+            return;
+        }
+        recreatingForTheme = true;
+        super.recreate();
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+    }
+
     public void recreateSmoothly() {
         recreate();
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
     }
 
     private void setupTabs() {

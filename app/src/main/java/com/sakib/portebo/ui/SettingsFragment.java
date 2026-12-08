@@ -80,6 +80,7 @@ public class SettingsFragment extends Fragment {
     private boolean messagesExpanded = false;
     private boolean aboutExpanded = false;
     private boolean languageSwitching = false;
+    private boolean themeSwitching = false;
     private int versionTapCount = 0;
     private long firstTapMs = 0L;
     private ValueAnimator messagesAnimator, aboutAnimator;
@@ -197,12 +198,19 @@ public class SettingsFragment extends Fragment {
     private void setupThemeToggle() {
         themeToggle.setDarkMode(PrefsManager.isDarkMode());
         themeToggle.setOnClickListener(view -> {
+            if (themeSwitching || languageSwitching) return;
+            themeSwitching = true;
             boolean nextDark = !PrefsManager.isDarkMode();
             Runnable applyTheme = () -> {
+                if (!isAdded()) {
+                    themeSwitching = false;
+                    return;
+                }
                 PrefsManager.setDarkMode(nextDark);
                 AppCompatDelegate.setDefaultNightMode(
                         nextDark ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO
                 );
+                recreateHostingActivity();
             };
             if (AnimUtils.areAnimationsEnabled(requireContext())) {
                 themeToggle.animateToDarkMode(nextDark, applyTheme);
@@ -244,14 +252,22 @@ public class SettingsFragment extends Fragment {
     }
 
     private void setupColorPicker() {
-        chooseColorBtn.setOnClickListener(v ->
-                ColorPickerDialog.show(requireContext(), () -> {
-                    applyBrandingAndCopy();
-                    if (getActivity() instanceof MainActivity) {
-                        ((MainActivity) getActivity()).applyTopAndNavColors();
-                    }
-                })
-        );
+        chooseColorBtn.setOnClickListener(v -> {
+            if (themeSwitching || languageSwitching) return;
+            ColorPickerDialog.show(requireContext(), () -> {
+                if (themeSwitching || !isAdded()) return;
+                themeSwitching = true;
+                recreateHostingActivity();
+            });
+        });
+    }
+
+    private void recreateHostingActivity() {
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).recreateSmoothly();
+        } else if (isAdded()) {
+            requireActivity().recreate();
+        }
     }
 
     private void setupPermissions() {
