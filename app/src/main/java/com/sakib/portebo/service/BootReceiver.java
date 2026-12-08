@@ -16,6 +16,7 @@ public class BootReceiver extends BroadcastReceiver {
         String a = i.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(a)
                 || "android.intent.action.QUICKBOOT_POWERON".equals(a)) {
+            LockdownReminderNotificationHelper.createChannel(c);
             LockdownManager.reanchorQuickLockdownOnBoot(c);
             AlarmScheduler.rescheduleDailyAlarms(c);
             if (LockdownManager.isLockdownActive(c)) {
@@ -30,6 +31,11 @@ public class BootReceiver extends BroadcastReceiver {
             new Thread(() -> AppTierManager.reconcileWithInstalledApps(c), "portebo-package-refresh").start();
         } else if ("com.sakib.portebo.DAILY_ROUTINE".equals(a)
                 || "com.sakib.portebo.EXAM_ROUTINE".equals(a)) {
+            if ("com.sakib.portebo.DAILY_ROUTINE".equals(a)) {
+                LockdownReminderNotificationHelper.cancelDailyReminder(c);
+            } else {
+                LockdownReminderNotificationHelper.cancelScheduledReminders(c);
+            }
             int durationMinutes = i.getIntExtra("duration", 240);
             long activeEnd = LockdownManager.getLockdownEndTimestamp(c);
             if (activeEnd > trustedNow) {

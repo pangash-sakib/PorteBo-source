@@ -19,6 +19,14 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class AlarmScheduler {
+    public static final String ACTION_LOCKDOWN_REMINDER = "com.sakib.portebo.LOCKDOWN_REMINDER";
+    private static final long REMINDER_LEAD_MS = 5L * 60_000L;
+    private static final int REQ_DAILY_ALARM = 8001;
+    private static final int REQ_DAILY_REMINDER = 8002;
+    private static final int REQ_EXAM_ALARM_BASE = 9000;
+    private static final int REQ_EXAM_REMINDER_BASE = 10000;
+    private static final int MAX_EXAM_SLOTS = 1000;
+
     private AlarmScheduler() { }
 
     public static void scheduleDaily(Context c, String start, String end) {
@@ -28,9 +36,40 @@ public final class AlarmScheduler {
 
     public static void scheduleDaily(Context c, String start, String end, String timezoneId) {
         if (c == null) return;
+        cancelDailyReminder(c);
         try {
             long trustedNow = PrefsManager.syncClockAndGetTrustedNow(c);
             int[] a = parse(start), b = parse(end);
+            long startTrustedMs = getNextDailyStartMillis(c, start, timezoneId, trustedNow);
+            if (startTrustedMs <= 0L) return;
+            int duration = (b[0] * 60 + b[1]) - (a[0] * 60 + a[1]);
+            if (duration <= 0) duration += 1440;
+            Intent i = new Intent(c, BootReceiver.class)
+                    .setAction("com.sakib.portebo.DAILY_ROUTINE")
+                    .putExtra("duration", duration);
+            schedule(c, i, REQ_DAILY_ALARM, startTrustedMs, trustedNow);
+            if (startTrustedMs - trustedNow >= REMINDER_LEAD_MS) {
+                Intent reminder = buildReminderIntent(
+                        c,
+                        true,
+                        "",
+                        startTrustedMs,
+                        LockdownReminderNotificationHelper.DAILY_NOTIFICATION_ID,
+                        null
+                );
+                schedule(c, reminder, REQ_DAILY_REMINDER, startTrustedMs - REMINDER_LEAD_MS, trustedNow);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    public static long getNextDailyStartMillis(Context c, String start, String timezoneId) {
+        if (c == null) return 0L;
+        return getNextDailyStartMillis(c, start, timezoneId, PrefsManager.syncClockAndGetTrustedNow(c));
+    }
+
+    private static long getNextDailyStartMillis(Context c, String start, String timezoneId, long trustedNow) {
+        try {
+            int[] a = parse(start);
             TimeZone tz = TimeZone.getTimeZone(safeTzId(timezoneId));
             Calendar now = Calendar.getInstance(tz);
             now.setTimeInMillis(trustedNow);
@@ -42,13 +81,22 @@ public final class AlarmScheduler {
             if (when.getTimeInMillis() <= trustedNow) {
                 when.add(Calendar.DAY_OF_YEAR, 1);
             }
-            int duration = (b[0] * 60 + b[1]) - (a[0] * 60 + a[1]);
-            if (duration <= 0) duration += 1440;
-            Intent i = new Intent(c, BootReceiver.class)
-                    .setAction("com.sakib.portebo.DAILY_ROUTINE")
-                    .putExtra("duration", duration);
-            schedule(c, i, 8001, when.getTimeInMillis(), trustedNow);
-        } catch (Exception ignored) { }
+            return when.getTimeInMillis();
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
+    public static void cancelDailyReminder(Context c) {
+        if (c == null) return;
+        cancelAlarm(c, new Intent(c, LockdownReminderReceiver.class).setAction(ACTION_LOCKDOWN_REMINDER), REQ_DAILY_REMINDER);
+        LockdownReminderNotificationHelper.cancelDailyReminder(c);
+    }
+
+    public static void cancelDailyAlarms(Context c) {
+        if (c == null) return;
+        cancelAlarm(c, new Intent(c, BootReceiver.class).setAction("com.sakib.portebo.DAILY_ROUTINE"), REQ_DAILY_ALARM);
+        cancelDailyReminder(c);
     }
 
     public static void scheduleExams(Context c, List<ExamItem> schedules) {
@@ -73,16 +121,24 @@ public final class AlarmScheduler {
 
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
             if (am != null) {
-                for (int old = 9000; old < 10000; old++) {
+                for (int old = 0; old < MAX_EXAM_SLOTS; old++) {
                     Intent prior = new Intent(c, BootReceiver.class).setAction("com.sakib.portebo.EXAM_ROUTINE");
                     PendingIntent pending = PendingIntent.getBroadcast(
-                            c, old, prior, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+                            c, REQ_EXAM_ALARM_BASE + old, prior, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
                     if (pending != null) {
                         am.cancel(pending);
                         pending.cancel();
                     }
+                    Intent priorReminder = new Intent(c, LockdownReminderReceiver.class).setAction(ACTION_LOCKDOWN_REMINDER);
+                    PendingIntent pendingReminder = PendingIntent.getBroadcast(
+                            c, REQ_EXAM_REMINDER_BASE + old, priorReminder, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+                    if (pendingReminder != null) {
+                        am.cancel(pendingReminder);
+                        pendingReminder.cancel();
+                    }
                 }
             }
+            LockdownReminderNotificationHelper.cancelScheduledReminders(c);
 
             long trustedNow = PrefsManager.syncClockAndGetTrustedNow(c);
             boolean anyActiveNow = false;
@@ -100,14 +156,58 @@ public final class AlarmScheduler {
                         .putExtra("examId", item.getId());
                 if (startMs <= trustedNow) {
                     anyActiveNow = true;
-                } else {
-                    schedule(c, i, 9000 + n, startMs, trustedNow);
+                } else if (n < MAX_EXAM_SLOTS) {
+                    schedule(c, i, REQ_EXAM_ALARM_BASE + n, startMs, trustedNow);
+                    if (startMs - trustedNow >= REMINDER_LEAD_MS) {
+                        Intent reminder = buildReminderIntent(
+                                c,
+                                false,
+                                item.getSubject(),
+                                startMs,
+                                LockdownReminderNotificationHelper.SCHEDULED_NOTIFICATION_BASE + n,
+                                item.getId()
+                        );
+                        schedule(c, reminder, REQ_EXAM_REMINDER_BASE + n, startMs - REMINDER_LEAD_MS, trustedNow);
+                    }
                 }
             }
             if (anyActiveNow && LockdownManager.isLockdownActive(c)) {
                 AppMonitorService.checkImmediateForegroundLock(c);
             }
         } catch (Exception ignored) { }
+    }
+
+    private static Intent buildReminderIntent(
+            Context c,
+            boolean isDaily,
+            String subject,
+            long startMs,
+            int notifId,
+            String examId
+    ) {
+        Intent intent = new Intent(c, LockdownReminderReceiver.class)
+                .setAction(ACTION_LOCKDOWN_REMINDER)
+                .putExtra("isDaily", isDaily)
+                .putExtra("startMs", startMs)
+                .putExtra("notifId", notifId);
+        if (subject != null) {
+            intent.putExtra("subject", subject);
+        }
+        if (examId != null) {
+            intent.putExtra("examId", examId);
+        }
+        return intent;
+    }
+
+    private static void cancelAlarm(Context c, Intent intent, int request) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        PendingIntent pending = PendingIntent.getBroadcast(
+                c, request, intent, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        if (pending != null) {
+            am.cancel(pending);
+            pending.cancel();
+        }
     }
 
     private static void schedule(Context c, Intent i, int request, long atTrustedMs, long trustedNow) {
@@ -118,7 +218,9 @@ public final class AlarmScheduler {
         long delayMs = Math.max(0L, atTrustedMs - trustedNow);
         long triggerElapsed = SystemClock.elapsedRealtime() + delayMs;
         try {
-            if (Build.VERSION.SDK_INT >= 23) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerElapsed, pi);
+            } else if (Build.VERSION.SDK_INT >= 23) {
                 am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerElapsed, pi);
             } else {
                 am.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerElapsed, pi);
@@ -216,6 +318,8 @@ public final class AlarmScheduler {
         DailyRoutine routine = PrefsManager.getDailyRoutine(c);
         if (routine.isEnabled()) {
             scheduleDaily(c, routine.getStartTime(), routine.getEndTime(), routine.getTimezoneId());
+        } else {
+            cancelDailyAlarms(c);
         }
         SharedPreferences p = c.getApplicationContext().getSharedPreferences("routine_data", Context.MODE_PRIVATE);
         try {

@@ -19,6 +19,7 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.snackbar.Snackbar;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.lockdown.LockdownManager;
@@ -94,11 +95,39 @@ public class RoutineFragment extends Fragment {
             if (LockdownManager.isLockdownActive(requireContext())) {
                 AppMonitorService.checkImmediateForegroundLock(requireContext());
             }
-            Toast.makeText(
-                    requireContext(),
-                    LanguageManager.text(requireContext(), "Daily routine saved.", "Routine Save হয়েছে।"),
-                    Toast.LENGTH_SHORT
-            ).show();
+            long startMs = AlarmScheduler.getNextDailyStartMillis(requireContext(), from, tzId);
+            long trustedNow = PrefsManager.syncClockAndGetTrustedNow(requireContext());
+            String snackText;
+            if (startMs > trustedNow) {
+                long totalMins = Math.max(1L, (startMs - trustedNow + 59_999L) / 60_000L);
+                long hours = totalMins / 60L;
+                long mins = totalMins % 60L;
+                String durationText;
+                if (!LanguageManager.isBangla(requireContext())) {
+                    if (hours > 0L && mins > 0L) durationText = hours + "h " + mins + "m";
+                    else if (hours > 0L) durationText = hours + "h";
+                    else durationText = mins + "m";
+                } else {
+                    if (hours > 0L && mins > 0L) {
+                        durationText = BengaliDateFormat.toBengaliDigits(hours + " ঘণ্টা " + mins + " মিনিট");
+                    } else if (hours > 0L) {
+                        durationText = BengaliDateFormat.toBengaliDigits(hours + " ঘণ্টা");
+                    } else {
+                        durationText = BengaliDateFormat.toBengaliDigits(mins + " মিনিট");
+                    }
+                }
+                snackText = getString(R.string.routine_saved_starts_in, durationText);
+            } else {
+                snackText = LanguageManager.text(requireContext(), "Daily routine saved.", "Routine Save হয়েছে।");
+            }
+            Snackbar snackbar = Snackbar.make(rootView, snackText, Snackbar.LENGTH_LONG);
+            if (getActivity() != null) {
+                View nav = getActivity().findViewById(R.id.floatingNavContainer);
+                if (nav != null) {
+                    snackbar.setAnchorView(nav);
+                }
+            }
+            snackbar.show();
         });
         addExamBtn.setOnClickListener(v -> showAdd());
         applyBrandingAndCopy();

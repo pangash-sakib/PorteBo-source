@@ -47,4 +47,10 @@
     <string name="update_download_in_progress">An update download is already in progress.</string>
     <string name="btn_open_release_page">Open release page</string>
     <string name="error_no_browser_release_page">No browser app found to open the release page.</string>
+    <string name="lockdown_reminder_channel_name">Lockdown reminders</string>
+    <string name="lockdown_reminder_channel_desc">Alerts 5 minutes before a daily or scheduled lockdown starts</string>
+    <string name="lockdown_reminder_daily_title">Daily lockdown starts in 5 minutes</string>
+    <string name="lockdown_reminder_scheduled_title">Scheduled lockdown starts in 5 minutes</string>
+    <string name="lockdown_reminder_body">Tap to open Porte Bo!</string>
+    <string name="routine_saved_starts_in">Saved. Starts in %1$s</string>
 </resources>

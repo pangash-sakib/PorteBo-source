@@ -46,4 +46,10 @@
     <string name="update_download_in_progress">একটি Update ইতিমধ্যে ডাউনলোড হচ্ছে।</string>
     <string name="btn_open_release_page">রিলিজ পেজ খুলুন</string>
     <string name="error_no_browser_release_page">রিলিজ পেজ খোলার জন্য কোনো ব্রাউজার পাওয়া যায়নি।</string>
+    <string name="lockdown_reminder_channel_name">Lockdown রিমাইন্ডার</string>
+    <string name="lockdown_reminder_channel_desc">ডেইলি বা Scheduled Lockdown শুরু হওয়ার ৫ মিনিট আগে মনে করিয়ে দেয়</string>
+    <string name="lockdown_reminder_daily_title">ডেইলি Lockdown ৫ মিনিট পর শুরু হবে</string>
+    <string name="lockdown_reminder_scheduled_title">Scheduled Lockdown ৫ মিনিট পর শুরু হবে</string>
+    <string name="lockdown_reminder_body">খুলতে ট্যাপ করো</string>
+    <string name="routine_saved_starts_in">সেভ হয়েছে। %1$s পর শুরু হবে</string>
 </resources>
