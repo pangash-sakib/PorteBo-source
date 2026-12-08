@@ -130,6 +130,10 @@ public final class MessageManager {
     }
 
     public static void refreshReleases(Context c) {
+        refreshReleases(c, false);
+    }
+
+    public static void refreshReleases(Context c, boolean force) {
         if (c == null) return;
         Context appContext = c.getApplicationContext() != null ? c.getApplicationContext() : c;
         IO.execute(() -> {
@@ -137,7 +141,7 @@ public final class MessageManager {
             long now = System.currentTimeMillis();
             long lastRefresh = pref.getLong(KEY_LAST_REFRESH_MS, 0L);
             List<MessageItem> currentHistory = getHistory(appContext);
-            if (!currentHistory.isEmpty() && lastRefresh > 0L && now >= lastRefresh && (now - lastRefresh) < REFRESH_INTERVAL_MS) {
+            if (!force && !currentHistory.isEmpty() && lastRefresh > 0L && now >= lastRefresh && (now - lastRefresh) < REFRESH_INTERVAL_MS) {
                 return;
             }
 

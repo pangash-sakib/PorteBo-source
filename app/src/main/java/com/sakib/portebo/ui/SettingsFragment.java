@@ -522,11 +522,19 @@ public class SettingsFragment extends Fragment {
                 if (hasUpdate) {
                     showUpdateDialog(latestVersion, releaseNotes);
                 } else {
-                    Toast.makeText(
-                            requireContext(),
-                            LanguageManager.text(requireContext(), "You already have the latest version.", "তুমি লেটেস্ট Version ব্যবহার করছো।"),
-                            Toast.LENGTH_SHORT
-                    ).show();
+                    String checkError = UpdateManager.getLastCheckError();
+                    if (checkError != null && !checkError.isEmpty()) {
+                        String failureMessage = ("http_403".equals(checkError) || "http_429".equals(checkError))
+                                ? getString(R.string.update_check_failed_rate_limit)
+                                : getString(R.string.update_check_failed_connection);
+                        Toast.makeText(requireContext(), failureMessage, Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(
+                                requireContext(),
+                                LanguageManager.text(requireContext(), "You already have the latest version.", "তুমি লেটেস্ট Version ব্যবহার করছো।"),
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    }
                 }
             });
         });

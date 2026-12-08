@@ -31,6 +31,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class UpdateManager {
     public interface UpdateCallback {
@@ -65,6 +66,7 @@ public final class UpdateManager {
     private static final long RETRY_DELAY_MS = 2000L;
     private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final AtomicBoolean DOWNLOADING = new AtomicBoolean(false);
     private static volatile String apkUrl = "";
     private static volatile String lastCheckError = "";
 
@@ -248,6 +250,17 @@ public final class UpdateManager {
                     hasUpdate = true;
                     latestVersion = strippedTag;
                     releaseNotes = fetchReleaseNotesFromAtom(appContext, tagResult.tag);
+                    String expectedId = "release_" + tagResult.tag;
+                    boolean hasHistoryEntry = false;
+                    for (MessageManager.MessageItem item : MessageManager.getHistory(appContext)) {
+                        if (expectedId.equals(item.id)) {
+                            hasHistoryEntry = true;
+                            break;
+                        }
+                    }
+                    if (!hasHistoryEntry) {
+                        MessageManager.refreshReleases(appContext, true);
+                    }
                 }
                 long elapsedMs = System.currentTimeMillis() - startMs;
                 DebugLog.add("UpdateCheck: " + (hasUpdate ? "update_available" : "up_to_date")
@@ -477,9 +490,22 @@ public final class UpdateManager {
 
     public static void downloadAndInstall(Context context, String url, ProgressListener progressListener, ReleaseCallback callback) {
         Context appContext = context.getApplicationContext();
-        WeakReference<Activity> activityRef = new WeakReference<>(context instanceof Activity ? (Activity) context : null);
-        EXEC.execute(() -> {
+        if (!DOWNLOADING.compareAndSet(false, true)) {
             boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(appContext));
+            String busyMessage = bn
+                    ? "একটি Update ইতিমধ্যে ডাউনলোড হচ্ছে।"
+                    : "An update download is already in progress.";
+            MAIN.post(() -> {
+                if (callback != null) {
+                    callback.done(false, busyMessage, apkUrl);
+                }
+            });
+            return;
+        }
+        WeakReference<Activity> activityRef = new WeakReference<>(context instanceof Activity ? (Activity) context : null);
+        try {
+            EXEC.execute(() -> {
+                boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(appContext));
             boolean success = false;
             String message = bn ? "Update ফাইল ডাউনলোড করা যায়নি।" : "Could not download the update file.";
             HttpURLConnection connection = null;
@@ -653,19 +679,24 @@ public final class UpdateManager {
                     apkFile.delete();
                 }
             } finally {
-                if (connection != null) {
-                    connection.disconnect();
+                    if (connection != null) {
+                        connection.disconnect();
+                    }
+                    DOWNLOADING.set(false);
                 }
-            }
 
-            final boolean result = success;
-            final String resultMessage = message;
-            MAIN.post(() -> {
-                if (callback != null) {
-                    callback.done(result, resultMessage, apkUrl);
-                }
+                final boolean result = success;
+                final String resultMessage = message;
+                MAIN.post(() -> {
+                    if (callback != null) {
+                        callback.done(result, resultMessage, apkUrl);
+                    }
+                });
             });
-        });
+        } catch (Throwable t) {
+            DOWNLOADING.set(false);
+            throw t;
+        }
     }
 
     private static void notifyProgress(ProgressListener listener, int percent, String stage, String eta) {
