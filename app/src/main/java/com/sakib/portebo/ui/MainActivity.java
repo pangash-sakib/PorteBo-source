@@ -1,6 +1,8 @@
 package com.sakib.portebo.ui;
 
+import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
+import com.sakib.portebo.util.Haptics;
 
 import android.Manifest;
 import android.content.Intent;
@@ -315,9 +317,12 @@ public class MainActivity extends PaletteActivity {
         };
         for (int index = 0; index < navigationIds.length; index++) {
             final int tabIndex = index;
-            findViewById(navigationIds[index]).setOnClickListener(view ->
-                    AnimUtils.pressFeedback(view, () -> switchFragment(tabIndex))
-            );
+            findViewById(navigationIds[index]).setOnClickListener(view -> {
+                if (tabIndex != currentTab && !switching) {
+                    Haptics.tap(view);
+                }
+                AnimUtils.pressFeedback(view, () -> switchFragment(tabIndex));
+            });
         }
         bell.setOnClickListener(view ->
                 AnimUtils.pressFeedback(view, () ->

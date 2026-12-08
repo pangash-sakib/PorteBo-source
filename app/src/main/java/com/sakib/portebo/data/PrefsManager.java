@@ -251,6 +251,12 @@ public final class PrefsManager {
         if (prefs != null) prefs.edit().putBoolean("dark_mode", darkMode).apply();
     }
 
+    public static boolean isHapticsEnabled() { return prefs == null || prefs.getBoolean("haptics_enabled", true); }
+
+    public static void setHapticsEnabled(boolean enabled) {
+        if (prefs != null) prefs.edit().putBoolean("haptics_enabled", enabled).apply();
+    }
+
     public static boolean isDevModeEnabled() { return prefs != null && prefs.getBoolean("dev_mode_unlocked", false); }
 
     public static void setDevModeEnabled(boolean enabled) {

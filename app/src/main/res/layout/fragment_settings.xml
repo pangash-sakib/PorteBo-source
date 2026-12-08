@@ -107,7 +107,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="12dp"
-                    android:gravity="center_vertical"
+                    android:gravity="top|center_horizontal"
                     android:orientation="horizontal">
 
                     <ImageView
@@ -122,13 +122,32 @@
                         android:padding="12dp"
                         android:src="@drawable/ic_eye_comfort" />
 
-                    <com.sakib.portebo.ui.AnimatedThemeToggleView
-                        android:id="@+id/btnSettingsThemeToggle"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:background="@drawable/bg_pill_toggle"
-                        android:clickable="true"
-                        android:focusable="true" />
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
+
+                        <com.sakib.portebo.ui.AnimatedThemeToggleView
+                            android:id="@+id/btnSettingsThemeToggle"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="@drawable/bg_pill_toggle"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <ImageView
+                            android:id="@+id/btnSettingsHapticsToggle"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_pill_toggle"
+                            android:clickable="true"
+                            android:contentDescription="@string/haptics_toggle_on_desc"
+                            android:focusable="true"
+                            android:padding="12dp"
+                            android:src="@drawable/ic_haptics_on" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat;
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
 import com.sakib.portebo.util.BengaliDateFormat;
+import com.sakib.portebo.util.Haptics;
 
 import java.util.Locale;
 
@@ -77,10 +78,12 @@ public final class ThemedTimePickerDialog {
         refreshTiles.run();
 
         tvHourTile.setOnClickListener(v -> {
+            if (!dial.isSelectingHour()) Haptics.tap(v);
             dial.setSelectingHour(true);
             refreshTiles.run();
         });
         tvMinuteTile.setOnClickListener(v -> {
+            if (dial.isSelectingHour()) Haptics.tap(v);
             dial.setSelectingHour(false);
             refreshTiles.run();
         });
@@ -95,6 +98,7 @@ public final class ThemedTimePickerDialog {
         });
 
         btnToggleManual.setOnClickListener(v -> {
+            Haptics.tap(v);
             manualMode[0] = !manualMode[0];
             if (manualMode[0]) {
                 etHour.setText(String.format(Locale.US, "%02d", current[0]));
@@ -118,6 +122,7 @@ public final class ThemedTimePickerDialog {
                 current[0] = clampInt(etHour.getText().toString(), 0, 23, current[0]);
                 current[1] = clampInt(etMinute.getText().toString(), 0, 59, current[1]);
             }
+            Haptics.confirm(v);
             if (listener != null) {
                 listener.onTimePicked(current[0], current[1]);
             }

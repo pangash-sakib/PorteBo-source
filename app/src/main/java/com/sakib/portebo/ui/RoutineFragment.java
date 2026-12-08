@@ -30,6 +30,7 @@ import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.service.AppMonitorService;
 import com.sakib.portebo.ui.adapter.ExamAdapter;
 import com.sakib.portebo.util.BengaliDateFormat;
+import com.sakib.portebo.util.Haptics;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -86,12 +87,16 @@ public class RoutineFragment extends Fragment {
         lock2hBtn.setOnClickListener(v -> startLock(120));
         lock4hBtn.setOnClickListener(v -> startLock(240));
         saveRoutineBtn.setOnClickListener(v -> {
-            if (!canEdit()) return;
+            if (!canEdit()) {
+                Haptics.reject(v);
+                return;
+            }
             String from = start.getText().toString();
             String to = end.getText().toString();
             String tzId = TimeZone.getDefault().getID();
             PrefsManager.saveDailyRoutine(requireContext(), new DailyRoutine(true, from, to, tzId));
             AlarmScheduler.scheduleDaily(requireContext(), from, to, tzId);
+            Haptics.confirm(v);
             if (LockdownManager.isLockdownActive(requireContext())) {
                 AppMonitorService.checkImmediateForegroundLock(requireContext());
             }
@@ -380,25 +385,30 @@ public class RoutineFragment extends Fragment {
         });
 
         cbExamMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            Haptics.tap(buttonView);
             presetsLayout.setVisibility(isChecked ? View.VISIBLE : View.GONE);
             if (isChecked) {
                 autoFillExamEnd.run();
             }
         });
         form.findViewById(R.id.rowExamModeToggle).setOnClickListener(v -> cbExamMode.toggle());
-        p1.setOnClickListener(v -> { selectedDays[0] = 1; autoFillExamEnd.run(); });
-        p3.setOnClickListener(v -> { selectedDays[0] = 3; autoFillExamEnd.run(); });
-        p7.setOnClickListener(v -> { selectedDays[0] = 7; autoFillExamEnd.run(); });
+        p1.setOnClickListener(v -> { Haptics.tap(v); selectedDays[0] = 1; autoFillExamEnd.run(); });
+        p3.setOnClickListener(v -> { Haptics.tap(v); selectedDays[0] = 3; autoFillExamEnd.run(); });
+        p7.setOnClickListener(v -> { Haptics.tap(v); selectedDays[0] = 7; autoFillExamEnd.run(); });
 
         AlertDialog dialog = new AlertDialog.Builder(requireContext()).setView(form).create();
         saveBtn.setOnClickListener(view -> {
-            if (!canEdit()) return;
+            if (!canEdit()) {
+                Haptics.reject(view);
+                return;
+            }
             String name = subject.getText().toString().trim();
             String sDate = startDateEt.getText().toString().trim();
             String sTime = startTimeEt.getText().toString().trim();
             String eDate = endDateEt.getText().toString().trim();
             String eTime = endTimeEt.getText().toString().trim();
             if (name.isEmpty() || sDate.isEmpty() || eDate.isEmpty()) {
+                Haptics.reject(view);
                 Toast.makeText(
                         requireContext(),
                         LanguageManager.text(requireContext(), "Enter title, start, and end dates.", "নাম, Start এবং End তারিখ দাও।"),
@@ -407,6 +417,7 @@ public class RoutineFragment extends Fragment {
                 return;
             }
             if (parseDateTimeMs(eDate, eTime, tzId) <= parseDateTimeMs(sDate, sTime, tzId)) {
+                Haptics.reject(view);
                 Toast.makeText(
                         requireContext(),
                         LanguageManager.text(requireContext(), "End time must be after start time.", "End সময় অবশ্যই Start সময়ের পরে হতে হবে।"),
@@ -416,6 +427,7 @@ public class RoutineFragment extends Fragment {
             }
             exams.add(new ExamItem(UUID.randomUUID().toString(), name, sDate, sTime, eDate, eTime, cbExamMode.isChecked(), tzId));
             saveExams();
+            Haptics.confirm(view);
             adapter.notifyItemInserted(exams.size() - 1);
             dialog.dismiss();
         });

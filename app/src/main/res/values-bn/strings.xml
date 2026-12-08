@@ -63,4 +63,6 @@
     <string name="setup_reminder_channel_desc">Accessibility অনুমতি চালু না থাকলে একবার মনে করিয়ে দেয়</string>
     <string name="setup_reminder_notif_title">Porte Bo! সেটআপ সম্পূর্ণ করো</string>
     <string name="setup_reminder_notif_body">Lockdown ঠিকমতো কাজ করতে Accessibility Service চালু করো।</string>
+    <string name="haptics_toggle_on_desc">হ্যাপটিক ফিডব্যাক অন আছে, বন্ধ করতে ট্যাপ করো</string>
+    <string name="haptics_toggle_off_desc">হ্যাপটিক ফিডব্যাক অফ আছে, চালু করতে ট্যাপ করো</string>
 </resources>

@@ -27,6 +27,7 @@ import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.ui.adapter.GreylistMonitorAdapter;
 import com.sakib.portebo.ui.adapter.HomeAppAdapter;
 import com.sakib.portebo.util.BengaliDateFormat;
+import com.sakib.portebo.util.Haptics;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -97,6 +98,7 @@ public class HomeFragment extends Fragment {
 
         goToTiers.setOnClickListener(v -> {
             if (getActivity() instanceof MainActivity) {
+                Haptics.tap(v);
                 ((MainActivity) getActivity()).switchFragment(1);
             }
         });
@@ -106,19 +108,27 @@ public class HomeFragment extends Fragment {
         );
 
         toggleLockdown.setOnClickListener(v -> {
-            if (!ParentControlManager.requireEditAccess(requireContext())) return;
+            if (!ParentControlManager.requireEditAccess(requireContext())) {
+                Haptics.reject(v);
+                return;
+            }
             if (!LockdownManager.isLockdownActive(requireContext())) {
                 LockdownManager.startLockdown(requireContext(), 60);
+                Haptics.confirm(v);
+            } else {
+                Haptics.tap(v);
             }
             updateStatus();
         });
 
         seeMore.setOnClickListener(v -> {
+            Haptics.tap(v);
             expanded = !expanded;
             refreshApps();
         });
 
         greySeeMore.setOnClickListener(v -> {
+            Haptics.tap(v);
             greyExpanded = !greyExpanded;
             showGreyApps();
         });
