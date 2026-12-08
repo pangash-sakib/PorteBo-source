@@ -11,7 +11,6 @@ import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import com.sakib.portebo.R;
 import com.sakib.portebo.util.BengaliDateFormat;
-import com.sakib.portebo.util.Haptics;
 import java.util.Locale;
 
 public class ClockDialView extends View {
@@ -196,20 +195,12 @@ public class ClockDialView extends View {
         double angleDeg = Math.toDegrees(Math.atan2(dx, -dy));
         if (angleDeg < 0.0) angleDeg += 360.0;
 
-        boolean changed;
         if (selectingHour) {
             int step = ((int) Math.round(angleDeg / 30.0)) % 12;
             boolean inner = dist < radius * 0.63f;
-            int nextHour = inner ? (step == 0 ? 0 : 12 + step) : (step == 0 ? 12 : step);
-            changed = nextHour != hour;
-            hour = nextHour;
+            hour = inner ? (step == 0 ? 0 : 12 + step) : (step == 0 ? 12 : step);
         } else {
-            int nextMinute = ((int) Math.round(angleDeg / 6.0)) % 60;
-            changed = nextMinute != minute;
-            minute = nextMinute;
-        }
-        if (changed) {
-            Haptics.clockTick(this);
+            minute = ((int) Math.round(angleDeg / 6.0)) % 60;
         }
         invalidate();
         if (listener != null) {

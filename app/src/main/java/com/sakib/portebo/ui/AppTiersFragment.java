@@ -22,7 +22,6 @@ import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.ui.adapter.AppPickerAdapter;
 import com.sakib.portebo.ui.adapter.AppTierAdapter;
 import com.sakib.portebo.util.BengaliDateFormat;
-import com.sakib.portebo.util.Haptics;
 import java.util.List;
 
 public class AppTiersFragment extends Fragment {
@@ -50,8 +49,6 @@ public class AppTiersFragment extends Fragment {
         addAppButton.setOnClickListener(v -> {
             if (ParentControlManager.requireEditAccess(requireContext())) {
                 showPicker();
-            } else {
-                Haptics.reject(v);
             }
         });
 
@@ -60,22 +57,10 @@ public class AppTiersFragment extends Fragment {
         adapter = new AppTierAdapter(requireContext(), AppTierManager.getAllApps(), this::onTierChanged);
         list.setAdapter(adapter);
 
-        all.setOnClickListener(v -> {
-            if (selectedTier != null) Haptics.tap(v);
-            selectTier(null);
-        });
-        w.setOnClickListener(v -> {
-            if (selectedTier != AppItem.Tier.WHITELIST) Haptics.tap(v);
-            selectTier(AppItem.Tier.WHITELIST);
-        });
-        g.setOnClickListener(v -> {
-            if (selectedTier != AppItem.Tier.GREYLIST) Haptics.tap(v);
-            selectTier(AppItem.Tier.GREYLIST);
-        });
-        b.setOnClickListener(v -> {
-            if (selectedTier != AppItem.Tier.BLACKLIST) Haptics.tap(v);
-            selectTier(AppItem.Tier.BLACKLIST);
-        });
+        all.setOnClickListener(v -> selectTier(null));
+        w.setOnClickListener(v -> selectTier(AppItem.Tier.WHITELIST));
+        g.setOnClickListener(v -> selectTier(AppItem.Tier.GREYLIST));
+        b.setOnClickListener(v -> selectTier(AppItem.Tier.BLACKLIST));
 
         search.addTextChangedListener(new TextWatcher() {
             @Override

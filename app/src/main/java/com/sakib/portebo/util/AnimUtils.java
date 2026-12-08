@@ -2,6 +2,7 @@ package com.sakib.portebo.util;
 
 import android.content.Context;
 import android.provider.Settings;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
@@ -40,6 +41,7 @@ public class AnimUtils {
             if (onEnd != null) onEnd.run();
             return;
         }
+        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         view.animate()
             .scaleX(0.97f)
             .scaleY(0.97f)

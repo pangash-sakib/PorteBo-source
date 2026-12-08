@@ -16,7 +16,6 @@ import com.google.android.material.textfield.TextInputLayout;
 import com.sakib.portebo.R;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.util.BengaliDateFormat;
-import com.sakib.portebo.util.Haptics;
 
 public final class GuardianAccessController {
     private final Activity activity;
@@ -55,29 +54,24 @@ public final class GuardianAccessController {
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String first = text(views.pin);
             if (!first.matches("[0-9]{6,12}")) {
-                Haptics.reject(v);
                 views.pinLayout.setError(LanguageManager.text(activity, "Enter a 6–12 digit PIN", "৬–১২ ডিজিটের PIN দাও"));
                 views.pin.requestFocus();
                 return;
             }
             if (!first.equals(text(views.confirm))) {
-                Haptics.reject(v);
                 views.confirmLayout.setError(LanguageManager.text(activity, "PINs do not match", "দুটো PIN মেলেনি"));
                 views.confirm.requestFocus();
                 return;
             }
             if (!ParentControlManager.setPin(activity, first)) {
-                Haptics.reject(v);
                 views.pinLayout.setError(LanguageManager.text(activity, "Could not save PIN. Try again.", "PIN সেট হয়নি। আবার চেষ্টা করো।"));
                 return;
             }
             ParentControlManager.unlock();
             if (!ParentControlManager.setEnabled(activity, true)) {
-                Haptics.reject(v);
                 views.pinLayout.setError(LanguageManager.text(activity, "Session expired. Try again.", "সেশন শেষ। আবার চেষ্টা করো।"));
                 return;
             }
-            Haptics.confirm(v);
             dialog.dismiss();
             Toast.makeText(
                     activity,
@@ -107,7 +101,6 @@ public final class GuardianAccessController {
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             long wait = ParentControlManager.lockoutRemainingMs(activity);
             if (wait > 0L) {
-                Haptics.reject(v);
                 long secs = (wait + 999L) / 1000L;
                 views.pinLayout.setError(LanguageManager.text(
                         activity,
@@ -117,7 +110,6 @@ public final class GuardianAccessController {
                 return;
             }
             if (!ParentControlManager.verifyPin(activity, text(views.pin))) {
-                Haptics.reject(v);
                 wait = ParentControlManager.lockoutRemainingMs(activity);
                 views.pinLayout.setError(wait > 0L
                         ? LanguageManager.text(activity, "5 wrong attempts. Try again after 30 seconds.", "৫ বার ভুল হয়েছে। ৩০ সেকেন্ড পরে আবার চেষ্টা করো।")
@@ -126,7 +118,6 @@ public final class GuardianAccessController {
                 return;
             }
             ParentControlManager.unlock();
-            Haptics.confirm(v);
             dialog.dismiss();
             Toast.makeText(
                     activity,
@@ -175,17 +166,14 @@ public final class GuardianAccessController {
         toggle.setOnClickListener(v -> {
             if (!requireSessionOrClose(dialog)) return;
             if (enabled) {
-                Haptics.tap(v);
                 dialog.dismiss();
                 confirmDisable();
             } else {
                 if (!ParentControlManager.setEnabled(activity, true)) {
-                    Haptics.reject(v);
                     requireSessionOrClose(dialog);
                     return;
                 }
                 ParentControlManager.unlock();
-                Haptics.tap(v);
                 changed();
                 dialog.dismiss();
                 Toast.makeText(
@@ -198,7 +186,6 @@ public final class GuardianAccessController {
         lockNow.setOnClickListener(v -> {
             if (!requireSessionOrClose(dialog)) return;
             ParentControlManager.lock();
-            Haptics.tap(v);
             changed();
             dialog.dismiss();
             Toast.makeText(
@@ -258,29 +245,24 @@ public final class GuardianAccessController {
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String first = text(views.pin);
             if (!first.matches("[0-9]{6,12}")) {
-                Haptics.reject(v);
                 views.pinLayout.setError(LanguageManager.text(activity, "Enter a 6–12 digit PIN", "৬–১২ ডিজিটের PIN দাও"));
                 return;
             }
             if (!first.equals(text(views.confirm))) {
-                Haptics.reject(v);
                 views.confirmLayout.setError(LanguageManager.text(activity, "PINs do not match", "দুটো PIN মেলেনি"));
                 return;
             }
             if (!ParentControlManager.isGuardianSessionUnlocked()) {
-                Haptics.reject(v);
                 requireSessionOrClose(dialog);
                 return;
             }
             boolean wasEnabled = ParentControlManager.isEnabled(activity);
             if (!ParentControlManager.setPin(activity, first)) {
-                Haptics.reject(v);
                 views.pinLayout.setError(LanguageManager.text(activity, "Could not save PIN. Try again.", "PIN সেভ হয়নি। আবার চেষ্টা করো।"));
                 return;
             }
             ParentControlManager.setEnabled(activity, wasEnabled);
             ParentControlManager.unlock();
-            Haptics.confirm(v);
             dialog.dismiss();
             changed();
             Toast.makeText(

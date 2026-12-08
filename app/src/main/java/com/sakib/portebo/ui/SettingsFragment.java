@@ -37,7 +37,6 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
-import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 
 import com.google.android.material.button.MaterialButton;
@@ -51,7 +50,6 @@ import com.sakib.portebo.service.AppMonitorService;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
-import com.sakib.portebo.util.Haptics;
 import com.sakib.portebo.util.NotificationMuteHelper;
 import java.lang.ref.WeakReference;
 
@@ -61,7 +59,7 @@ public class SettingsFragment extends Fragment {
     private static final int COLOR_RED = 0xFFEF4444;
     private static final long COLLAPSE_ANIM_MS = 220L;
 
-    private ImageView logoView, eyeComfortBtn, hapticsToggleBtn, messagesChevron, aboutChevron;
+    private ImageView logoView, eyeComfortBtn, messagesChevron, aboutChevron;
     private View colorPreviewView, messagesExpandedLayout, devToolsCard, aboutExpandedLayout;
     private AnimatedThemeToggleView themeToggle;
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
@@ -92,7 +90,6 @@ public class SettingsFragment extends Fragment {
         View v = inflater.inflate(R.layout.fragment_settings, container, false);
         bindViews(v);
         setupEyeComfortToggle();
-        setupHapticsToggle();
         setupThemeToggle();
         setupLanguageButtons();
         setupColorPicker();
@@ -114,7 +111,6 @@ public class SettingsFragment extends Fragment {
         settingsSubtitle = v.findViewById(R.id.tvSettingsSubtitle);
         themeDesc = v.findViewById(R.id.tvSettingsThemeDesc);
         eyeComfortBtn = v.findViewById(R.id.btnSettingsEyeComfort);
-        hapticsToggleBtn = v.findViewById(R.id.btnSettingsHapticsToggle);
         themeToggle = v.findViewById(R.id.btnSettingsThemeToggle);
         langDesc = v.findViewById(R.id.tvSettingsLanguageDesc);
         englishBtn = v.findViewById(R.id.btnLanguageEnglish);
@@ -170,7 +166,6 @@ public class SettingsFragment extends Fragment {
         if (eyeComfortBtn == null) return;
         updateEyeComfortButton();
         eyeComfortBtn.setOnClickListener(view -> {
-            Haptics.tap(view);
             boolean next = !ThemePaletteManager.isEyeComfortEnabled(requireContext());
             requireContext().getApplicationContext()
                     .getSharedPreferences("portebo_prefs", Context.MODE_PRIVATE)
@@ -199,40 +194,9 @@ public class SettingsFragment extends Fragment {
         ));
     }
 
-    private void setupHapticsToggle() {
-        if (hapticsToggleBtn == null) return;
-        updateHapticsButton();
-        hapticsToggleBtn.setOnClickListener(view -> {
-            boolean next = !PrefsManager.isHapticsEnabled();
-            PrefsManager.setHapticsEnabled(next);
-            updateHapticsButton();
-            if (next) {
-                Haptics.tap(view);
-            }
-        });
-    }
-
-    private void updateHapticsButton() {
-        if (hapticsToggleBtn == null || !isAdded()) return;
-        boolean enabled = PrefsManager.isHapticsEnabled();
-        if (enabled) {
-            int primary = ThemePaletteManager.resolvePrimaryColor(requireContext());
-            hapticsToggleBtn.setImageResource(R.drawable.ic_haptics_on);
-            hapticsToggleBtn.setBackgroundTintList(ColorStateList.valueOf(ColorUtils.setAlphaComponent(primary, 38)));
-            hapticsToggleBtn.setColorFilter(primary);
-            hapticsToggleBtn.setContentDescription(getString(R.string.haptics_toggle_on_desc));
-        } else {
-            hapticsToggleBtn.setImageResource(R.drawable.ic_haptics_off);
-            hapticsToggleBtn.setBackgroundTintList(null);
-            hapticsToggleBtn.setColorFilter(ContextCompat.getColor(requireContext(), R.color.text_secondary));
-            hapticsToggleBtn.setContentDescription(getString(R.string.haptics_toggle_off_desc));
-        }
-    }
-
     private void setupThemeToggle() {
         themeToggle.setDarkMode(PrefsManager.isDarkMode());
         themeToggle.setOnClickListener(view -> {
-            Haptics.tap(view);
             boolean nextDark = !PrefsManager.isDarkMode();
             Runnable applyTheme = () -> {
                 PrefsManager.setDarkMode(nextDark);
@@ -256,7 +220,6 @@ public class SettingsFragment extends Fragment {
 
     private void changeLanguage(String language, MaterialButton selectedButton) {
         if (languageSwitching || language.equals(PrefsManager.getLanguage())) return;
-        Haptics.tap(selectedButton);
         languageSwitching = true;
         PrefsManager.setLanguage(language);
         updateLanguageButtons();
@@ -323,7 +286,6 @@ public class SettingsFragment extends Fragment {
         View header = root.findViewById(R.id.rowMessagesHeader);
         if (header != null) {
             header.setOnClickListener(v -> {
-                Haptics.tap(v);
                 messagesExpanded = !messagesExpanded;
                 messagesAnimator = setSectionExpanded(messagesExpandedLayout, messagesChevron, messagesExpanded, true, messagesAnimator);
                 updateChevronContentDescription(messagesChevron, messagesExpanded);
@@ -331,10 +293,7 @@ public class SettingsFragment extends Fragment {
         }
         if (saveWarningsBtn != null) {
             saveWarningsBtn.setOnClickListener(v -> {
-                if (!ParentControlManager.requireEditAccess(requireContext())) {
-                    Haptics.reject(v);
-                    return;
-                }
+                if (!ParentControlManager.requireEditAccess(requireContext())) return;
                 if (greyWarningInput != null) {
                     PrefsManager.saveGreylistWarning(greyWarningInput.getText().toString());
                 }
@@ -344,7 +303,6 @@ public class SettingsFragment extends Fragment {
                 if (doomscrollInput != null) {
                     PrefsManager.saveDoomscrollQuestion(doomscrollInput.getText().toString());
                 }
-                Haptics.confirm(v);
                 Toast.makeText(
                         requireContext(),
                         LanguageManager.text(requireContext(), "Warning messages saved.", "মেসেজ Save হয়েছে।"),
@@ -383,14 +341,12 @@ public class SettingsFragment extends Fragment {
         aboutAnimator = setSectionExpanded(aboutExpandedLayout, aboutChevron, aboutExpanded, false, aboutAnimator);
         updateChevronContentDescription(aboutChevron, aboutExpanded);
         root.findViewById(R.id.rowAboutHeader).setOnClickListener(v -> {
-            Haptics.tap(v);
             aboutExpanded = !aboutExpanded;
             aboutAnimator = setSectionExpanded(aboutExpandedLayout, aboutChevron, aboutExpanded, true, aboutAnimator);
             updateChevronContentDescription(aboutChevron, aboutExpanded);
         });
         collapseAboutBtn.setOnClickListener(v -> {
             if (!aboutExpanded) return;
-            Haptics.tap(v);
             aboutExpanded = false;
             aboutAnimator = setSectionExpanded(aboutExpandedLayout, aboutChevron, false, true, aboutAnimator);
             updateChevronContentDescription(aboutChevron, false);
@@ -705,7 +661,6 @@ public class SettingsFragment extends Fragment {
         checkUpdatesBtn.setText(LanguageManager.text(requireContext(), "Check for updates", "Update চেক করো"));
 
         updateEyeComfortButton();
-        updateHapticsButton();
         updateLanguageButtons();
         updateChevronContentDescription(messagesChevron, messagesExpanded);
         updateChevronContentDescription(aboutChevron, aboutExpanded);

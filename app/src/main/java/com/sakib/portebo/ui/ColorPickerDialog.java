@@ -20,7 +20,6 @@ import androidx.core.content.ContextCompat;
 
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
-import com.sakib.portebo.util.Haptics;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -284,40 +283,35 @@ public final class ColorPickerDialog {
         }
 
         tabSolid.setOnClickListener(clicked -> {
-            if (gradientMode[0]) Haptics.tap(clicked);
             gradientMode[0] = false;
             syncSlidersFromActiveHex.run();
             refreshUi.run();
         });
         tabGrad.setOnClickListener(clicked -> {
-            if (!gradientMode[0]) Haptics.tap(clicked);
             gradientMode[0] = true;
             syncSlidersFromActiveHex.run();
             refreshUi.run();
         });
         cardStart.setOnClickListener(clicked -> {
-            Haptics.tap(clicked);
             editingEnd[0] = false;
             syncSlidersFromActiveHex.run();
             refreshUi.run();
         });
         cardEnd.setOnClickListener(clicked -> {
-            Haptics.tap(clicked);
             editingEnd[0] = true;
             syncSlidersFromActiveHex.run();
             refreshUi.run();
         });
         swapBtn.setOnClickListener(clicked -> {
-            Haptics.tap(clicked);
             String tmp = startHex[0];
             startHex[0] = endHex[0];
             endHex[0] = tmp;
             syncSlidersFromActiveHex.run();
             refreshUi.run();
         });
-        dirDiag.setOnClickListener(clicked -> { Haptics.tap(clicked); angle[0] = 135; refreshUi.run(); });
-        dirHoriz.setOnClickListener(clicked -> { Haptics.tap(clicked); angle[0] = 90; refreshUi.run(); });
-        dirVert.setOnClickListener(clicked -> { Haptics.tap(clicked); angle[0] = 180; refreshUi.run(); });
+        dirDiag.setOnClickListener(clicked -> { angle[0] = 135; refreshUi.run(); });
+        dirHoriz.setOnClickListener(clicked -> { angle[0] = 90; refreshUi.run(); });
+        dirVert.setOnClickListener(clicked -> { angle[0] = 180; refreshUi.run(); });
 
         SeekBar.OnSeekBarChangeListener sliderListener = new SeekBar.OnSeekBarChangeListener() {
             @Override
@@ -375,7 +369,6 @@ public final class ColorPickerDialog {
             } else {
                 ThemePaletteManager.saveSolidColor(context, solidHex[0]);
             }
-            Haptics.confirm(clicked);
             dialog.dismiss();
             if (onApplied != null) onApplied.run();
         });
