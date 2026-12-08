@@ -11,7 +11,7 @@ public final class Haptics {
     }
 
     public static void tap(@Nullable View view) {
-        perform(view, HapticFeedbackConstants.KEYBOARD_TAP);
+        perform(view, HapticFeedbackConstants.CONTEXT_CLICK);
     }
 
     public static void clockTick(@Nullable View view) {
@@ -22,7 +22,7 @@ public final class Haptics {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             perform(view, HapticFeedbackConstants.CONFIRM);
         } else {
-            perform(view, HapticFeedbackConstants.KEYBOARD_TAP);
+            perform(view, HapticFeedbackConstants.CONTEXT_CLICK);
         }
     }
 
@@ -36,24 +36,6 @@ public final class Haptics {
         if (view == null) return;
         PrefsManager.init(view.getContext());
         if (!PrefsManager.isHapticsEnabled()) return;
-        int flags = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING;
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            flags |= getLegacyIgnoreGlobalFlag();
-        }
-        if (view.performHapticFeedback(feedbackConstant, flags)) {
-            return;
-        }
-        if (feedbackConstant != HapticFeedbackConstants.KEYBOARD_TAP
-                && view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, flags)) {
-            return;
-        }
-        if (feedbackConstant != HapticFeedbackConstants.VIRTUAL_KEY) {
-            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY, flags);
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    private static int getLegacyIgnoreGlobalFlag() {
-        return HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING;
+        view.performHapticFeedback(feedbackConstant);
     }
 }
