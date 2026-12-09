@@ -16,11 +16,15 @@ import com.google.android.material.card.MaterialCardView;
 import com.sakib.portebo.R;
 import com.sakib.portebo.message.MessageManager;
 import com.sakib.portebo.update.UpdateManager;
+import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import java.lang.ref.WeakReference;
 import java.util.List;
 
 public class NotificationsActivity extends PaletteActivity {
+    private static final long PROGRESS_ANIM_MS = 220L;
+    private ProgressBar activeProgressBar;
+
     private int dp(float n) {
         return Math.round(n * getResources().getDisplayMetrics().density);
     }
@@ -41,6 +45,8 @@ public class NotificationsActivity extends PaletteActivity {
         back.setText("‹");
         back.setTextSize(30f);
         back.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        AnimUtils.attachPress(back);
+        AnimUtils.attachPress(back);
         back.setOnClickListener(v -> finish());
         top.addView(back, new LinearLayout.LayoutParams(dp(40), dp(44)));
 
@@ -65,9 +71,16 @@ public class NotificationsActivity extends PaletteActivity {
             empty.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
             empty.setGravity(Gravity.CENTER);
             list.addView(empty, new LinearLayout.LayoutParams(-1, dp(220)));
+            if (b == null) {
+                AnimUtils.staggerListItem(empty, 0);
+            }
         } else {
-            for (MessageManager.MessageItem item : items) {
-                list.addView(card(item));
+            for (int i = 0; i < items.size(); i++) {
+                View cardView = card(items.get(i), list);
+                list.addView(cardView);
+                if (b == null) {
+                    AnimUtils.staggerListItem(cardView, i);
+                }
             }
         }
         setContentView(root);
@@ -98,7 +111,7 @@ public class NotificationsActivity extends PaletteActivity {
         }
     }
 
-    private View card(MessageManager.MessageItem item) {
+    private View card(MessageManager.MessageItem item, LinearLayout listContainer) {
         MaterialCardView card = new MaterialCardView(this);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
         cp.bottomMargin = dp(10);
@@ -156,7 +169,10 @@ public class NotificationsActivity extends PaletteActivity {
             LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(-1, -2);
             dLp.topMargin = dp(8);
             box.addView(details, dLp);
-            card.setOnClickListener(v -> details.setVisibility(details.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+            card.setOnClickListener(v -> {
+                boolean show = details.getVisibility() != View.VISIBLE;
+                AnimUtils.setSectionExpanded(listContainer, details, null, show, true);
+            });
 
             TextView statusText = new TextView(this);
             statusText.setVisibility(View.GONE);
@@ -204,6 +220,8 @@ public class NotificationsActivity extends PaletteActivity {
                 action.setText(bn ? "ডাউনলোড হচ্ছে…" : "Downloading…");
                 statusText.setVisibility(View.VISIBLE);
                 statusText.setText(bn ? "ডাউনলোড শুরু হচ্ছে…" : "Starting download…");
+                AnimUtils.cancelProgressAnimation(activeProgressBar);
+                activeProgressBar = progressBar;
                 progressBar.setVisibility(View.VISIBLE);
                 progressBar.setIndeterminate(true);
                 final WeakReference<NotificationsActivity> actRef = new WeakReference<>(this);
@@ -225,10 +243,14 @@ public class NotificationsActivity extends PaletteActivity {
                                     : stage;
                             st.setText(statusLine);
                             if (percent > 0) {
-                                bar.setIndeterminate(false);
-                                bar.setMax(100);
-                                bar.setProgress(Math.min(100, percent));
+                                if (bar.isIndeterminate()) {
+                                    bar.setIndeterminate(false);
+                                    bar.setMax(100);
+                                    bar.setProgress(0);
+                                }
+                                AnimUtils.animateProgress(bar, Math.min(100, percent), PROGRESS_ANIM_MS, true);
                             } else {
+                                AnimUtils.cancelProgressAnimation(bar);
                                 bar.setIndeterminate(true);
                             }
                         },
@@ -242,9 +264,12 @@ public class NotificationsActivity extends PaletteActivity {
                             }
                             if (ok) {
                                 if (bar != null) {
-                                    bar.setIndeterminate(false);
-                                    bar.setMax(100);
-                                    bar.setProgress(100);
+                                    if (bar.isIndeterminate()) {
+                                        bar.setIndeterminate(false);
+                                        bar.setMax(100);
+                                        bar.setProgress(0);
+                                    }
+                                    AnimUtils.animateProgress(bar, 100, PROGRESS_ANIM_MS, true);
                                 }
                                 if (st != null) {
                                     st.setText(msg);
@@ -259,6 +284,7 @@ public class NotificationsActivity extends PaletteActivity {
                                     btn.setText(bn ? "আবার চেষ্টা করো" : "Try again");
                                 }
                                 if (bar != null) {
+                                    AnimUtils.cancelProgressAnimation(bar);
                                     bar.setVisibility(View.GONE);
                                 }
                                 if (st != null) {
@@ -277,6 +303,7 @@ public class NotificationsActivity extends PaletteActivity {
             openRelease.setText(getString(R.string.btn_open_release_page));
             ThemePaletteManager.applyNeutralOutline(openRelease, 12);
             openRelease.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            AnimUtils.attachPress(action, openRelease);
             openRelease.setOnClickListener(v -> UpdateManager.openReleasePage(this));
             LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-2, dp(38));
             rLp.setMarginStart(dp(8));
@@ -293,5 +320,12 @@ public class NotificationsActivity extends PaletteActivity {
             box.addView(body, bp);
         }
         return card;
+    }
+
+    @Override
+    protected void onDestroy() {
+        AnimUtils.cancelProgressAnimation(activeProgressBar);
+        activeProgressBar = null;
+        super.onDestroy();
     }
 }

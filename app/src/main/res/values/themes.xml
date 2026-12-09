@@ -6,6 +6,7 @@
         <item name="colorSecondary">@color/primary_red</item>
         <item name="colorSurface">@color/bg_card</item>
         <item name="colorOnSurface">@color/text_primary</item>
+        <item name="android:windowBackground">@color/bg_app</item>
         <item name="android:colorBackground">@color/bg_app</item>
         <item name="android:statusBarColor">@color/bg_card</item>
         <item name="android:windowLightStatusBar">true</item>
@@ -14,6 +15,11 @@
         <item name="materialButtonStyle">@style/Widget.PorteBo.Button</item>
         <item name="alertDialogTheme">@style/ThemeOverlay.PorteBo.Dialog</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.PorteBo.Dialog</item>
+    </style>
+
+    <style name="PorteBo_DialogWindowAnimations">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/dialog_exit_fade</item>
     </style>
 
     <style name="ThemeOverlay.PorteBo.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">

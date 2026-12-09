@@ -10,9 +10,14 @@ import android.content.res.ColorStateList;
 import android.os.Build;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.transition.ChangeBounds;
+import android.transition.Fade;
+import android.transition.TransitionManager;
+import android.transition.TransitionSet;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.animation.AccelerateInterpolator;
@@ -21,8 +26,10 @@ import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import androidx.annotation.Nullable;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.graphics.ColorUtils;
+import com.sakib.portebo.R;
 import java.util.WeakHashMap;
 
 public class AnimUtils {
@@ -35,14 +42,18 @@ public class AnimUtils {
     private static final WeakHashMap<View, ValueAnimator> SWITCH_ANIMATORS = new WeakHashMap<>();
     private static final WeakHashMap<ProgressBar, ObjectAnimator> PROGRESS_ANIMATORS = new WeakHashMap<>();
     private static final float PRESS_SCALE = 0.97f;
+    private static final float DIALOG_ENTER_SCALE = 0.92f;
     private static final long PRESS_DOWN_MS = 120L;
     private static final long PRESS_UP_MS = 140L;
-    private static final long DIALOG_ENTER_MS = 220L;
+    private static final long DIALOG_ENTER_MS = 200L;
     private static final long LIST_STAGGER_STEP_MS = 30L;
     private static final long LIST_ENTER_MS = 220L;
     private static final long TEXT_SWAP_MS = 160L;
     private static final long CARD_ENTER_MS = 240L;
     private static final long SWITCH_COLOR_MS = 180L;
+    private static final long SECTION_EXPAND_MS = 220L;
+    private static final long SECTION_COLLAPSE_FADE_MS = 150L;
+    private static final long SECTION_COLLAPSE_BOUNDS_MS = 200L;
     private static final long MIN_DURATION_MS = 120L;
     private static final long MAX_DURATION_MS = 350L;
 
@@ -244,18 +255,22 @@ public class AnimUtils {
 
     public static void prepareDialogEntrance(Window window, Context context) {
         if (window == null) return;
-        window.setWindowAnimations(0);
         View decor = window.getDecorView();
-        if (decor == null || decor.isAttachedToWindow()) return;
         if (!areAnimationsEnabled(context)) {
-            decor.setAlpha(1f);
-            decor.setScaleX(1f);
-            decor.setScaleY(1f);
+            window.setWindowAnimations(0);
+            if (decor != null) {
+                decor.animate().cancel();
+                decor.setAlpha(1f);
+                decor.setScaleX(1f);
+                decor.setScaleY(1f);
+            }
             return;
         }
+        window.setWindowAnimations(R.style.PorteBo_DialogWindowAnimations);
+        if (decor == null || decor.isAttachedToWindow()) return;
         decor.setAlpha(0f);
-        decor.setScaleX(0.95f);
-        decor.setScaleY(0.95f);
+        decor.setScaleX(DIALOG_ENTER_SCALE);
+        decor.setScaleY(DIALOG_ENTER_SCALE);
         decor.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
@@ -270,7 +285,7 @@ public class AnimUtils {
                         .scaleX(1f)
                         .scaleY(1f)
                         .setDuration(DIALOG_ENTER_MS)
-                        .setInterpolator(EASE_OUT)
+                        .setInterpolator(DECELERATE)
                         .start();
                 return true;
             }
@@ -433,6 +448,72 @@ public class AnimUtils {
         });
         PROGRESS_ANIMATORS.put(bar, anim);
         anim.start();
+    }
+
+    public static void setSectionExpanded(
+            @Nullable ViewGroup sceneRoot,
+            @Nullable View section,
+            @Nullable View chevron,
+            boolean expanded,
+            boolean animate
+    ) {
+        Context ctx = section != null ? section.getContext() : (chevron != null ? chevron.getContext() : null);
+        boolean canAnimate = animate && ctx != null && areAnimationsEnabled(ctx);
+
+        if (chevron != null) {
+            chevron.animate().cancel();
+            float targetRotation = expanded ? 180f : 0f;
+            if (canAnimate && chevron.isAttachedToWindow()) {
+                chevron.animate()
+                        .rotation(targetRotation)
+                        .setDuration(SECTION_EXPAND_MS)
+                        .setInterpolator(FAST_OUT_SLOW_IN)
+                        .start();
+            } else {
+                chevron.setRotation(targetRotation);
+            }
+        }
+
+        if (section == null) return;
+        section.animate().cancel();
+        int targetVisibility = expanded ? View.VISIBLE : View.GONE;
+        if (section.getVisibility() == targetVisibility) {
+            if (expanded) {
+                section.setAlpha(1f);
+            }
+            return;
+        }
+
+        if (!canAnimate || sceneRoot == null || !sceneRoot.isAttachedToWindow()) {
+            section.setAlpha(1f);
+            section.setVisibility(targetVisibility);
+            return;
+        }
+
+        TransitionManager.endTransitions(sceneRoot);
+        TransitionSet transition = new TransitionSet();
+        if (expanded) {
+            transition.setOrdering(TransitionSet.ORDERING_TOGETHER);
+            ChangeBounds bounds = new ChangeBounds();
+            bounds.setDuration(SECTION_EXPAND_MS);
+            bounds.setInterpolator(FAST_OUT_SLOW_IN);
+            Fade fadeIn = new Fade(Fade.IN);
+            fadeIn.setDuration(SECTION_EXPAND_MS);
+            fadeIn.setInterpolator(DECELERATE);
+            transition.addTransition(bounds).addTransition(fadeIn);
+        } else {
+            transition.setOrdering(TransitionSet.ORDERING_SEQUENTIAL);
+            Fade fadeOut = new Fade(Fade.OUT);
+            fadeOut.setDuration(SECTION_COLLAPSE_FADE_MS);
+            fadeOut.setInterpolator(ACCELERATE);
+            ChangeBounds bounds = new ChangeBounds();
+            bounds.setDuration(SECTION_COLLAPSE_BOUNDS_MS);
+            bounds.setInterpolator(FAST_OUT_SLOW_IN);
+            transition.addTransition(fadeOut).addTransition(bounds);
+        }
+        TransitionManager.beginDelayedTransition(sceneRoot, transition);
+        section.setAlpha(1f);
+        section.setVisibility(targetVisibility);
     }
 
     private static long clampDuration(long ms) {

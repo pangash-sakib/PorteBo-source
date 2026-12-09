@@ -6,6 +6,7 @@
         <item name="colorSecondary">@color/primary_red</item>
         <item name="colorSurface">@color/bg_card</item>
         <item name="colorOnSurface">@color/text_primary</item>
+        <item name="android:windowBackground">@color/bg_app</item>
         <item name="android:colorBackground">@color/bg_app</item>
         <item name="android:statusBarColor">@color/bg_card</item>
         <item name="android:windowLightStatusBar">false</item>

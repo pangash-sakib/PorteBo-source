@@ -1,9 +1,6 @@
 package com.sakib.portebo.ui;
 
 import android.Manifest;
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -19,10 +16,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.transition.TransitionManager;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -57,8 +54,9 @@ public class SettingsFragment extends Fragment {
     private static final int REQ_POST_NOTIFICATIONS = 735;
     private static final int COLOR_GREEN = 0xFF10B981;
     private static final int COLOR_RED = 0xFFEF4444;
-    private static final long COLLAPSE_ANIM_MS = 220L;
+    private static final long UPDATE_PROGRESS_ANIM_MS = 220L;
 
+    private ViewGroup scrollContent;
     private ImageView logoView, eyeComfortBtn, messagesChevron, aboutChevron;
     private View colorPreviewView, messagesExpandedLayout, devToolsCard, aboutExpandedLayout;
     private AnimatedThemeToggleView themeToggle;
@@ -83,12 +81,14 @@ public class SettingsFragment extends Fragment {
     private boolean themeSwitching = false;
     private int versionTapCount = 0;
     private long firstTapMs = 0L;
-    private ValueAnimator messagesAnimator, aboutAnimator;
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View v = inflater.inflate(R.layout.fragment_settings, container, false);
+        scrollContent = (v instanceof ScrollView && ((ScrollView) v).getChildCount() > 0 && ((ScrollView) v).getChildAt(0) instanceof ViewGroup)
+                ? (ViewGroup) ((ScrollView) v).getChildAt(0)
+                : null;
         bindViews(v);
         setupEyeComfortToggle();
         setupThemeToggle();
@@ -211,11 +211,20 @@ public class SettingsFragment extends Fragment {
                     themeSwitching = false;
                     return;
                 }
-                PrefsManager.setDarkMode(nextDark);
-                AppCompatDelegate.setDefaultNightMode(
-                        nextDark ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO
-                );
-                recreateHostingActivity();
+                if (getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).recreateSmoothly(() -> {
+                        PrefsManager.setDarkMode(nextDark);
+                        AppCompatDelegate.setDefaultNightMode(
+                                nextDark ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO
+                        );
+                    });
+                } else {
+                    PrefsManager.setDarkMode(nextDark);
+                    AppCompatDelegate.setDefaultNightMode(
+                            nextDark ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO
+                    );
+                    recreateHostingActivity();
+                }
             };
             if (AnimUtils.areAnimationsEnabled(requireContext())) {
                 themeToggle.animateToDarkMode(nextDark, applyTheme);
@@ -295,14 +304,14 @@ public class SettingsFragment extends Fragment {
 
     private void setupMessagesSection(View root) {
         loadWarningInputs();
-        messagesAnimator = setSectionExpanded(messagesExpandedLayout, messagesChevron, messagesExpanded, false, messagesAnimator);
+        AnimUtils.setSectionExpanded(scrollContent, messagesExpandedLayout, messagesChevron, messagesExpanded, false);
         updateChevronContentDescription(messagesChevron, messagesExpanded);
         View header = root.findViewById(R.id.rowMessagesHeader);
         if (header != null) {
             AnimUtils.attachPress(header, cardTargetForHeader(header));
             header.setOnClickListener(v -> {
                 messagesExpanded = !messagesExpanded;
-                messagesAnimator = setSectionExpanded(messagesExpandedLayout, messagesChevron, messagesExpanded, true, messagesAnimator);
+                AnimUtils.setSectionExpanded(scrollContent, messagesExpandedLayout, messagesChevron, messagesExpanded, true);
                 updateChevronContentDescription(messagesChevron, messagesExpanded);
             });
         }
@@ -353,171 +362,24 @@ public class SettingsFragment extends Fragment {
     }
 
     private void setupAboutAndFeedback(View root) {
-        aboutAnimator = setSectionExpanded(aboutExpandedLayout, aboutChevron, aboutExpanded, false, aboutAnimator);
+        AnimUtils.setSectionExpanded(scrollContent, aboutExpandedLayout, aboutChevron, aboutExpanded, false);
         updateChevronContentDescription(aboutChevron, aboutExpanded);
         View aboutHeader = root.findViewById(R.id.rowAboutHeader);
         AnimUtils.attachPress(aboutHeader, cardTargetForHeader(aboutHeader));
         aboutHeader.setOnClickListener(v -> {
             aboutExpanded = !aboutExpanded;
-            aboutAnimator = setSectionExpanded(aboutExpandedLayout, aboutChevron, aboutExpanded, true, aboutAnimator);
+            AnimUtils.setSectionExpanded(scrollContent, aboutExpandedLayout, aboutChevron, aboutExpanded, true);
             updateChevronContentDescription(aboutChevron, aboutExpanded);
         });
         collapseAboutBtn.setOnClickListener(v -> {
             if (!aboutExpanded) return;
             aboutExpanded = false;
-            aboutAnimator = setSectionExpanded(aboutExpandedLayout, aboutChevron, false, true, aboutAnimator);
+            AnimUtils.setSectionExpanded(scrollContent, aboutExpandedLayout, aboutChevron, false, true);
             updateChevronContentDescription(aboutChevron, false);
         });
         versionPill.setOnClickListener(v -> tapVersion());
         footerInstagram.setOnClickListener(v -> openInstagram());
         sendFeedbackBtn.setOnClickListener(v -> showFeedbackMethodDialog());
-    }
-
-    @Nullable
-    private ValueAnimator setSectionExpanded(
-            @Nullable View section,
-            @Nullable ImageView chevron,
-            boolean expanded,
-            boolean animate,
-            @Nullable ValueAnimator runningAnimator
-    ) {
-        if (runningAnimator != null) {
-            runningAnimator.cancel();
-        }
-        boolean canAnimate = animate && isAdded() && AnimUtils.areAnimationsEnabled(requireContext());
-
-        if (chevron != null) {
-            chevron.animate().cancel();
-            float targetRotation = expanded ? 180f : 0f;
-            if (canAnimate) {
-                chevron.animate()
-                        .rotation(targetRotation)
-                        .setDuration(COLLAPSE_ANIM_MS)
-                        .setInterpolator(new AccelerateDecelerateInterpolator())
-                        .start();
-            } else {
-                chevron.setRotation(targetRotation);
-            }
-        }
-
-        if (section == null) return null;
-
-        ViewGroup.LayoutParams rawLp = section.getLayoutParams();
-        if (!canAnimate) {
-            if (rawLp != null) {
-                rawLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                section.setLayoutParams(rawLp);
-            }
-            section.setVisibility(expanded ? View.VISIBLE : View.GONE);
-            return null;
-        }
-
-        if (expanded) {
-            int startHeight = section.getVisibility() == View.VISIBLE ? section.getHeight() : 0;
-            section.setVisibility(View.VISIBLE);
-            int parentWidth = section.getParent() instanceof View ? ((View) section.getParent()).getWidth() : 0;
-            int widthSpec = parentWidth > 0
-                    ? View.MeasureSpec.makeMeasureSpec(parentWidth, View.MeasureSpec.EXACTLY)
-                    : View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
-            int heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
-            section.measure(widthSpec, heightSpec);
-            int targetHeight = section.getMeasuredHeight();
-
-            if (targetHeight <= startHeight) {
-                if (rawLp != null) {
-                    rawLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                    section.setLayoutParams(rawLp);
-                }
-                return null;
-            }
-
-            if (rawLp != null) {
-                rawLp.height = startHeight;
-                section.setLayoutParams(rawLp);
-            }
-
-            ValueAnimator animator = ValueAnimator.ofInt(startHeight, targetHeight);
-            animator.setDuration(COLLAPSE_ANIM_MS);
-            animator.setInterpolator(new AccelerateDecelerateInterpolator());
-            animator.addUpdateListener(anim -> {
-                ViewGroup.LayoutParams lp = section.getLayoutParams();
-                if (lp != null) {
-                    lp.height = (int) anim.getAnimatedValue();
-                    section.setLayoutParams(lp);
-                }
-            });
-            animator.addListener(new AnimatorListenerAdapter() {
-                private boolean cancelled = false;
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    cancelled = true;
-                }
-
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (cancelled) return;
-                    ViewGroup.LayoutParams lp = section.getLayoutParams();
-                    if (lp != null) {
-                        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                        section.setLayoutParams(lp);
-                    }
-                }
-            });
-            animator.start();
-            return animator;
-        } else {
-            if (section.getVisibility() != View.VISIBLE) {
-                if (rawLp != null) {
-                    rawLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                    section.setLayoutParams(rawLp);
-                }
-                section.setVisibility(View.GONE);
-                return null;
-            }
-
-            int startHeight = section.getHeight();
-            if (startHeight <= 0) {
-                if (rawLp != null) {
-                    rawLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                    section.setLayoutParams(rawLp);
-                }
-                section.setVisibility(View.GONE);
-                return null;
-            }
-
-            ValueAnimator animator = ValueAnimator.ofInt(startHeight, 0);
-            animator.setDuration(COLLAPSE_ANIM_MS);
-            animator.setInterpolator(new AccelerateDecelerateInterpolator());
-            animator.addUpdateListener(anim -> {
-                ViewGroup.LayoutParams lp = section.getLayoutParams();
-                if (lp != null) {
-                    lp.height = (int) anim.getAnimatedValue();
-                    section.setLayoutParams(lp);
-                }
-            });
-            animator.addListener(new AnimatorListenerAdapter() {
-                private boolean cancelled = false;
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    cancelled = true;
-                }
-
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (cancelled) return;
-                    section.setVisibility(View.GONE);
-                    ViewGroup.LayoutParams lp = section.getLayoutParams();
-                    if (lp != null) {
-                        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                        section.setLayoutParams(lp);
-                    }
-                }
-            });
-            animator.start();
-            return animator;
-        }
     }
 
     private void updateChevronContentDescription(@Nullable ImageView chevron, boolean expanded) {
@@ -1110,10 +972,14 @@ public class SettingsFragment extends Fragment {
                                 : stage;
                         st.setText(statusLine);
                         if (percent > 0) {
-                            bar.setIndeterminate(false);
-                            bar.setMax(100);
-                            bar.setProgress(Math.min(100, percent));
+                            if (bar.isIndeterminate()) {
+                                bar.setIndeterminate(false);
+                                bar.setMax(100);
+                                bar.setProgress(0);
+                            }
+                            AnimUtils.animateProgress(bar, Math.min(100, percent), UPDATE_PROGRESS_ANIM_MS, true);
                         } else {
+                            AnimUtils.cancelProgressAnimation(bar);
                             bar.setIndeterminate(true);
                         }
                     },
@@ -1128,6 +994,7 @@ public class SettingsFragment extends Fragment {
                             return;
                         }
                         if (ok) {
+                            AnimUtils.cancelProgressAnimation(bar);
                             if (d != null && d.isShowing()) {
                                 d.dismiss();
                             }
@@ -1138,6 +1005,7 @@ public class SettingsFragment extends Fragment {
                                 btn.setText(bn ? "আবার চেষ্টা করো" : "Try again");
                             }
                             if (bar != null) {
+                                AnimUtils.cancelProgressAnimation(bar);
                                 bar.setVisibility(View.GONE);
                             }
                             if (st != null) {
@@ -1147,6 +1015,7 @@ public class SettingsFragment extends Fragment {
                     }
             );
         });
+        dialog.setOnDismissListener(d -> AnimUtils.cancelProgressAnimation(pb));
         ThemePaletteManager.styleDialog(dialog, requireContext());
         dialog.show();
     }
@@ -1244,13 +1113,9 @@ public class SettingsFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
-        if (messagesAnimator != null) {
-            messagesAnimator.cancel();
-            messagesAnimator = null;
-        }
-        if (aboutAnimator != null) {
-            aboutAnimator.cancel();
-            aboutAnimator = null;
+        if (scrollContent != null) {
+            TransitionManager.endTransitions(scrollContent);
+            scrollContent = null;
         }
         if (messagesChevron != null) {
             messagesChevron.animate().cancel();

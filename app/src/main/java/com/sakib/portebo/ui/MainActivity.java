@@ -15,11 +15,13 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.app.ActivityCompat;
@@ -48,9 +50,12 @@ public class MainActivity extends PaletteActivity {
     private TextView badge;
     private ImageView bellIcon;
     private GuardianAccessController guardianAccess;
+    private static final long THEME_FADE_OUT_MS = 200L;
+    private static final long THEME_FADE_IN_MS = 220L;
     private int currentTab = 0;
     private boolean switching = false;
     private boolean recreatingForTheme = false;
+    private boolean pendingSmoothRecreate = false;
     private boolean restrictedDialogDismissed = false;
     private AlertDialog restrictedSettingsDialog;
     private AlertDialog pendingInstallDialog;
@@ -78,6 +83,43 @@ public class MainActivity extends PaletteActivity {
         );
         super.onCreate(state);
         setContentView(R.layout.activity_main);
+        if (state != null && state.getBoolean("smooth_recreate", false)) {
+            boolean animateIn = AnimUtils.areAnimationsEnabled(this);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                overrideActivityTransition(
+                        OVERRIDE_TRANSITION_OPEN,
+                        animateIn ? R.anim.theme_fade_in : 0,
+                        animateIn ? R.anim.theme_fade_out : 0
+                );
+            }
+            View content = findViewById(android.R.id.content);
+            if (content != null) {
+                if (animateIn) {
+                    content.setAlpha(0f);
+                    content.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                        @Override
+                        public boolean onPreDraw() {
+                            ViewTreeObserver vto = content.getViewTreeObserver();
+                            if (vto.isAlive()) {
+                                vto.removeOnPreDrawListener(this);
+                            }
+                            if (!isFinishing() && !isDestroyed()) {
+                                content.animate()
+                                        .alpha(1f)
+                                        .setDuration(THEME_FADE_IN_MS)
+                                        .setInterpolator(AnimUtils.DECELERATE)
+                                        .start();
+                            } else {
+                                content.setAlpha(1f);
+                            }
+                            return true;
+                        }
+                    });
+                } else {
+                    content.setAlpha(1f);
+                }
+            }
+        }
         bind();
         guardianAccess = new GuardianAccessController(this, this::refreshGuardianGates);
         logo.setOnLongClickListener(view -> {
@@ -308,16 +350,61 @@ public class MainActivity extends PaletteActivity {
             return;
         }
         recreatingForTheme = true;
+        boolean animate = AnimUtils.areAnimationsEnabled(this);
+        pendingSmoothRecreate = animate;
         super.recreate();
-        if (AnimUtils.areAnimationsEnabled(this)) {
-            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
-        } else {
-            overridePendingTransition(0, 0);
-        }
+        applyRecreateTransition(animate);
     }
 
     public void recreateSmoothly() {
-        recreate();
+        recreateSmoothly(null);
+    }
+
+    public void recreateSmoothly(@Nullable Runnable beforeRecreate) {
+        if (recreatingForTheme || isFinishing() || isDestroyed()) {
+            return;
+        }
+        View content = findViewById(android.R.id.content);
+        if (!AnimUtils.areAnimationsEnabled(this) || content == null || !content.isLaidOut()) {
+            pendingSmoothRecreate = false;
+            if (beforeRecreate != null) {
+                beforeRecreate.run();
+            }
+            if (!recreatingForTheme) {
+                recreate();
+            }
+            return;
+        }
+        content.animate().cancel();
+        content.animate()
+                .alpha(0f)
+                .setDuration(THEME_FADE_OUT_MS)
+                .setInterpolator(AnimUtils.ACCELERATE)
+                .withEndAction(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    pendingSmoothRecreate = true;
+                    if (beforeRecreate != null) {
+                        beforeRecreate.run();
+                    }
+                    if (!recreatingForTheme) {
+                        recreate();
+                    }
+                })
+                .start();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyRecreateTransition(boolean animate) {
+        int enter = animate ? R.anim.theme_fade_in : 0;
+        int exit = animate ? R.anim.theme_fade_out : 0;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, enter, exit);
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, enter, exit);
+        } else {
+            overridePendingTransition(enter, exit);
+        }
     }
 
     private void setupTabs() {
@@ -337,7 +424,11 @@ public class MainActivity extends PaletteActivity {
         bell.setOnClickListener(view -> {
             startActivity(new Intent(this, NotificationsActivity.class));
             if (!AnimUtils.areAnimationsEnabled(this)) {
-                overridePendingTransition(0, 0);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0);
+                } else {
+                    overridePendingTransition(0, 0);
+                }
             }
         });
     }
@@ -490,10 +581,15 @@ public class MainActivity extends PaletteActivity {
         super.onSaveInstanceState(outState);
         outState.putInt("current_tab", currentTab);
         outState.putBoolean("restricted_dialog_dismissed", restrictedDialogDismissed);
+        outState.putBoolean("smooth_recreate", pendingSmoothRecreate);
     }
 
     @Override
     protected void onDestroy() {
+        View content = findViewById(android.R.id.content);
+        if (content != null) {
+            content.animate().cancel();
+        }
         if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
             restrictedSettingsDialog.dismiss();
         }
