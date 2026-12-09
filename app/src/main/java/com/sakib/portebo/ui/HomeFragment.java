@@ -315,7 +315,7 @@ public class HomeFragment extends Fragment {
         if (cardEntranceDone || !isAdded()) return;
         cardEntranceDone = true;
         AnimUtils.cardEntrance(cardStatus, 0);
-        AnimUtils.cardEntrance(cardStopTest, 60);
+        AnimUtils.cardEntrance(cardStopTest, 40);
     }
 
     @Override

@@ -12,6 +12,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
@@ -54,7 +55,16 @@ public class AppTiersFragment extends Fragment {
         });
 
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
-        list.setItemAnimator(null);
+        if (AnimUtils.areAnimationsEnabled(requireContext())) {
+            DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
+            itemAnimator.setAddDuration(200L);
+            itemAnimator.setRemoveDuration(200L);
+            itemAnimator.setMoveDuration(220L);
+            itemAnimator.setChangeDuration(180L);
+            list.setItemAnimator(itemAnimator);
+        } else {
+            list.setItemAnimator(null);
+        }
         adapter = new AppTierAdapter(requireContext(), AppTierManager.getAllApps(), this::onTierChanged);
         list.setAdapter(adapter);
 

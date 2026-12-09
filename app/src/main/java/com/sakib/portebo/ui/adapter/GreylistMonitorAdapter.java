@@ -3,9 +3,11 @@ package com.sakib.portebo.ui.adapter;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
@@ -16,15 +18,21 @@ import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.ui.ThemePaletteManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitorAdapter.ViewHolder> {
     private static final String PAYLOAD_TICK = "TICK";
+    private static final int PROGRESS_MAX = 1000;
+    private static final long PROGRESS_ANIM_MS = 300L;
 
     private final Context context;
     private List<AppItem> greylistApps;
     private final PackageManager pm;
+    private final Map<String, Long> stableIds = new HashMap<>();
+    private long nextStableId = 1L;
     private boolean staggerActive = true;
     private int lastAnimatedPosition = -1;
 
@@ -32,6 +40,18 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
         this.context = context;
         this.greylistApps = greylistApps;
         this.pm = context.getPackageManager();
+        setHasStableIds(true);
+    }
+
+    @Override
+    public long getItemId(int position) {
+        String pkg = greylistApps.get(position).getPackageName();
+        Long id = stableIds.get(pkg);
+        if (id == null) {
+            id = nextStableId++;
+            stableIds.put(pkg, id);
+        }
+        return id;
     }
 
     public void updateData(List<AppItem> newApps) {
@@ -64,8 +84,10 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         AppItem item = greylistApps.get(position);
+        boolean samePkg = item.getPackageName().equals(holder.boundPkg);
+        holder.boundPkg = item.getPackageName();
         holder.tvName.setText(item.getName());
-        bindCountdown(holder, item, false);
+        bindCountdown(holder, item, samePkg);
 
         ThemePaletteManager.applyAccentBackground(holder.btnLaunch, 12);
         holder.btnLaunch.setText("Open");
@@ -103,11 +125,15 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
         holder.tvRemaining.animate().cancel();
         holder.tvRemaining.setAlpha(1f);
         holder.tvRemaining.setTranslationY(0f);
+        AnimUtils.cancelProgressAnimation(holder.pbQuota);
+        holder.boundPkg = null;
         super.onViewRecycled(holder);
     }
 
     private void bindCountdown(ViewHolder holder, AppItem item, boolean animateChange) {
+        int quota = Math.max(1, item.getQuotaSeconds());
         int rem = Math.max(0, item.getQuotaSeconds() - item.getUsedSeconds());
+        int progress = Math.max(0, Math.min(PROGRESS_MAX, Math.round((rem * (float) PROGRESS_MAX) / quota)));
         String formatted = BengaliDateFormat.digits(
                 context,
                 String.format(Locale.US, "%02d:%02d", rem / 60, rem % 60)
@@ -120,13 +146,17 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
             holder.tvRemaining.setTranslationY(0f);
             holder.tvRemaining.setText(formatted);
         }
-        if (rem <= 15) {
-            holder.tvRemaining.setTextColor(ContextCompat.getColor(context, R.color.tier_blacklist));
-        } else if (rem <= 60) {
-            holder.tvRemaining.setTextColor(ContextCompat.getColor(context, R.color.tier_greylist));
-        } else {
-            holder.tvRemaining.setTextColor(ContextCompat.getColor(context, R.color.tier_whitelist));
-        }
+
+        int colorRes = rem <= 15 ? R.color.tier_blacklist
+                : (rem <= 60 ? R.color.tier_greylist : R.color.tier_whitelist);
+        int statusColor = ContextCompat.getColor(context, colorRes);
+        holder.tvRemaining.setTextColor(statusColor);
+        holder.pbQuota.setMax(PROGRESS_MAX);
+        holder.pbQuota.setProgressTintList(ColorStateList.valueOf(statusColor));
+        holder.pbQuota.setProgressBackgroundTintList(
+                ColorStateList.valueOf(ContextCompat.getColor(context, R.color.border_card))
+        );
+        AnimUtils.animateProgress(holder.pbQuota, progress, PROGRESS_ANIM_MS, animateChange);
     }
 
     @Override
@@ -135,13 +165,16 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
+        String boundPkg;
         final TextView tvName, tvRemaining;
+        final ProgressBar pbQuota;
         final MaterialButton btnLaunch;
 
         ViewHolder(View itemView) {
             super(itemView);
             tvName = itemView.findViewById(R.id.tvTrackerAppName);
             tvRemaining = itemView.findViewById(R.id.tvTrackerRemaining);
+            pbQuota = itemView.findViewById(R.id.pbTrackerQuota);
             btnLaunch = itemView.findViewById(R.id.btnLaunchGreylistApp);
         }
     }

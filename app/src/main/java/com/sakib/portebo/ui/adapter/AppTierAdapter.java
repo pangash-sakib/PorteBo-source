@@ -39,6 +39,8 @@ import java.util.Locale;
 import java.util.Map;
 
 public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> {
+    private static final String PAYLOAD_ACCESS = "ACCESS";
+
     public interface TierChangeListener {
         void onChanged(AppItem.Tier oldTier, AppItem.Tier newTier);
     }
@@ -84,14 +86,16 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     }
 
     public void filter(String q) {
+        if (lastAnimatedPosition >= 0) {
+            staggerActive = false;
+        }
         query = q == null ? "" : q;
         applyFilters();
     }
 
     public void setTierFilter(AppItem.Tier tier) {
-        if (tierFilter != tier) {
-            staggerActive = true;
-            lastAnimatedPosition = -1;
+        if (lastAnimatedPosition >= 0) {
+            staggerActive = false;
         }
         tierFilter = tier;
         applyFilters();
@@ -110,7 +114,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     public void setEditingEnabled(boolean enabled) {
         if (editingEnabled == enabled) return;
         editingEnabled = enabled;
-        notifyDataSetChanged();
+        if (!shown.isEmpty()) {
+            notifyItemRangeChanged(0, shown.size(), PAYLOAD_ACCESS);
+        }
     }
 
     private boolean canEdit() {
@@ -134,6 +140,37 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     @Override
     public Holder onCreateViewHolder(@NonNull ViewGroup p, int t) {
         return new Holder(LayoutInflater.from(p.getContext()).inflate(R.layout.item_app_tier, p, false));
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull Holder h, int pos, @NonNull List<Object> payloads) {
+        if (!payloads.isEmpty() && payloads.contains(PAYLOAD_ACCESS)) {
+            AppItem a = shown.get(pos);
+            if (!a.isProtected()) {
+                applyEditState(h);
+            }
+            return;
+        }
+        onBindViewHolder(h, pos);
+    }
+
+    private void applyEditState(Holder h) {
+        boolean edit = editingEnabled && ParentControlManager.canEdit(c);
+        float editAlpha = edit ? 1f : 0.45f;
+        h.muteBtn.setEnabled(edit);
+        h.muteBtn.setAlpha(editAlpha);
+        h.white.setEnabled(edit);
+        h.grey.setEnabled(edit);
+        h.black.setEnabled(edit);
+        h.quotaValue.setEnabled(edit);
+        h.dec.setEnabled(edit);
+        h.inc.setEnabled(edit);
+        h.white.setAlpha(editAlpha);
+        h.grey.setAlpha(editAlpha);
+        h.black.setAlpha(editAlpha);
+        h.quotaValue.setAlpha(editAlpha);
+        h.dec.setAlpha(editAlpha);
+        h.inc.setAlpha(editAlpha);
     }
 
     @Override
@@ -182,22 +219,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         h.pill.setVisibility(View.VISIBLE);
         h.quota.setVisibility(a.getTier() == AppItem.Tier.GREYLIST ? View.VISIBLE : View.GONE);
 
-        boolean edit = editingEnabled && ParentControlManager.canEdit(c);
-        float editAlpha = edit ? 1f : 0.45f;
-        h.muteBtn.setEnabled(edit);
-        h.muteBtn.setAlpha(editAlpha);
-        h.white.setEnabled(edit);
-        h.grey.setEnabled(edit);
-        h.black.setEnabled(edit);
-        h.quotaValue.setEnabled(edit);
-        h.dec.setEnabled(edit);
-        h.inc.setEnabled(edit);
-        h.white.setAlpha(editAlpha);
-        h.grey.setAlpha(editAlpha);
-        h.black.setAlpha(editAlpha);
-        h.quotaValue.setAlpha(editAlpha);
-        h.dec.setAlpha(editAlpha);
-        h.inc.setAlpha(editAlpha);
+        applyEditState(h);
 
         styleMutePill(h, a.isMuted());
         h.muteBtn.setOnClickListener(v -> {
@@ -386,6 +408,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     @Override
     public void onViewRecycled(@NonNull Holder holder) {
         holder.itemView.animate().cancel();
+        holder.indicator.animate().cancel();
         holder.itemView.setAlpha(1f);
         holder.itemView.setTranslationY(0f);
         super.onViewRecycled(holder);

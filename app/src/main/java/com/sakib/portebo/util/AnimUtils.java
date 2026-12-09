@@ -2,6 +2,7 @@ package com.sakib.portebo.util;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -18,6 +19,7 @@ import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.graphics.ColorUtils;
@@ -31,6 +33,7 @@ public class AnimUtils {
     public static final Interpolator FAST_OUT_SLOW_IN = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
     private static final Interpolator EASE_OUT = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
     private static final WeakHashMap<View, ValueAnimator> SWITCH_ANIMATORS = new WeakHashMap<>();
+    private static final WeakHashMap<ProgressBar, ObjectAnimator> PROGRESS_ANIMATORS = new WeakHashMap<>();
     private static final float PRESS_SCALE = 0.97f;
     private static final long PRESS_DOWN_MS = 120L;
     private static final long PRESS_UP_MS = 140L;
@@ -282,7 +285,7 @@ public class AnimUtils {
             view.setTranslationY(0f);
             return;
         }
-        float offsetPx = view.getResources().getDisplayMetrics().density * 8f;
+        float offsetPx = view.getResources().getDisplayMetrics().density * 12f;
         view.setAlpha(0f);
         view.setTranslationY(offsetPx);
         view.animate()
@@ -290,7 +293,7 @@ public class AnimUtils {
                 .translationY(0f)
                 .setStartDelay(position * LIST_STAGGER_STEP_MS)
                 .setDuration(LIST_ENTER_MS)
-                .setInterpolator(EASE_OUT)
+                .setInterpolator(DECELERATE)
                 .start();
     }
 
@@ -302,7 +305,7 @@ public class AnimUtils {
             view.setTranslationY(0f);
             return;
         }
-        float offsetPx = view.getResources().getDisplayMetrics().density * 8f;
+        float offsetPx = view.getResources().getDisplayMetrics().density * 12f;
         view.setAlpha(0f);
         view.setTranslationY(offsetPx);
         view.animate()
@@ -310,7 +313,7 @@ public class AnimUtils {
                 .translationY(0f)
                 .setStartDelay(Math.max(0, Math.min(210, delayMs)))
                 .setDuration(LIST_ENTER_MS)
-                .setInterpolator(EASE_OUT)
+                .setInterpolator(DECELERATE)
                 .start();
     }
 
@@ -324,8 +327,8 @@ public class AnimUtils {
             view.setScaleY(1f);
             return;
         }
-        float offsetPx = view.getResources().getDisplayMetrics().density * 10f;
-        long clampedDelay = Math.max(0L, Math.min(120L, delayMs));
+        float offsetPx = view.getResources().getDisplayMetrics().density * 8f;
+        long clampedDelay = Math.max(0L, Math.min(280L, delayMs));
         view.setAlpha(0f);
         view.setTranslationY(offsetPx);
         view.setScaleX(0.985f);
@@ -340,7 +343,7 @@ public class AnimUtils {
                     .scaleY(1f)
                     .setStartDelay(clampedDelay)
                     .setDuration(CARD_ENTER_MS)
-                    .setInterpolator(EASE_OUT)
+                    .setInterpolator(DECELERATE)
                     .start();
         };
         if (view.getWidth() > 0 && view.getHeight() > 0) {
@@ -389,8 +392,47 @@ public class AnimUtils {
                 .alpha(1f)
                 .translationY(0f)
                 .setDuration(TEXT_SWAP_MS)
-                .setInterpolator(EASE_OUT)
+                .setInterpolator(DECELERATE)
                 .start();
+    }
+
+    public static void cancelProgressAnimation(ProgressBar bar) {
+        if (bar == null) return;
+        ObjectAnimator running = PROGRESS_ANIMATORS.remove(bar);
+        if (running != null) {
+            running.cancel();
+        }
+    }
+
+    public static void animateProgress(ProgressBar bar, int targetProgress, long durationMs, boolean animate) {
+        if (bar == null) return;
+        int clamped = Math.max(0, Math.min(bar.getMax(), targetProgress));
+        cancelProgressAnimation(bar);
+        int current = bar.getProgress();
+        if (!animate || !areAnimationsEnabled(bar.getContext()) || !bar.isLaidOut() || current == clamped) {
+            bar.setProgress(clamped);
+            return;
+        }
+        ObjectAnimator anim = ObjectAnimator.ofInt(bar, "progress", current, clamped);
+        anim.setDuration(clampDuration(durationMs));
+        anim.setInterpolator(FAST_OUT_SLOW_IN);
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (PROGRESS_ANIMATORS.get(bar) == animation) {
+                    PROGRESS_ANIMATORS.remove(bar);
+                }
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                if (PROGRESS_ANIMATORS.get(bar) == animation) {
+                    PROGRESS_ANIMATORS.remove(bar);
+                }
+            }
+        });
+        PROGRESS_ANIMATORS.put(bar, anim);
+        anim.start();
     }
 
     private static long clampDuration(long ms) {
