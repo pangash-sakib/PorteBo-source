@@ -1,5 +1,8 @@
 package com.sakib.portebo.ui;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -7,9 +10,11 @@ import android.graphics.Paint;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import com.sakib.portebo.R;
+import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import java.util.Locale;
 
@@ -17,6 +22,10 @@ public class ClockDialView extends View {
     public interface OnTimeChangedListener {
         void onTimeChanged(int hour, int minute, boolean autoAdvanceToMinute);
     }
+
+    private static final long HAND_SWEEP_MS = 210L;
+    private static final long SELECTOR_SCALE_MS = 180L;
+    private static final long LABEL_FADE_MS = 180L;
 
     private final Paint facePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -30,6 +39,17 @@ public class ClockDialView extends View {
     private int minute = 0;
     private boolean selectingHour = true;
     private OnTimeChangedListener listener;
+
+    private float currentAngleDeg = 180f;
+    private float selectorScale = 1f;
+    private float labelsAlpha = 1f;
+    private float downX;
+    private float downY;
+    private float touchSlop;
+    private boolean isDragging;
+    private ValueAnimator sweepAnimator;
+    private ValueAnimator selectorAnimator;
+    private ValueAnimator labelAnimator;
 
     public ClockDialView(Context context) {
         super(context);
@@ -47,6 +67,7 @@ public class ClockDialView extends View {
     }
 
     private void init() {
+        touchSlop = Math.max(8f, ViewConfiguration.get(getContext()).getScaledTouchSlop());
         facePaint.setStyle(Paint.Style.FILL);
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(dp(1f));
@@ -62,6 +83,7 @@ public class ClockDialView extends View {
         selectedTextPaint.setTextSize(sp(15f));
         selectedTextPaint.setFakeBoldText(true);
         selectedTextPaint.setColor(Color.WHITE);
+        currentAngleDeg = getTargetAngleDeg();
     }
 
     public void setOnTimeChangedListener(@Nullable OnTimeChangedListener listener) {
@@ -69,9 +91,19 @@ public class ClockDialView extends View {
     }
 
     public void setTime(int hour, int minute) {
-        this.hour = Math.max(0, Math.min(23, hour));
-        this.minute = Math.max(0, Math.min(59, minute));
-        invalidate();
+        int nextHour = Math.max(0, Math.min(23, hour));
+        int nextMinute = Math.max(0, Math.min(59, minute));
+        boolean changed = (this.hour != nextHour || this.minute != nextMinute);
+        this.hour = nextHour;
+        this.minute = nextMinute;
+        if (changed && isLaidOut() && AnimUtils.areAnimationsEnabled(getContext())) {
+            animateHandTo(getTargetAngleDeg(), true);
+        } else {
+            cancelHandAndSelectorAnimations();
+            currentAngleDeg = getTargetAngleDeg();
+            selectorScale = 1f;
+            invalidate();
+        }
     }
 
     public boolean isPm() {
@@ -83,19 +115,193 @@ public class ClockDialView extends View {
         int nextHour = pm ? (12 + base) : base;
         if (this.hour != nextHour) {
             this.hour = nextHour;
-            invalidate();
+            if (isLaidOut() && AnimUtils.areAnimationsEnabled(getContext())) {
+                animateLabelsCrossfade();
+            } else {
+                labelsAlpha = 1f;
+                invalidate();
+            }
         }
     }
 
     public void setSelectingHour(boolean selectingHour) {
         if (this.selectingHour != selectingHour) {
             this.selectingHour = selectingHour;
-            invalidate();
+            if (isLaidOut() && AnimUtils.areAnimationsEnabled(getContext())) {
+                animateHandTo(getTargetAngleDeg(), true);
+                animateLabelsCrossfade();
+            } else {
+                cancelAllAnimations();
+                currentAngleDeg = getTargetAngleDeg();
+                selectorScale = 1f;
+                labelsAlpha = 1f;
+                invalidate();
+            }
         }
     }
 
     public boolean isSelectingHour() {
         return selectingHour;
+    }
+
+    private float getTargetAngleDeg() {
+        return selectingHour ? ((hour % 12) * 30f) : (minute * 6f);
+    }
+
+    private static float normalizeDeg(float deg) {
+        float mod = deg % 360f;
+        return mod < 0f ? mod + 360f : mod;
+    }
+
+    private void animateHandTo(float targetDeg, boolean animateSelector) {
+        if (sweepAnimator != null) {
+            sweepAnimator.cancel();
+            sweepAnimator = null;
+        }
+        if (!isLaidOut() || !AnimUtils.areAnimationsEnabled(getContext())) {
+            currentAngleDeg = normalizeDeg(targetDeg);
+            selectorScale = 1f;
+            invalidate();
+            return;
+        }
+        float start = normalizeDeg(currentAngleDeg);
+        float target = normalizeDeg(targetDeg);
+        float delta = ((target - start) % 360f + 540f) % 360f - 180f;
+        if (Math.abs(delta) < 0.5f) {
+            currentAngleDeg = target;
+            if (animateSelector) {
+                animateSelectorCircle();
+            } else {
+                invalidate();
+            }
+            return;
+        }
+        float end = start + delta;
+        sweepAnimator = ValueAnimator.ofFloat(start, end);
+        sweepAnimator.setDuration(HAND_SWEEP_MS);
+        sweepAnimator.setInterpolator(AnimUtils.DECELERATE);
+        sweepAnimator.addUpdateListener(anim -> {
+            currentAngleDeg = (float) anim.getAnimatedValue();
+            invalidate();
+        });
+        sweepAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                currentAngleDeg = normalizeDeg(currentAngleDeg);
+                if (sweepAnimator == animation) {
+                    sweepAnimator = null;
+                }
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                if (sweepAnimator == animation) {
+                    sweepAnimator = null;
+                }
+            }
+        });
+        sweepAnimator.start();
+        if (animateSelector) {
+            animateSelectorCircle();
+        }
+    }
+
+    private void animateSelectorCircle() {
+        if (selectorAnimator != null) {
+            selectorAnimator.cancel();
+            selectorAnimator = null;
+        }
+        if (!isLaidOut() || !AnimUtils.areAnimationsEnabled(getContext())) {
+            selectorScale = 1f;
+            invalidate();
+            return;
+        }
+        selectorAnimator = ValueAnimator.ofFloat(0.8f, 1f);
+        selectorAnimator.setDuration(SELECTOR_SCALE_MS);
+        selectorAnimator.setInterpolator(AnimUtils.DECELERATE);
+        selectorAnimator.addUpdateListener(anim -> {
+            selectorScale = (float) anim.getAnimatedValue();
+            invalidate();
+        });
+        selectorAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                selectorScale = 1f;
+                if (selectorAnimator == animation) {
+                    selectorAnimator = null;
+                }
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                if (selectorAnimator == animation) {
+                    selectorAnimator = null;
+                }
+            }
+        });
+        selectorAnimator.start();
+    }
+
+    private void animateLabelsCrossfade() {
+        if (labelAnimator != null) {
+            labelAnimator.cancel();
+            labelAnimator = null;
+        }
+        if (!isLaidOut() || !AnimUtils.areAnimationsEnabled(getContext())) {
+            labelsAlpha = 1f;
+            invalidate();
+            return;
+        }
+        labelAnimator = ValueAnimator.ofFloat(0f, 1f);
+        labelAnimator.setDuration(LABEL_FADE_MS);
+        labelAnimator.setInterpolator(AnimUtils.DECELERATE);
+        labelAnimator.addUpdateListener(anim -> {
+            labelsAlpha = (float) anim.getAnimatedValue();
+            invalidate();
+        });
+        labelAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                labelsAlpha = 1f;
+                if (labelAnimator == animation) {
+                    labelAnimator = null;
+                }
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                labelsAlpha = 1f;
+                if (labelAnimator == animation) {
+                    labelAnimator = null;
+                }
+            }
+        });
+        labelAnimator.start();
+    }
+
+    private void cancelHandAndSelectorAnimations() {
+        if (sweepAnimator != null) {
+            sweepAnimator.cancel();
+            sweepAnimator = null;
+        }
+        if (selectorAnimator != null) {
+            selectorAnimator.cancel();
+            selectorAnimator = null;
+        }
+    }
+
+    private void cancelAllAnimations() {
+        cancelHandAndSelectorAnimations();
+        if (labelAnimator != null) {
+            labelAnimator.cancel();
+            labelAnimator = null;
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        cancelAllAnimations();
+        super.onDetachedFromWindow();
     }
 
     @Override
@@ -120,14 +326,17 @@ public class ClockDialView extends View {
         canvas.drawCircle(cx, cy, radius, borderPaint);
 
         float outerR = radius * 0.78f;
-        double targetDeg = selectingHour ? ((hour % 12) * 30.0) : (minute * 6.0);
-        double targetRad = Math.toRadians(targetDeg);
+        double targetRad = Math.toRadians(currentAngleDeg);
         float selX = cx + (float) (outerR * Math.sin(targetRad));
         float selY = cy - (float) (outerR * Math.cos(targetRad));
 
         canvas.drawLine(cx, cy, selX, selY, handPaint);
         canvas.drawCircle(cx, cy, dp(4f), selectorPaint);
-        canvas.drawCircle(selX, selY, dp(18f), selectorPaint);
+        canvas.drawCircle(selX, selY, dp(18f) * selectorScale, selectorPaint);
+
+        int alphaInt = Math.max(0, Math.min(255, Math.round(255f * labelsAlpha)));
+        outerTextPaint.setAlpha(alphaInt);
+        selectedTextPaint.setAlpha(alphaInt);
 
         if (selectingHour) {
             int activeHour12 = (hour % 12 == 0) ? 12 : (hour % 12);
@@ -149,9 +358,12 @@ public class ClockDialView extends View {
                 drawCenteredText(canvas, label, tx, ty, minute == minVal ? selectedTextPaint : outerTextPaint);
             }
             if (minute % 5 != 0) {
-                canvas.drawCircle(selX, selY, dp(3.5f), dotPaint);
+                canvas.drawCircle(selX, selY, dp(3.5f) * selectorScale, dotPaint);
             }
         }
+
+        outerTextPaint.setAlpha(255);
+        selectedTextPaint.setAlpha(255);
     }
 
     private void drawCenteredText(Canvas canvas, String text, float x, float y, Paint paint) {
@@ -163,19 +375,44 @@ public class ClockDialView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN && getParent() != null) {
-            getParent().requestDisallowInterceptTouchEvent(true);
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (getParent() != null) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            downX = event.getX();
+            downY = event.getY();
+            isDragging = false;
+            applyTouchAngle(downX, downY, false, true);
+            return true;
         }
-        if (action == MotionEvent.ACTION_DOWN
-                || action == MotionEvent.ACTION_MOVE
-                || action == MotionEvent.ACTION_UP) {
-            updateFromTouch(event.getX(), event.getY(), action == MotionEvent.ACTION_UP);
+        if (action == MotionEvent.ACTION_MOVE) {
+            float x = event.getX();
+            float y = event.getY();
+            if (!isDragging && Math.hypot(x - downX, y - downY) > touchSlop) {
+                isDragging = true;
+            }
+            if (isDragging) {
+                applyTouchAngle(x, y, false, false);
+            }
+            return true;
+        }
+        if (action == MotionEvent.ACTION_UP) {
+            if (isDragging) {
+                applyTouchAngle(event.getX(), event.getY(), true, false);
+            } else if (listener != null) {
+                listener.onTimeChanged(hour, minute, selectingHour);
+            }
+            isDragging = false;
+            return true;
+        }
+        if (action == MotionEvent.ACTION_CANCEL) {
+            isDragging = false;
             return true;
         }
         return super.onTouchEvent(event);
     }
 
-    private void updateFromTouch(float x, float y, boolean isUp) {
+    private void applyTouchAngle(float x, float y, boolean isUp, boolean animateTap) {
         float cx = getWidth() / 2f;
         float cy = getHeight() / 2f;
         float radius = Math.min(getWidth(), getHeight()) / 2f - dp(4f);
@@ -186,14 +423,28 @@ public class ClockDialView extends View {
         double angleDeg = Math.toDegrees(Math.atan2(dx, -dy));
         if (angleDeg < 0.0) angleDeg += 360.0;
 
+        boolean changed;
         if (selectingHour) {
             int step = ((int) Math.round(angleDeg / 30.0)) % 12;
-            hour = isPm() ? (step == 0 ? 12 : 12 + step) : (step == 0 ? 0 : step);
+            int nextHour = isPm() ? (step == 0 ? 12 : 12 + step) : (step == 0 ? 0 : step);
+            changed = (nextHour != hour);
+            hour = nextHour;
         } else {
-            minute = ((int) Math.round(angleDeg / 6.0)) % 60;
+            int nextMinute = ((int) Math.round(angleDeg / 6.0)) % 60;
+            changed = (nextMinute != minute);
+            minute = nextMinute;
         }
-        invalidate();
-        if (listener != null) {
+
+        if (animateTap && !isDragging) {
+            animateHandTo(getTargetAngleDeg(), true);
+        } else {
+            cancelHandAndSelectorAnimations();
+            currentAngleDeg = getTargetAngleDeg();
+            selectorScale = 1f;
+            invalidate();
+        }
+
+        if ((changed || isUp) && listener != null) {
             listener.onTimeChanged(hour, minute, isUp && selectingHour);
         }
     }

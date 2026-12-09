@@ -1,8 +1,11 @@
 package com.sakib.portebo.util;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.os.Build;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -11,14 +14,23 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.Window;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.TextView;
+import androidx.appcompat.widget.SwitchCompat;
+import androidx.core.graphics.ColorUtils;
+import java.util.WeakHashMap;
 
 public class AnimUtils {
     public static final int LIST_STAGGER_LIMIT = 8;
 
+    public static final Interpolator DECELERATE = new DecelerateInterpolator();
+    public static final Interpolator ACCELERATE = new AccelerateInterpolator();
+    public static final Interpolator FAST_OUT_SLOW_IN = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
     private static final Interpolator EASE_OUT = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
+    private static final WeakHashMap<View, ValueAnimator> SWITCH_ANIMATORS = new WeakHashMap<>();
     private static final float PRESS_SCALE = 0.97f;
     private static final long PRESS_DOWN_MS = 120L;
     private static final long PRESS_UP_MS = 140L;
@@ -27,6 +39,7 @@ public class AnimUtils {
     private static final long LIST_ENTER_MS = 220L;
     private static final long TEXT_SWAP_MS = 160L;
     private static final long CARD_ENTER_MS = 240L;
+    private static final long SWITCH_COLOR_MS = 180L;
     private static final long MIN_DURATION_MS = 120L;
     private static final long MAX_DURATION_MS = 350L;
 
@@ -155,8 +168,75 @@ public class AnimUtils {
         view.animate()
                 .translationX(targetX)
                 .setDuration(clampDuration(durationMs))
-                .setInterpolator(EASE_OUT)
+                .setInterpolator(FAST_OUT_SLOW_IN)
                 .start();
+    }
+
+    public static void animateY(View view, float targetY, long durationMs) {
+        if (view == null) return;
+        view.animate().cancel();
+        if (!areAnimationsEnabled(view.getContext())) {
+            view.setTranslationY(targetY);
+            return;
+        }
+        view.animate()
+                .translationY(targetY)
+                .setDuration(clampDuration(durationMs))
+                .setInterpolator(FAST_OUT_SLOW_IN)
+                .start();
+    }
+
+    public static void animateSwitchColors(
+            SwitchCompat sw,
+            boolean checked,
+            int offThumb,
+            int onThumb,
+            int offTrack,
+            int onTrack,
+            boolean animate
+    ) {
+        if (sw == null) return;
+        ValueAnimator running = SWITCH_ANIMATORS.remove(sw);
+        if (running != null) {
+            running.cancel();
+        }
+        int targetThumb = checked ? onThumb : offThumb;
+        int targetTrack = checked ? onTrack : offTrack;
+        if (!animate || !areAnimationsEnabled(sw.getContext())) {
+            sw.setThumbTintList(ColorStateList.valueOf(targetThumb));
+            sw.setTrackTintList(ColorStateList.valueOf(targetTrack));
+            return;
+        }
+        ColorStateList curThumbList = sw.getThumbTintList();
+        ColorStateList curTrackList = sw.getTrackTintList();
+        int fromThumb = curThumbList != null ? curThumbList.getDefaultColor() : (checked ? offThumb : onThumb);
+        int fromTrack = curTrackList != null ? curTrackList.getDefaultColor() : (checked ? offTrack : onTrack);
+
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(SWITCH_COLOR_MS);
+        animator.setInterpolator(FAST_OUT_SLOW_IN);
+        animator.addUpdateListener(anim -> {
+            float fraction = (float) anim.getAnimatedValue();
+            sw.setThumbTintList(ColorStateList.valueOf(ColorUtils.blendARGB(fromThumb, targetThumb, fraction)));
+            sw.setTrackTintList(ColorStateList.valueOf(ColorUtils.blendARGB(fromTrack, targetTrack, fraction)));
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (SWITCH_ANIMATORS.get(sw) == animation) {
+                    SWITCH_ANIMATORS.remove(sw);
+                }
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                if (SWITCH_ANIMATORS.get(sw) == animation) {
+                    SWITCH_ANIMATORS.remove(sw);
+                }
+            }
+        });
+        SWITCH_ANIMATORS.put(sw, animator);
+        animator.start();
     }
 
     public static void prepareDialogEntrance(Window window, Context context) {

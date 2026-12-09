@@ -69,34 +69,45 @@
             android:textSize="28sp"
             android:textStyle="bold" />
 
-        <LinearLayout
+        <FrameLayout
             android:id="@+id/layoutAmPmToggle"
             android:layout_width="56dp"
             android:layout_height="62dp"
             android:layout_marginStart="10dp"
-            android:orientation="vertical"
+            android:clipToPadding="true"
             android:padding="2dp">
 
-            <TextView
-                android:id="@+id/tvPeriodAm"
+            <View
+                android:id="@+id/viewAmPmIndicator"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="@string/time_period_am"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:layout_height="29dp" />
 
-            <TextView
-                android:id="@+id/tvPeriodPm"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="@string/time_period_pm"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvPeriodAm"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="@string/time_period_am"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvPeriodPm"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="@string/time_period_pm"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 
     <com.sakib.portebo.ui.ClockDialView

@@ -3,19 +3,23 @@ package com.sakib.portebo.ui;
 import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.os.Bundle;
+import android.transition.AutoTransition;
+import android.transition.TransitionManager;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.SwitchCompat;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
@@ -76,6 +80,16 @@ public class RoutineFragment extends Fragment {
         end = rootView.findViewById(R.id.etRoutineEnd);
         rv = rootView.findViewById(R.id.rvExams);
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
+        if (AnimUtils.areAnimationsEnabled(requireContext())) {
+            DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
+            itemAnimator.setAddDuration(220L);
+            itemAnimator.setRemoveDuration(180L);
+            itemAnimator.setMoveDuration(200L);
+            itemAnimator.setChangeDuration(180L);
+            rv.setItemAnimator(itemAnimator);
+        } else {
+            rv.setItemAnimator(null);
+        }
         loadExams();
         adapter = new ExamAdapter(requireContext(), exams, this::saveExams);
         rv.setAdapter(adapter);
@@ -322,7 +336,7 @@ public class RoutineFragment extends Fragment {
         EditText startTimeEt = form.findViewById(R.id.etSchedStartTime);
         EditText endDateEt = form.findViewById(R.id.etSchedEndDate);
         EditText endTimeEt = form.findViewById(R.id.etSchedEndTime);
-        CheckBox cbExamMode = form.findViewById(R.id.cbExamMode);
+        SwitchCompat cbExamMode = form.findViewById(R.id.cbExamMode);
         View presetsLayout = form.findViewById(R.id.layoutExamPresets);
         MaterialButton p1 = form.findViewById(R.id.btnExamPreset1d);
         MaterialButton p3 = form.findViewById(R.id.btnExamPreset3d);
@@ -331,6 +345,9 @@ public class RoutineFragment extends Fragment {
 
         boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(requireContext()));
         int accent = ThemePaletteManager.resolvePrimaryColor(requireContext());
+        int offThumb = ContextCompat.getColor(requireContext(), R.color.text_secondary);
+        int offTrack = ContextCompat.getColor(requireContext(), R.color.border_card);
+        int onTrack = ColorUtils.setAlphaComponent(accent, 110);
         final String tzId = TimeZone.getDefault().getID();
 
         title.setText("Scheduled Lockdown");
@@ -342,7 +359,7 @@ public class RoutineFragment extends Fragment {
         examModeDesc.setText(bn ? "End Date স্বয়ংক্রিয়ভাবে Exam কাউন্টডাউনে সেট হবে" : "Auto-fills End Date to an exam countdown");
         saveBtn.setText(bn ? "Scheduled Lockdown Save করো" : "Save scheduled lockdown");
         ThemePaletteManager.applyAccentBackground(saveBtn, 14);
-        cbExamMode.setButtonTintList(ColorStateList.valueOf(accent));
+        AnimUtils.animateSwitchColors(cbExamMode, cbExamMode.isChecked(), offThumb, accent, offTrack, onTrack, false);
         countdownPreview.setTextColor(accent);
 
         long trustedNow = PrefsManager.syncClockAndGetTrustedNow(requireContext());
@@ -410,6 +427,13 @@ public class RoutineFragment extends Fragment {
         });
 
         cbExamMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            AnimUtils.animateSwitchColors(cbExamMode, isChecked, offThumb, accent, offTrack, onTrack, true);
+            if (AnimUtils.areAnimationsEnabled(requireContext()) && presetsLayout.getParent() instanceof ViewGroup) {
+                AutoTransition transition = new AutoTransition();
+                transition.setDuration(200L);
+                transition.setInterpolator(AnimUtils.FAST_OUT_SLOW_IN);
+                TransitionManager.beginDelayedTransition((ViewGroup) presetsLayout.getParent(), transition);
+            }
             presetsLayout.setVisibility(isChecked ? View.VISIBLE : View.GONE);
             if (isChecked) {
                 autoFillExamEnd.run();
@@ -447,7 +471,7 @@ public class RoutineFragment extends Fragment {
             }
             exams.add(new ExamItem(UUID.randomUUID().toString(), name, sDate, sTime, eDate, eTime, cbExamMode.isChecked(), tzId));
             saveExams();
-            adapter.notifyItemInserted(exams.size() - 1);
+            adapter.onItemAdded(exams.size() - 1);
             dialog.dismiss();
         });
         ThemePaletteManager.styleDialog(dialog, requireContext());
@@ -522,7 +546,7 @@ public class RoutineFragment extends Fragment {
         setEditable(lock1hBtn, edit);
         setEditable(lock2hBtn, edit);
         setEditable(lock4hBtn, edit);
-        if (adapter != null) adapter.notifyDataSetChanged();
+        if (adapter != null) adapter.refreshAccess();
     }
 
     private void setEditable(View view, boolean enabled) {

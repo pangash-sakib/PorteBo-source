@@ -188,12 +188,13 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <CheckBox
+                <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/cbExamMode"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="0dp"
-                    android:minHeight="0dp" />
+                    android:minHeight="0dp"
+                    app:showText="false" />
             </LinearLayout>
 
             <LinearLayout

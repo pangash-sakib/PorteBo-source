@@ -5,7 +5,9 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -36,7 +38,8 @@ public final class ThemedTimePickerDialog {
         TextView btnToggleManual = view.findViewById(R.id.btnToggleManualTime);
         TextView tvHourTile = view.findViewById(R.id.tvHourTile);
         TextView tvMinuteTile = view.findViewById(R.id.tvMinuteTile);
-        LinearLayout layoutAmPm = view.findViewById(R.id.layoutAmPmToggle);
+        FrameLayout layoutAmPm = view.findViewById(R.id.layoutAmPmToggle);
+        View amPmIndicator = view.findViewById(R.id.viewAmPmIndicator);
         TextView tvAm = view.findViewById(R.id.tvPeriodAm);
         TextView tvPm = view.findViewById(R.id.tvPeriodPm);
         ClockDialView dial = view.findViewById(R.id.clockDialView);
@@ -53,14 +56,37 @@ public final class ThemedTimePickerDialog {
         btnOk.setBackground(activeAccentDrawable(context, 14));
         styleNeutralPill(context, btnToggleManual, 12);
         styleNeutralPill(context, layoutAmPm, 14);
+        amPmIndicator.setBackground(activeAccentDrawable(context, 10));
+        tvAm.setBackground(null);
+        tvPm.setBackground(null);
 
         final int[] current = {Math.max(0, Math.min(23, initialHour)), Math.max(0, Math.min(59, initialMinute))};
         final boolean[] isPm = {current[0] >= 12};
         final boolean[] manualMode = {false};
+        final boolean[] amPmPositioned = {false};
+
+        Runnable syncAmPmIndicator = () -> {
+            int innerH = layoutAmPm.getHeight() - layoutAmPm.getPaddingTop() - layoutAmPm.getPaddingBottom();
+            if (innerH <= 0) return;
+            int halfH = innerH / 2;
+            ViewGroup.LayoutParams lp = amPmIndicator.getLayoutParams();
+            if (lp.height != halfH) {
+                lp.height = halfH;
+                amPmIndicator.setLayoutParams(lp);
+            }
+            float targetY = isPm[0] ? halfH : 0f;
+            if (!amPmPositioned[0]) {
+                amPmPositioned[0] = true;
+                amPmIndicator.animate().cancel();
+                amPmIndicator.setTranslationY(targetY);
+            } else {
+                AnimUtils.animateY(amPmIndicator, targetY, 150L);
+            }
+        };
 
         Runnable refreshTiles = () -> {
-            tvHourTile.setText(BengaliDateFormat.digits(context, String.valueOf(toDisplayHour12(current[0]))));
-            tvMinuteTile.setText(BengaliDateFormat.digits(context, String.format(Locale.US, "%02d", current[1])));
+            AnimUtils.setTextSmooth(tvHourTile, BengaliDateFormat.digits(context, String.valueOf(toDisplayHour12(current[0]))));
+            AnimUtils.setTextSmooth(tvMinuteTile, BengaliDateFormat.digits(context, String.format(Locale.US, "%02d", current[1])));
             boolean hourActive = dial.isSelectingHour();
             if (hourActive) {
                 tvHourTile.setBackground(activeAccentDrawable(context, 14));
@@ -74,15 +100,16 @@ public final class ThemedTimePickerDialog {
                 tvMinuteTile.setTextColor(Color.WHITE);
             }
             if (isPm[0]) {
-                tvAm.setBackground(null);
                 tvAm.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-                tvPm.setBackground(activeAccentDrawable(context, 10));
                 tvPm.setTextColor(Color.WHITE);
             } else {
-                tvAm.setBackground(activeAccentDrawable(context, 10));
                 tvAm.setTextColor(Color.WHITE);
-                tvPm.setBackground(null);
                 tvPm.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+            }
+            if (layoutAmPm.getHeight() > 0) {
+                syncAmPmIndicator.run();
+            } else {
+                layoutAmPm.post(syncAmPmIndicator);
             }
             btnToggleManual.setText(manualMode[0]
                     ? LanguageManager.text(context, "Clock", "ঘড়ি")

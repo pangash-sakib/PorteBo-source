@@ -20,12 +20,15 @@ import com.sakib.portebo.util.BengaliDateFormat;
 import java.util.List;
 
 public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
+    private static final String PAYLOAD_ACCESS = "ACCESS";
+
     private final Context context;
     private final List<ExamItem> examList;
     @Nullable
     private final Runnable onChanged;
-    private boolean staggerActive = true;
+    private boolean staggerActive;
     private int lastAnimatedPosition = -1;
+    private boolean lastCanEdit;
 
     public ExamAdapter(Context context, List<ExamItem> examList) {
         this(context, examList, null);
@@ -35,6 +38,23 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
         this.context = context;
         this.examList = examList;
         this.onChanged = onChanged;
+        this.staggerActive = !examList.isEmpty();
+        this.lastCanEdit = ParentControlManager.canEdit(context);
+    }
+
+    public void onItemAdded(int position) {
+        staggerActive = false;
+        notifyItemInserted(position);
+    }
+
+    public void refreshAccess() {
+        boolean canEdit = ParentControlManager.canEdit(context);
+        if (canEdit != lastCanEdit) {
+            lastCanEdit = canEdit;
+            if (!examList.isEmpty()) {
+                notifyItemRangeChanged(0, examList.size(), PAYLOAD_ACCESS);
+            }
+        }
     }
 
     @NonNull
@@ -42,6 +62,17 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(context).inflate(R.layout.item_exam, parent, false);
         return new ViewHolder(view);
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull ViewHolder holder, int position, @NonNull List<Object> payloads) {
+        if (!payloads.isEmpty() && payloads.contains(PAYLOAD_ACCESS)) {
+            boolean canEdit = ParentControlManager.canEdit(context);
+            holder.btnDelete.setEnabled(canEdit);
+            holder.btnDelete.setAlpha(canEdit ? 1f : 0.45f);
+            return;
+        }
+        onBindViewHolder(holder, position);
     }
 
     @Override
