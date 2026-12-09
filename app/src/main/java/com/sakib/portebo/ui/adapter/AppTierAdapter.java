@@ -52,6 +52,8 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     private String query = "";
     private AppItem.Tier tierFilter;
     private boolean editingEnabled = true;
+    private boolean staggerActive = true;
+    private int lastAnimatedPosition = -1;
 
     public AppTierAdapter(Context c, List<AppItem> a, TierChangeListener changed) {
         this.c = c;
@@ -87,6 +89,10 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     }
 
     public void setTierFilter(AppItem.Tier tier) {
+        if (tierFilter != tier) {
+            staggerActive = true;
+            lastAnimatedPosition = -1;
+        }
         tierFilter = tier;
         applyFilters();
     }
@@ -135,6 +141,18 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         AppItem a = shown.get(pos);
         h.bound = a;
         h.indicator.animate().cancel();
+        if (staggerActive && pos > lastAnimatedPosition && pos < AnimUtils.LIST_STAGGER_LIMIT) {
+            lastAnimatedPosition = pos;
+            AnimUtils.staggerListItem(h.itemView, pos);
+            int limit = Math.min(AnimUtils.LIST_STAGGER_LIMIT, shown.size());
+            if (pos >= limit - 1) {
+                staggerActive = false;
+            }
+        } else if (h.itemView.getAlpha() != 1f || h.itemView.getTranslationY() != 0f) {
+            h.itemView.animate().cancel();
+            h.itemView.setAlpha(1f);
+            h.itemView.setTranslationY(0f);
+        }
         h.name.setText(a.getName());
         h.role.setText(a.getRole(c));
         IconCache.load(c, a.getPackageName(), h.icon);
@@ -363,6 +381,14 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         h.quota.setVisibility(t == AppItem.Tier.GREYLIST ? View.VISIBLE : View.GONE);
         h.quotaValue.setText(formatMinutes(a.getQuotaSeconds() / 60));
         if (changed != null) changed.onChanged(old, t);
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull Holder holder) {
+        holder.itemView.animate().cancel();
+        holder.itemView.setAlpha(1f);
+        holder.itemView.setTranslationY(0f);
+        super.onViewRecycled(holder);
     }
 
     @Override

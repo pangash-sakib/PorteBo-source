@@ -24,6 +24,8 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     private final List<ExamItem> examList;
     @Nullable
     private final Runnable onChanged;
+    private boolean staggerActive = true;
+    private int lastAnimatedPosition = -1;
 
     public ExamAdapter(Context context, List<ExamItem> examList) {
         this(context, examList, null);
@@ -89,6 +91,27 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
                 }
             });
         });
+
+        if (staggerActive && position > lastAnimatedPosition && position < AnimUtils.LIST_STAGGER_LIMIT) {
+            lastAnimatedPosition = position;
+            AnimUtils.staggerListItem(holder.itemView, position);
+            int limit = Math.min(AnimUtils.LIST_STAGGER_LIMIT, examList.size());
+            if (position >= limit - 1) {
+                staggerActive = false;
+            }
+        } else if (holder.itemView.getAlpha() != 1f || holder.itemView.getTranslationY() != 0f) {
+            holder.itemView.animate().cancel();
+            holder.itemView.setAlpha(1f);
+            holder.itemView.setTranslationY(0f);
+        }
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull ViewHolder holder) {
+        holder.itemView.animate().cancel();
+        holder.itemView.setAlpha(1f);
+        holder.itemView.setTranslationY(0f);
+        super.onViewRecycled(holder);
     }
 
     @Override

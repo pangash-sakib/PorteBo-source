@@ -24,7 +24,8 @@ public class HomeAppAdapter extends RecyclerView.Adapter<HomeAppAdapter.ViewHold
     private final Context context;
     private List<AppItem> apps;
     private final PackageManager pm;
-    private boolean firstLoad = true;
+    private boolean staggerActive = true;
+    private int lastAnimatedPosition = -1;
 
     public HomeAppAdapter(Context context, List<AppItem> apps) {
         this.context = context;
@@ -79,10 +80,26 @@ public class HomeAppAdapter extends RecyclerView.Adapter<HomeAppAdapter.ViewHold
                 })
         );
 
-        if (firstLoad) {
-            AnimUtils.fadeInSlideUp(holder.itemView, position * 25);
-            if (position == apps.size() - 1) firstLoad = false;
+        if (staggerActive && position > lastAnimatedPosition && position < AnimUtils.LIST_STAGGER_LIMIT) {
+            lastAnimatedPosition = position;
+            AnimUtils.staggerListItem(holder.itemView, position);
+            int limit = Math.min(AnimUtils.LIST_STAGGER_LIMIT, apps.size());
+            if (position >= limit - 1) {
+                staggerActive = false;
+            }
+        } else if (holder.itemView.getAlpha() != 1f || holder.itemView.getTranslationY() != 0f) {
+            holder.itemView.animate().cancel();
+            holder.itemView.setAlpha(1f);
+            holder.itemView.setTranslationY(0f);
         }
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull ViewHolder holder) {
+        holder.itemView.animate().cancel();
+        holder.itemView.setAlpha(1f);
+        holder.itemView.setTranslationY(0f);
+        super.onViewRecycled(holder);
     }
 
     @Override

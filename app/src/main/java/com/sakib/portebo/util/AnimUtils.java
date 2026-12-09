@@ -5,6 +5,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.os.Build;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -12,14 +13,20 @@ import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
+import android.widget.TextView;
 
 public class AnimUtils {
+    public static final int LIST_STAGGER_LIMIT = 8;
+
     private static final Interpolator EASE_OUT = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
     private static final float PRESS_SCALE = 0.97f;
     private static final long PRESS_DOWN_MS = 120L;
     private static final long PRESS_UP_MS = 140L;
     private static final long DIALOG_ENTER_MS = 220L;
-    private static final long SLIDE_UP_MS = 220L;
+    private static final long LIST_STAGGER_STEP_MS = 30L;
+    private static final long LIST_ENTER_MS = 220L;
+    private static final long TEXT_SWAP_MS = 160L;
+    private static final long CARD_ENTER_MS = 240L;
     private static final long MIN_DURATION_MS = 120L;
     private static final long MAX_DURATION_MS = 350L;
 
@@ -187,21 +194,121 @@ public class AnimUtils {
         });
     }
 
+    public static void staggerListItem(View view, int position) {
+        if (view == null) return;
+        view.animate().cancel();
+        if (position < 0 || position >= LIST_STAGGER_LIMIT || !areAnimationsEnabled(view.getContext())) {
+            view.setAlpha(1f);
+            view.setTranslationY(0f);
+            return;
+        }
+        float offsetPx = view.getResources().getDisplayMetrics().density * 8f;
+        view.setAlpha(0f);
+        view.setTranslationY(offsetPx);
+        view.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(position * LIST_STAGGER_STEP_MS)
+                .setDuration(LIST_ENTER_MS)
+                .setInterpolator(EASE_OUT)
+                .start();
+    }
+
     public static void fadeInSlideUp(View view, int delayMs) {
         if (view == null) return;
+        view.animate().cancel();
         if (!areAnimationsEnabled(view.getContext())) {
             view.setAlpha(1f);
             view.setTranslationY(0f);
             return;
         }
-        view.animate().cancel();
+        float offsetPx = view.getResources().getDisplayMetrics().density * 8f;
         view.setAlpha(0f);
-        view.setTranslationY(12f);
+        view.setTranslationY(offsetPx);
         view.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setStartDelay(Math.max(0, Math.min(120, delayMs)))
-                .setDuration(SLIDE_UP_MS)
+                .setStartDelay(Math.max(0, Math.min(210, delayMs)))
+                .setDuration(LIST_ENTER_MS)
+                .setInterpolator(EASE_OUT)
+                .start();
+    }
+
+    public static void cardEntrance(View view, int delayMs) {
+        if (view == null) return;
+        view.animate().cancel();
+        if (!areAnimationsEnabled(view.getContext())) {
+            view.setAlpha(1f);
+            view.setTranslationY(0f);
+            view.setScaleX(1f);
+            view.setScaleY(1f);
+            return;
+        }
+        float offsetPx = view.getResources().getDisplayMetrics().density * 10f;
+        long clampedDelay = Math.max(0L, Math.min(120L, delayMs));
+        view.setAlpha(0f);
+        view.setTranslationY(offsetPx);
+        view.setScaleX(0.985f);
+        view.setScaleY(0.985f);
+        Runnable startAnim = () -> {
+            view.setPivotX(view.getWidth() * 0.5f);
+            view.setPivotY(view.getHeight() * 0.5f);
+            view.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setStartDelay(clampedDelay)
+                    .setDuration(CARD_ENTER_MS)
+                    .setInterpolator(EASE_OUT)
+                    .start();
+        };
+        if (view.getWidth() > 0 && view.getHeight() > 0) {
+            startAnim.run();
+        } else {
+            view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                @Override
+                public boolean onPreDraw() {
+                    ViewTreeObserver vto = view.getViewTreeObserver();
+                    if (vto.isAlive()) {
+                        vto.removeOnPreDrawListener(this);
+                    }
+                    startAnim.run();
+                    return true;
+                }
+            });
+        }
+    }
+
+    public static void setTextSmooth(TextView tv, CharSequence nextText) {
+        if (tv == null) return;
+        CharSequence safeNext = nextText == null ? "" : nextText;
+        if (TextUtils.equals(tv.getText(), safeNext)) {
+            if (tv.getAlpha() != 1f || tv.getTranslationY() != 0f) {
+                tv.animate().cancel();
+                tv.setAlpha(1f);
+                tv.setTranslationY(0f);
+            }
+            return;
+        }
+        tv.animate().cancel();
+        if (!areAnimationsEnabled(tv.getContext())
+                || tv.getVisibility() != View.VISIBLE
+                || !tv.isLaidOut()
+                || TextUtils.isEmpty(tv.getText())) {
+            tv.setAlpha(1f);
+            tv.setTranslationY(0f);
+            tv.setText(safeNext);
+            return;
+        }
+        float offsetPx = tv.getResources().getDisplayMetrics().density * 4f;
+        tv.setText(safeNext);
+        tv.setAlpha(0.35f);
+        tv.setTranslationY(offsetPx);
+        tv.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(TEXT_SWAP_MS)
                 .setInterpolator(EASE_OUT)
                 .start();
     }

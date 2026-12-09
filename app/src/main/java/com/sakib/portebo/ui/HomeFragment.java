@@ -44,9 +44,9 @@ public class HomeFragment extends Fragment {
     private GreylistMonitorAdapter grey;
     private TextView status, diagnostic, nextLockdown;
     private TextView appsHeader, goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
-    private View badge;
+    private View badge, cardStatus, cardStopTest;
     private MaterialButton toggleLockdown, seeMore, previewStopButton;
-    private boolean expanded, greyExpanded;
+    private boolean expanded, greyExpanded, cardEntranceDone;
     private long lastNextUpdate;
     private List<AppItem> greyApps = new ArrayList<>();
     private SharedPreferences routinePrefs;
@@ -79,6 +79,9 @@ public class HomeFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View r = inflater.inflate(R.layout.fragment_home, container, false);
+        cardStatus = r.findViewById(R.id.cardHomeStatus);
+        cardStopTest = r.findViewById(R.id.cardHomeStopTest);
+        cardEntranceDone = false;
         rvApps = r.findViewById(R.id.rvHomeApps);
         rvGrey = r.findViewById(R.id.rvGreylistTrackers);
         status = r.findViewById(R.id.tvLockdownStatus);
@@ -208,7 +211,7 @@ public class HomeFragment extends Fragment {
                     "Lockdown অন আছে"
             ));
         } else {
-            status.setText(LanguageManager.text(
+            AnimUtils.setTextSmooth(status, LanguageManager.text(
                     requireContext(),
                     "Put the phone aside and focus on your studies.",
                     "Lockdown এখন বন্ধ। পড়তে বসলে অন করো।"
@@ -237,7 +240,7 @@ public class HomeFragment extends Fragment {
     private void updateLockdownTimerText() {
         long sec = LockdownManager.getRemainingSeconds(requireContext());
         String clock = String.format(Locale.US, "%02d:%02d", sec / 60L, sec % 60L);
-        status.setText(LanguageManager.text(
+        AnimUtils.setTextSmooth(status, LanguageManager.text(
                 requireContext(),
                 "Lockdown running · " + clock,
                 "Lockdown চলছে · বাকি " + BengaliDateFormat.toBengaliDigits(clock)
@@ -247,7 +250,7 @@ public class HomeFragment extends Fragment {
     private void updateNextLockdown(long now) {
         long at = AlarmScheduler.getNextLockdownStart(requireContext());
         if (at <= 0L) {
-            nextLockdown.setText(LanguageManager.text(
+            AnimUtils.setTextSmooth(nextLockdown, LanguageManager.text(
                     requireContext(),
                     "No lockdown scheduled. Save a routine.",
                     "কোনো Lockdown সেট করা নেই। Routine সেভ করো।"
@@ -278,7 +281,7 @@ public class HomeFragment extends Fragment {
             String wait = mins < 60L
                     ? mins + " min later"
                     : hrs + " hr" + (remMins == 0 ? "" : " " + remMins + " min") + " later";
-            nextLockdown.setText("Next lockdown: " + day + " at " + clock + " (" + wait + ")");
+            AnimUtils.setTextSmooth(nextLockdown, "Next lockdown: " + day + " at " + clock + " (" + wait + ")");
             return;
         }
 
@@ -287,7 +290,7 @@ public class HomeFragment extends Fragment {
         String waitBn = mins < 60L
                 ? BengaliDateFormat.toBengaliDigits(mins + " মিনিট পরে")
                 : BengaliDateFormat.toBengaliDigits(hrs + " ঘণ্টা" + (remMins == 0 ? "" : " " + remMins + " মিনিট") + " পরে");
-        nextLockdown.setText("নেক্সট Lockdown: " + dayBn + " " + clockBn + " (" + waitBn + ")");
+        AnimUtils.setTextSmooth(nextLockdown, "নেক্সট Lockdown: " + dayBn + " " + clockBn + " (" + waitBn + ")");
     }
 
     public void refreshAccess() {
@@ -298,12 +301,20 @@ public class HomeFragment extends Fragment {
         }
     }
 
+    private void playCardEntranceOnce() {
+        if (cardEntranceDone || !isAdded()) return;
+        cardEntranceDone = true;
+        AnimUtils.cardEntrance(cardStatus, 0);
+        AnimUtils.cardEntrance(cardStopTest, 60);
+    }
+
     @Override
     public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
         if (!hidden && isAdded() && getView() != null) {
             lastNextUpdate = 0L;
             updateStatus();
+            playCardEntranceOnce();
         }
     }
 
@@ -320,6 +331,9 @@ public class HomeFragment extends Fragment {
         lastNextUpdate = 0L;
         refreshApps();
         updateStatus();
+        if (!isHidden()) {
+            playCardEntranceOnce();
+        }
         handler.removeCallbacks(refreshTick);
         handler.postDelayed(refreshTick, 1000L);
     }

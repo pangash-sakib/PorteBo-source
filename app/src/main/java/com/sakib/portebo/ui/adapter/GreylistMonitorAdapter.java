@@ -25,6 +25,8 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
     private final Context context;
     private List<AppItem> greylistApps;
     private final PackageManager pm;
+    private boolean staggerActive = true;
+    private int lastAnimatedPosition = -1;
 
     public GreylistMonitorAdapter(Context context, List<AppItem> greylistApps) {
         this.context = context;
@@ -53,7 +55,7 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position, @NonNull List<Object> payloads) {
         if (!payloads.isEmpty() && payloads.contains(PAYLOAD_TICK)) {
-            bindCountdown(holder, greylistApps.get(position));
+            bindCountdown(holder, greylistApps.get(position), true);
             return;
         }
         onBindViewHolder(holder, position);
@@ -63,7 +65,7 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         AppItem item = greylistApps.get(position);
         holder.tvName.setText(item.getName());
-        bindCountdown(holder, item);
+        bindCountdown(holder, item, false);
 
         ThemePaletteManager.applyAccentBackground(holder.btnLaunch, 12);
         holder.btnLaunch.setText("Open");
@@ -78,12 +80,46 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
                     }
                 })
         );
+
+        if (staggerActive && position > lastAnimatedPosition && position < AnimUtils.LIST_STAGGER_LIMIT) {
+            lastAnimatedPosition = position;
+            AnimUtils.staggerListItem(holder.itemView, position);
+            int limit = Math.min(AnimUtils.LIST_STAGGER_LIMIT, greylistApps.size());
+            if (position >= limit - 1) {
+                staggerActive = false;
+            }
+        } else if (holder.itemView.getAlpha() != 1f || holder.itemView.getTranslationY() != 0f) {
+            holder.itemView.animate().cancel();
+            holder.itemView.setAlpha(1f);
+            holder.itemView.setTranslationY(0f);
+        }
     }
 
-    private void bindCountdown(ViewHolder holder, AppItem item) {
+    @Override
+    public void onViewRecycled(@NonNull ViewHolder holder) {
+        holder.itemView.animate().cancel();
+        holder.itemView.setAlpha(1f);
+        holder.itemView.setTranslationY(0f);
+        holder.tvRemaining.animate().cancel();
+        holder.tvRemaining.setAlpha(1f);
+        holder.tvRemaining.setTranslationY(0f);
+        super.onViewRecycled(holder);
+    }
+
+    private void bindCountdown(ViewHolder holder, AppItem item, boolean animateChange) {
         int rem = Math.max(0, item.getQuotaSeconds() - item.getUsedSeconds());
-        String raw = String.format(Locale.US, "%02d:%02d", rem / 60, rem % 60);
-        holder.tvRemaining.setText(BengaliDateFormat.digits(context, raw));
+        String formatted = BengaliDateFormat.digits(
+                context,
+                String.format(Locale.US, "%02d:%02d", rem / 60, rem % 60)
+        );
+        if (animateChange) {
+            AnimUtils.setTextSmooth(holder.tvRemaining, formatted);
+        } else {
+            holder.tvRemaining.animate().cancel();
+            holder.tvRemaining.setAlpha(1f);
+            holder.tvRemaining.setTranslationY(0f);
+            holder.tvRemaining.setText(formatted);
+        }
         if (rem <= 15) {
             holder.tvRemaining.setTextColor(ContextCompat.getColor(context, R.color.tier_blacklist));
         } else if (rem <= 60) {
