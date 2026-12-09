@@ -65,4 +65,19 @@
     <string name="setup_reminder_notif_body">Lockdown ঠিকমতো কাজ করতে Accessibility Service চালু করো।</string>
     <string name="time_period_am">AM</string>
     <string name="time_period_pm">PM</string>
+    <string name="crash_last_section_title">সর্বশেষ ক্র্যাশ</string>
+    <string name="crash_log_empty">এখনো কোনো ক্র্যাশ রেকর্ড হয়নি।</string>
+    <string name="crash_btn_copy">কপি</string>
+    <string name="crash_btn_share">শেয়ার</string>
+    <string name="crash_btn_clear">মুছো</string>
+    <string name="crash_btn_simulate">ক্র্যাশ টেস্ট করো</string>
+    <string name="crash_simulate_dialog_title">ক্র্যাশ টেস্ট করবে?</string>
+    <string name="crash_simulate_dialog_message">এটি একটি টেস্ট RuntimeException ঘটাবে এবং অ্যাপ বন্ধ হয়ে যাবে, যাতে পুনরায় খুলে ক্র্যাশ লগার পরীক্ষা করতে পারো।</string>
+    <string name="crash_simulate_dialog_confirm">ক্র্যাশ ঘটাও</string>
+    <string name="crash_simulate_dialog_cancel">বাতিল</string>
+    <string name="crash_toast_copied">ক্র্যাশ রিপোর্ট কপি হয়েছে।</string>
+    <string name="crash_toast_cleared">ক্র্যাশ লগ মুছে ফেলা হয়েছে।</string>
+    <string name="crash_toast_no_share_app">শেয়ার করার জন্য কোনো অ্যাপ পাওয়া যায়নি।</string>
+    <string name="crash_share_chooser_title">ক্র্যাশ রিপোর্ট শেয়ার করো</string>
+    <string name="crash_share_subject">Porte Bo! ক্র্যাশ রিপোর্ট</string>
 </resources>

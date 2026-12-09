@@ -1,6 +1,7 @@
 package com.sakib.portebo.ui;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -18,6 +19,7 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.transition.TransitionManager;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -47,6 +49,7 @@ import com.sakib.portebo.service.AppMonitorService;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
+import com.sakib.portebo.util.CrashLogger;
 import com.sakib.portebo.util.NotificationMuteHelper;
 import java.lang.ref.WeakReference;
 
@@ -62,11 +65,12 @@ public class SettingsFragment extends Fragment {
     private AnimatedThemeToggleView themeToggle;
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
     private MaterialButton allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn;
-    private MaterialButton devDebugBtn, devLogoutBtn;
+    private MaterialButton devDebugBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn;
     private MaterialButton sendFeedbackBtn, collapseAboutBtn, checkUpdatesBtn;
+    private ScrollView lastCrashScroll;
     private TextView settingsTitle, settingsSubtitle, themeDesc, langDesc;
     private TextView appColorTitle, appColorDesc, permTitle, permDesc, permLockedBadge, mutePermLabel;
-    private TextView accStatus, overlayStatus, muteStatus, devToolsTitle;
+    private TextView accStatus, overlayStatus, muteStatus, devToolsTitle, lastCrashTitle, lastCrashContent;
     private TextView messagesTitle, messagesSubtitle, messagesLockedBadge;
     private TextView greyWarningLabel, blackWarningLabel, doomscrollLabel;
     private TextView aboutTitle, aboutSubtitle, versionPill;
@@ -102,7 +106,8 @@ public class SettingsFragment extends Fragment {
         AnimUtils.attachPress(
                 eyeComfortBtn, themeToggle, englishBtn, banglaBtn, chooseColorBtn,
                 allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn,
-                devDebugBtn, devLogoutBtn, collapseAboutBtn, sendFeedbackBtn, checkUpdatesBtn, versionPill
+                devDebugBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn,
+                collapseAboutBtn, sendFeedbackBtn, checkUpdatesBtn, versionPill
         );
         applyBrandingAndCopy();
         refreshPermissionStatus();
@@ -150,6 +155,13 @@ public class SettingsFragment extends Fragment {
         devToolsCard = v.findViewById(R.id.cardDevTools);
         devToolsTitle = v.findViewById(R.id.tvDevToolsTitle);
         devDebugBtn = v.findViewById(R.id.btnDevDebugLog);
+        lastCrashTitle = v.findViewById(R.id.tvLastCrashTitle);
+        lastCrashScroll = v.findViewById(R.id.scrollLastCrash);
+        lastCrashContent = v.findViewById(R.id.tvLastCrashContent);
+        crashCopyBtn = v.findViewById(R.id.btnCrashCopy);
+        crashShareBtn = v.findViewById(R.id.btnCrashShare);
+        crashClearBtn = v.findViewById(R.id.btnCrashClear);
+        devSimulateCrashBtn = v.findViewById(R.id.btnDevSimulateCrash);
         devLogoutBtn = v.findViewById(R.id.btnDevLogout);
         aboutTitle = v.findViewById(R.id.tvAboutCardTitle);
         aboutSubtitle = v.findViewById(R.id.tvAboutCardSubtitle);
@@ -348,8 +360,37 @@ public class SettingsFragment extends Fragment {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private void setupDevTools() {
         devDebugBtn.setOnClickListener(v -> showDebugLogDialog());
+        if (lastCrashScroll != null) {
+            lastCrashScroll.setOnTouchListener((v, event) -> {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+                    if (v.getParent() != null) {
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    if (v.getParent() != null) {
+                        v.getParent().requestDisallowInterceptTouchEvent(false);
+                    }
+                }
+                return false;
+            });
+        }
+        crashCopyBtn.setOnClickListener(v -> {
+            String lastCrash = CrashLogger.getLastCrash(requireContext());
+            if (!TextUtils.isEmpty(lastCrash)) {
+                copyToClipboard("Last crash", lastCrash, getString(R.string.crash_toast_copied));
+            }
+        });
+        crashShareBtn.setOnClickListener(v -> shareLastCrash());
+        crashClearBtn.setOnClickListener(v -> {
+            CrashLogger.clear(requireContext());
+            refreshLastCrashSection();
+            Toast.makeText(requireContext(), getString(R.string.crash_toast_cleared), Toast.LENGTH_SHORT).show();
+        });
+        devSimulateCrashBtn.setOnClickListener(v -> showSimulateCrashConfirmation());
         devLogoutBtn.setOnClickListener(v -> {
             PrefsManager.setDevModeEnabled(false);
             refreshDevVisibility();
@@ -359,6 +400,57 @@ public class SettingsFragment extends Fragment {
                     Toast.LENGTH_SHORT
             ).show();
         });
+    }
+
+    private void shareLastCrash() {
+        if (!isAdded()) return;
+        String lastCrash = CrashLogger.getLastCrash(requireContext());
+        if (TextUtils.isEmpty(lastCrash)) return;
+        try {
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType("text/plain");
+            shareIntent.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.crash_share_subject));
+            shareIntent.putExtra(Intent.EXTRA_TEXT, lastCrash);
+            startActivity(Intent.createChooser(shareIntent, getString(R.string.crash_share_chooser_title)));
+        } catch (Exception e) {
+            Toast.makeText(requireContext(), getString(R.string.crash_toast_no_share_app), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showSimulateCrashConfirmation() {
+        if (!isAdded()) return;
+        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_PorteBo_Dialog)
+                .setTitle(R.string.crash_simulate_dialog_title)
+                .setMessage(R.string.crash_simulate_dialog_message)
+                .setPositiveButton(R.string.crash_simulate_dialog_confirm, (d, which) -> {
+                    d.dismiss();
+                    throw new RuntimeException("Simulated test crash from Developer Tools");
+                })
+                .setNegativeButton(R.string.crash_simulate_dialog_cancel, null)
+                .create();
+        ThemePaletteManager.styleDialog(dialog, requireContext());
+        dialog.show();
+    }
+
+    private void refreshLastCrashSection() {
+        if (!isAdded() || lastCrashContent == null) return;
+        String lastCrash = CrashLogger.getLastCrash(requireContext());
+        boolean hasCrash = !TextUtils.isEmpty(lastCrash);
+        lastCrashContent.setText(hasCrash ? lastCrash : getString(R.string.crash_log_empty));
+        if (lastCrashScroll != null && lastCrashScroll.getLayoutParams() != null) {
+            ViewGroup.LayoutParams lp = lastCrashScroll.getLayoutParams();
+            int targetHeight = hasCrash
+                    ? ThemePaletteManager.dpToPx(requireContext(), 180)
+                    : ViewGroup.LayoutParams.WRAP_CONTENT;
+            if (lp.height != targetHeight) {
+                lp.height = targetHeight;
+                lastCrashScroll.setLayoutParams(lp);
+            }
+            lastCrashScroll.scrollTo(0, 0);
+        }
+        setPermEnabled(crashCopyBtn, hasCrash);
+        setPermEnabled(crashShareBtn, hasCrash);
+        setPermEnabled(crashClearBtn, hasCrash);
     }
 
     private void setupAboutAndFeedback(View root) {
@@ -429,6 +521,9 @@ public class SettingsFragment extends Fragment {
             ThemePaletteManager.applyAccentBackground(saveWarningsBtn, 12);
         }
         ThemePaletteManager.applyNeutralOutline(devDebugBtn, 14);
+        ThemePaletteManager.applyAccentBackground(crashCopyBtn, 12);
+        ThemePaletteManager.applyNeutralOutline(crashShareBtn, 12);
+        ThemePaletteManager.applyNeutralOutline(crashClearBtn, 12);
         ThemePaletteManager.applyAccentBackground(sendFeedbackBtn, 12);
         ThemePaletteManager.applyNeutralOutline(collapseAboutBtn, 12);
         ThemePaletteManager.applyAccentBackground(checkUpdatesBtn, 14);
@@ -508,6 +603,11 @@ public class SettingsFragment extends Fragment {
 
         devToolsTitle.setText(LanguageManager.text(requireContext(), "Developer tools", "Developer টুলস"));
         devDebugBtn.setText(LanguageManager.text(requireContext(), "Debug log", "Debug লগ"));
+        lastCrashTitle.setText(getString(R.string.crash_last_section_title));
+        crashCopyBtn.setText(getString(R.string.crash_btn_copy));
+        crashShareBtn.setText(getString(R.string.crash_btn_share));
+        crashClearBtn.setText(getString(R.string.crash_btn_clear));
+        devSimulateCrashBtn.setText(getString(R.string.crash_btn_simulate));
         devLogoutBtn.setText(LanguageManager.text(requireContext(), "Logout dev mode", "Dev মোড Logout"));
 
         aboutTitle.setText(LanguageManager.text(requireContext(), "About Porte Bo!", "Porte Bo! সম্পর্কে"));
@@ -774,6 +874,9 @@ public class SettingsFragment extends Fragment {
         if (!isAdded()) return;
         boolean dev = PrefsManager.isDevModeEnabled();
         devToolsCard.setVisibility(dev ? View.VISIBLE : View.GONE);
+        if (dev) {
+            refreshLastCrashSection();
+        }
     }
 
     private void showFeedbackMethodDialog() {

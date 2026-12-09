@@ -66,4 +66,19 @@
     <string name="setup_reminder_notif_body">Turn on Accessibility Service so lockdown can block distracting apps.</string>
     <string name="time_period_am">AM</string>
     <string name="time_period_pm">PM</string>
+    <string name="crash_last_section_title">Last crash</string>
+    <string name="crash_log_empty">No crash recorded yet.</string>
+    <string name="crash_btn_copy">Copy</string>
+    <string name="crash_btn_share">Share</string>
+    <string name="crash_btn_clear">Clear</string>
+    <string name="crash_btn_simulate">Simulate crash</string>
+    <string name="crash_simulate_dialog_title">Simulate a crash?</string>
+    <string name="crash_simulate_dialog_message">This will throw a test RuntimeException and close the app so you can verify the crash logger after reopening.</string>
+    <string name="crash_simulate_dialog_confirm">Crash app</string>
+    <string name="crash_simulate_dialog_cancel">Cancel</string>
+    <string name="crash_toast_copied">Crash report copied.</string>
+    <string name="crash_toast_cleared">Crash logs cleared.</string>
+    <string name="crash_toast_no_share_app">No app found to share crash report.</string>
+    <string name="crash_share_chooser_title">Share crash report</string>
+    <string name="crash_share_subject">Porte Bo! Crash Report</string>
 </resources>

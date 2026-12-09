@@ -8,19 +8,12 @@ import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.update.UpdateNotificationManager;
-import java.io.File;
-import java.io.FileWriter;
-import java.io.PrintWriter;
-import java.io.StringWriter;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
+import com.sakib.portebo.util.CrashLogger;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class PorteBoApp extends Application {
     private static PorteBoApp instance;
-    private static final long MAX_CRASH_LOG_BYTES = 32 * 1024;
     private static final AtomicInteger STARTED_COUNT = new AtomicInteger(0);
     private static final AtomicInteger STOPPED_COUNT = new AtomicInteger(0);
 
@@ -28,24 +21,7 @@ public class PorteBoApp extends Application {
     public void onCreate() {
         super.onCreate();
         instance = this;
-        final Thread.UncaughtExceptionHandler defaultHandler = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
-            try {
-                File crashFile = new File(getFilesDir(), "last_crash.txt");
-                if (crashFile.exists() && crashFile.length() > MAX_CRASH_LOG_BYTES) crashFile.delete();
-                StringWriter sw = new StringWriter();
-                throwable.printStackTrace(new PrintWriter(sw));
-                String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
-                String crashLog = "=== Crash Report (" + timestamp + ") ===\n"
-                        + "Thread: " + thread.getName() + " (id " + thread.getId() + ")\n"
-                        + "Exception: " + throwable.getClass().getName() + "\n"
-                        + "Message: " + throwable.getMessage() + "\n\nStack Trace:\n" + sw + "\n";
-                FileWriter writer = new FileWriter(crashFile, false);
-                writer.write(crashLog);
-                writer.close();
-            } catch (Exception ignored) { }
-            if (defaultHandler != null) defaultHandler.uncaughtException(thread, throwable);
-        });
+        CrashLogger.install(this);
 
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override
