@@ -55,16 +55,7 @@ public class AppTiersFragment extends Fragment {
         });
 
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
-        if (AnimUtils.areAnimationsEnabled(requireContext())) {
-            DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
-            itemAnimator.setAddDuration(200L);
-            itemAnimator.setRemoveDuration(200L);
-            itemAnimator.setMoveDuration(220L);
-            itemAnimator.setChangeDuration(180L);
-            list.setItemAnimator(itemAnimator);
-        } else {
-            list.setItemAnimator(null);
-        }
+        list.setItemAnimator(null);
         adapter = new AppTierAdapter(requireContext(), AppTierManager.getAllApps(), this::onTierChanged);
         list.setAdapter(adapter);
 
