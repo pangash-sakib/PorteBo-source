@@ -18,6 +18,7 @@ import com.sakib.portebo.ui.ThemePaletteManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import java.util.List;
+import java.util.UUID;
 
 public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     private static final String PAYLOAD_ACCESS = "ACCESS";
@@ -26,20 +27,46 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     private final List<ExamItem> examList;
     @Nullable
     private final Runnable onChanged;
+    @Nullable
+    private final Runnable onBeforeMutate;
     private boolean staggerActive;
     private int lastAnimatedPosition = -1;
     private boolean lastCanEdit;
 
     public ExamAdapter(Context context, List<ExamItem> examList) {
-        this(context, examList, null);
+        this(context, examList, null, null);
     }
 
     public ExamAdapter(Context context, List<ExamItem> examList, @Nullable Runnable onChanged) {
+        this(context, examList, onChanged, null);
+    }
+
+    public ExamAdapter(
+            Context context,
+            List<ExamItem> examList,
+            @Nullable Runnable onChanged,
+            @Nullable Runnable onBeforeMutate
+    ) {
         this.context = context;
         this.examList = examList;
         this.onChanged = onChanged;
+        this.onBeforeMutate = onBeforeMutate;
         this.staggerActive = !examList.isEmpty();
         this.lastCanEdit = ParentControlManager.canEdit(context);
+        setHasStableIds(true);
+    }
+
+    @Override
+    public long getItemId(int position) {
+        String id = examList.get(position).getId();
+        if (id == null) return position;
+        try {
+            long bits = UUID.fromString(id).getMostSignificantBits();
+            return bits == RecyclerView.NO_ID ? 0L : bits;
+        } catch (IllegalArgumentException ignored) {
+            int hash = id.hashCode();
+            return hash == RecyclerView.NO_ID ? 0L : hash;
+        }
     }
 
     public void onItemAdded(int position) {
@@ -61,7 +88,9 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     @Override
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(context).inflate(R.layout.item_exam, parent, false);
-        return new ViewHolder(view);
+        ViewHolder holder = new ViewHolder(view);
+        AnimUtils.attachPress(holder.btnDelete);
+        return holder;
     }
 
     @Override
@@ -110,17 +139,17 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
         holder.btnDelete.setAlpha(canEdit ? 1f : 0.45f);
         holder.btnDelete.setOnClickListener(v -> {
             if (!ParentControlManager.requireEditAccess(context)) return;
-            AnimUtils.pressFeedback(v, () -> {
-                if (!ParentControlManager.requireEditAccess(context)) return;
-                int pos = holder.getBindingAdapterPosition();
-                if (pos != RecyclerView.NO_POSITION) {
-                    examList.remove(pos);
-                    notifyItemRemoved(pos);
-                    if (onChanged != null) {
-                        onChanged.run();
-                    }
-                }
-            });
+            int pos = holder.getBindingAdapterPosition();
+            if (pos == RecyclerView.NO_POSITION) return;
+            v.setEnabled(false);
+            if (onBeforeMutate != null) {
+                onBeforeMutate.run();
+            }
+            examList.remove(pos);
+            notifyItemRemoved(pos);
+            if (onChanged != null) {
+                onChanged.run();
+            }
         });
 
         if (staggerActive && position > lastAnimatedPosition && position < AnimUtils.LIST_STAGGER_LIMIT) {

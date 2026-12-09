@@ -5,11 +5,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.transition.AutoTransition;
+import android.transition.ChangeBounds;
 import android.transition.TransitionManager;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
@@ -80,18 +82,9 @@ public class RoutineFragment extends Fragment {
         end = rootView.findViewById(R.id.etRoutineEnd);
         rv = rootView.findViewById(R.id.rvExams);
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
-        if (AnimUtils.areAnimationsEnabled(requireContext())) {
-            DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
-            itemAnimator.setAddDuration(220L);
-            itemAnimator.setRemoveDuration(180L);
-            itemAnimator.setMoveDuration(200L);
-            itemAnimator.setChangeDuration(180L);
-            rv.setItemAnimator(itemAnimator);
-        } else {
-            rv.setItemAnimator(null);
-        }
+        syncExamItemAnimator();
         loadExams();
-        adapter = new ExamAdapter(requireContext(), exams, this::saveExams);
+        adapter = new ExamAdapter(requireContext(), exams, this::saveExams, this::prepareExamListTransition);
         rv.setAdapter(adapter);
 
         DailyRoutine routine = PrefsManager.getDailyRoutine(requireContext());
@@ -471,6 +464,7 @@ public class RoutineFragment extends Fragment {
             }
             exams.add(new ExamItem(UUID.randomUUID().toString(), name, sDate, sTime, eDate, eTime, cbExamMode.isChecked(), tzId));
             saveExams();
+            prepareExamListTransition();
             adapter.onItemAdded(exams.size() - 1);
             dialog.dismiss();
         });
@@ -555,9 +549,58 @@ public class RoutineFragment extends Fragment {
         view.setAlpha(enabled ? 1f : 0.45f);
     }
 
+    private DefaultItemAnimator createExamItemAnimator() {
+        DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
+        itemAnimator.setAddDuration(220L);
+        itemAnimator.setRemoveDuration(200L);
+        itemAnimator.setMoveDuration(200L);
+        itemAnimator.setChangeDuration(180L);
+        return itemAnimator;
+    }
+
+    private void syncExamItemAnimator() {
+        if (!isAdded() || rv == null) return;
+        if (AnimUtils.areAnimationsEnabled(requireContext())) {
+            if (rv.getItemAnimator() == null) {
+                rv.setItemAnimator(createExamItemAnimator());
+            }
+        } else {
+            rv.setItemAnimator(null);
+        }
+    }
+
+    @Nullable
+    private ViewGroup getScrollContent() {
+        if (rootView instanceof ScrollView && ((ScrollView) rootView).getChildCount() > 0) {
+            View child = ((ScrollView) rootView).getChildAt(0);
+            if (child instanceof ViewGroup) {
+                return (ViewGroup) child;
+            }
+        }
+        return null;
+    }
+
+    private void prepareExamListTransition() {
+        if (!isAdded() || rv == null) return;
+        syncExamItemAnimator();
+        if (!AnimUtils.areAnimationsEnabled(requireContext())) {
+            return;
+        }
+        ViewGroup sceneRoot = getScrollContent();
+        if (sceneRoot != null && sceneRoot.isAttachedToWindow()) {
+            TransitionManager.endTransitions(sceneRoot);
+            ChangeBounds transition = new ChangeBounds();
+            transition.setDuration(200L);
+            transition.setInterpolator(AnimUtils.FAST_OUT_SLOW_IN);
+            transition.excludeChildren(rv, true);
+            TransitionManager.beginDelayedTransition(sceneRoot, transition);
+        }
+    }
+
     @Override
     public void onResume() {
         super.onResume();
+        syncExamItemAnimator();
         applyBrandingAndCopy();
         applyAccess();
     }
@@ -566,5 +609,14 @@ public class RoutineFragment extends Fragment {
     public void onPause() {
         saveExams();
         super.onPause();
+    }
+
+    @Override
+    public void onDestroyView() {
+        ViewGroup sceneRoot = getScrollContent();
+        if (sceneRoot != null) {
+            TransitionManager.endTransitions(sceneRoot);
+        }
+        super.onDestroyView();
     }
 }
