@@ -49,7 +49,7 @@ public class HomeFragment extends Fragment {
     private boolean expanded, greyExpanded, cardEntranceDone;
     private long lastNextUpdate;
     private List<AppItem> greyApps = new ArrayList<>();
-    private SharedPreferences routinePrefs;
+    private SharedPreferences routinePrefs, tiersPrefs;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refreshRoutineRunnable = () -> {
@@ -61,6 +61,16 @@ public class HomeFragment extends Fragment {
             (sharedPreferences, key) -> {
                 handler.removeCallbacks(refreshRoutineRunnable);
                 handler.post(refreshRoutineRunnable);
+            };
+    private final Runnable refreshTiersRunnable = () -> {
+        if (!isAdded() || getView() == null) return;
+        refreshApps();
+    };
+    private final SharedPreferences.OnSharedPreferenceChangeListener tiersPrefsListener =
+            (sharedPreferences, key) -> {
+                if (!"tiers_json".equals(key)) return;
+                handler.removeCallbacks(refreshTiersRunnable);
+                handler.post(refreshTiersRunnable);
             };
     private final Runnable refreshTick = new Runnable() {
         @Override
@@ -313,6 +323,7 @@ public class HomeFragment extends Fragment {
         super.onHiddenChanged(hidden);
         if (!hidden && isAdded() && getView() != null) {
             lastNextUpdate = 0L;
+            refreshApps();
             updateStatus();
             playCardEntranceOnce();
         }
@@ -326,6 +337,11 @@ public class HomeFragment extends Fragment {
                     .getSharedPreferences("routine_data", Context.MODE_PRIVATE);
         }
         routinePrefs.registerOnSharedPreferenceChangeListener(routinePrefsListener);
+        if (tiersPrefs == null) {
+            tiersPrefs = requireContext().getApplicationContext()
+                    .getSharedPreferences("portebo_tiers", Context.MODE_PRIVATE);
+        }
+        tiersPrefs.registerOnSharedPreferenceChangeListener(tiersPrefsListener);
         applyBrandingAndCopy();
         refreshAccess();
         lastNextUpdate = 0L;
@@ -342,8 +358,12 @@ public class HomeFragment extends Fragment {
     public void onPause() {
         handler.removeCallbacks(refreshTick);
         handler.removeCallbacks(refreshRoutineRunnable);
+        handler.removeCallbacks(refreshTiersRunnable);
         if (routinePrefs != null) {
             routinePrefs.unregisterOnSharedPreferenceChangeListener(routinePrefsListener);
+        }
+        if (tiersPrefs != null) {
+            tiersPrefs.unregisterOnSharedPreferenceChangeListener(tiersPrefsListener);
         }
         super.onPause();
     }
