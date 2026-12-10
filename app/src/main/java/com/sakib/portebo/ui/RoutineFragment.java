@@ -15,7 +15,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.EditText;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
@@ -61,12 +60,30 @@ public class RoutineFragment extends Fragment {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean firstDrawLogged;
     private RecyclerView rv;
+    private ViewGroup examListContainer;
     private ExamAdapter adapter;
     private final List<ExamItem> exams = new ArrayList<>();
     private EditText start, end;
     private String dailyStart24 = "18:00";
     private String dailyEnd24 = "22:00";
     private SharedPreferences prefs;
+    @Nullable
+    private String lastKnownExamsJson;
+    private boolean isWritingExamsSelf;
+    private boolean pendingSave;
+    private final Runnable saveExamsRunnable = this::saveExamsNow;
+    private final Runnable refreshExamsRunnable = () -> {
+        if (!isAdded() || adapter == null || adapter.hasPendingDeletes() || pendingSave) return;
+        loadExamsAsync();
+    };
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener =
+            (sharedPreferences, key) -> {
+                if (!"exams".equals(key)) return;
+                if (isWritingExamsSelf || pendingSave) return;
+                String currentJson = sharedPreferences.getString("exams", "[]");
+                if (currentJson.equals(lastKnownExamsJson)) return;
+                scheduleExamRefresh();
+            };
     private View rootView;
     private TextView noCancelTitle, noCancelDesc, dailyTitle, dailyDesc, quickTitle, quickDesc, examTitle, examDesc;
     private MaterialButton saveRoutineBtn, lock1hBtn, lock2hBtn, lock4hBtn, addExamBtn;
@@ -93,14 +110,18 @@ public class RoutineFragment extends Fragment {
         addExamBtn = rootView.findViewById(R.id.btnAddExam);
         start = rootView.findViewById(R.id.etRoutineStart);
         end = rootView.findViewById(R.id.etRoutineEnd);
+        examListContainer = rootView.findViewById(R.id.layoutExamListContainer);
         rv = rootView.findViewById(R.id.rvExams);
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
         syncExamItemAnimator();
         if (cachedExamsSnapshot != null) {
             exams.clear();
             exams.addAll(cachedExamsSnapshot);
+            lastKnownExamsJson = serializeExamsJson(exams);
+        } else {
+            lastKnownExamsJson = null;
         }
-        adapter = new ExamAdapter(requireContext(), exams, this::saveExams, this::prepareExamListTransition);
+        adapter = new ExamAdapter(requireContext(), exams, this::scheduleSaveExams, null);
         rv.setAdapter(adapter);
         if (cachedExamsSnapshot == null) {
             loadExamsAsync();
@@ -305,12 +326,18 @@ public class RoutineFragment extends Fragment {
         ).show();
     }
 
+    private void scheduleExamRefresh() {
+        mainHandler.removeCallbacks(refreshExamsRunnable);
+        mainHandler.postDelayed(refreshExamsRunnable, 120L);
+    }
+
     private void loadExamsAsync() {
         final SharedPreferences sp = prefs;
         EXAMS_IO.execute(() -> {
+            final String rawJson = sp.getString("exams", "[]");
             List<ExamItem> parsed = new ArrayList<>();
             try {
-                JSONArray data = new JSONArray(sp.getString("exams", "[]"));
+                JSONArray data = new JSONArray(rawJson);
                 for (int i = 0; i < data.length(); i++) {
                     JSONObject item = data.getJSONObject(i);
                     String id = item.getString("id");
@@ -335,20 +362,17 @@ public class RoutineFragment extends Fragment {
             } catch (Exception ignored) { }
             cachedExamsSnapshot = new ArrayList<>(parsed);
             mainHandler.post(() -> {
-                if (!isAdded() || adapter == null) return;
-                exams.clear();
-                exams.addAll(parsed);
-                adapter.notifyDataSetChanged();
+                if (!isAdded() || adapter == null || adapter.hasPendingDeletes() || pendingSave) return;
+                lastKnownExamsJson = rawJson;
+                adapter.submitList(parsed);
             });
         });
     }
 
-    private void saveExams() {
-        if (!ParentControlManager.canEdit(requireContext())) return;
-        cachedExamsSnapshot = new ArrayList<>(exams);
+    private String serializeExamsJson(List<ExamItem> items) {
+        JSONArray data = new JSONArray();
         try {
-            JSONArray data = new JSONArray();
-            for (ExamItem item : exams) {
+            for (ExamItem item : items) {
                 JSONObject json = new JSONObject();
                 json.put("id", item.getId());
                 json.put("subject", item.getSubject());
@@ -361,9 +385,33 @@ public class RoutineFragment extends Fragment {
                 json.put("timezoneId", item.getTimezoneId());
                 data.put(json);
             }
-            prefs.edit().putString("exams", data.toString()).apply();
-            AlarmScheduler.scheduleExams(requireContext(), exams);
         } catch (Exception ignored) { }
+        return data.toString();
+    }
+
+    private void scheduleSaveExams() {
+        if (!isAdded() || !ParentControlManager.canEdit(requireContext())) return;
+        cachedExamsSnapshot = new ArrayList<>(exams);
+        pendingSave = true;
+        mainHandler.removeCallbacks(saveExamsRunnable);
+        mainHandler.postDelayed(saveExamsRunnable, 180L);
+    }
+
+    private void saveExamsNow() {
+        mainHandler.removeCallbacks(saveExamsRunnable);
+        pendingSave = false;
+        if (!isAdded() || !ParentControlManager.canEdit(requireContext())) return;
+        cachedExamsSnapshot = new ArrayList<>(exams);
+        String jsonStr = serializeExamsJson(exams);
+        lastKnownExamsJson = jsonStr;
+        isWritingExamsSelf = true;
+        try {
+            prefs.edit().putString("exams", jsonStr).apply();
+            AlarmScheduler.scheduleExams(requireContext(), exams);
+        } catch (Exception ignored) {
+        } finally {
+            isWritingExamsSelf = false;
+        }
     }
 
     private void showAdd() {
@@ -515,7 +563,7 @@ public class RoutineFragment extends Fragment {
                 return;
             }
             exams.add(new ExamItem(UUID.randomUUID().toString(), name, sDate, sTime, eDate, eTime, cbExamMode.isChecked(), tzId));
-            saveExams();
+            saveExamsNow();
             prepareExamListTransition();
             adapter.onItemAdded(exams.size() - 1);
             dialog.dismiss();
@@ -604,7 +652,7 @@ public class RoutineFragment extends Fragment {
     private DefaultItemAnimator createExamItemAnimator() {
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
         itemAnimator.setAddDuration(220L);
-        itemAnimator.setRemoveDuration(200L);
+        itemAnimator.setRemoveDuration(0L);
         itemAnimator.setMoveDuration(200L);
         itemAnimator.setChangeDuration(180L);
         return itemAnimator;
@@ -621,37 +669,36 @@ public class RoutineFragment extends Fragment {
         }
     }
 
-    @Nullable
-    private ViewGroup getScrollContent() {
-        if (rootView instanceof ScrollView && ((ScrollView) rootView).getChildCount() > 0) {
-            View child = ((ScrollView) rootView).getChildAt(0);
-            if (child instanceof ViewGroup) {
-                return (ViewGroup) child;
-            }
-        }
-        return null;
-    }
-
     private void prepareExamListTransition() {
         if (!isAdded() || rv == null) return;
         syncExamItemAnimator();
         if (!AnimUtils.areAnimationsEnabled(requireContext())) {
             return;
         }
-        ViewGroup sceneRoot = getScrollContent();
-        if (sceneRoot != null && sceneRoot.isAttachedToWindow()) {
-            TransitionManager.endTransitions(sceneRoot);
+        if (examListContainer != null && examListContainer.isAttachedToWindow()) {
+            TransitionManager.endTransitions(examListContainer);
             ChangeBounds transition = new ChangeBounds();
             transition.setDuration(200L);
             transition.setInterpolator(AnimUtils.FAST_OUT_SLOW_IN);
             transition.excludeChildren(rv, true);
-            TransitionManager.beginDelayedTransition(sceneRoot, transition);
+            TransitionManager.beginDelayedTransition(examListContainer, transition);
         }
     }
 
     @Override
     public void onResume() {
         super.onResume();
+        if (prefs != null) {
+            prefs.registerOnSharedPreferenceChangeListener(prefsListener);
+            if (lastKnownExamsJson != null
+                    && !pendingSave
+                    && (adapter == null || !adapter.hasPendingDeletes())) {
+                String currentJson = prefs.getString("exams", "[]");
+                if (!currentJson.equals(lastKnownExamsJson)) {
+                    scheduleExamRefresh();
+                }
+            }
+        }
         syncExamItemAnimator();
         applyBrandingAndCopy();
         applyAccess();
@@ -659,15 +706,25 @@ public class RoutineFragment extends Fragment {
 
     @Override
     public void onPause() {
-        saveExams();
+        mainHandler.removeCallbacks(refreshExamsRunnable);
+        if (prefs != null) {
+            prefs.unregisterOnSharedPreferenceChangeListener(prefsListener);
+        }
+        if (adapter != null && adapter.flushPendingDeletes()) {
+            pendingSave = true;
+        }
+        if (pendingSave) {
+            saveExamsNow();
+        }
         super.onPause();
     }
 
     @Override
     public void onDestroyView() {
-        ViewGroup sceneRoot = getScrollContent();
-        if (sceneRoot != null) {
-            TransitionManager.endTransitions(sceneRoot);
+        mainHandler.removeCallbacks(saveExamsRunnable);
+        mainHandler.removeCallbacks(refreshExamsRunnable);
+        if (examListContainer != null) {
+            TransitionManager.endTransitions(examListContainer);
         }
         super.onDestroyView();
     }

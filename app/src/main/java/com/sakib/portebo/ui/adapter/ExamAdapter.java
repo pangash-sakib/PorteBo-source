@@ -1,5 +1,8 @@
 package com.sakib.portebo.ui.adapter;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -8,6 +11,7 @@ import android.widget.ImageButton;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.PrefsManager;
@@ -17,11 +21,18 @@ import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.ui.ThemePaletteManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     private static final String PAYLOAD_ACCESS = "ACCESS";
+    private static final long DELETE_COLLAPSE_MS = 200L;
 
     private final Context context;
     private final List<ExamItem> examList;
@@ -29,6 +40,8 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     private final Runnable onChanged;
     @Nullable
     private final Runnable onBeforeMutate;
+    private final Set<String> deletingIds = new HashSet<>();
+    private final Map<String, ValueAnimator> activeCollapses = new HashMap<>();
     private boolean staggerActive;
     private int lastAnimatedPosition = -1;
     private boolean lastCanEdit;
@@ -54,6 +67,86 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
         this.staggerActive = !examList.isEmpty();
         this.lastCanEdit = ParentControlManager.canEdit(context);
         setHasStableIds(true);
+    }
+
+    private static String itemKey(ExamItem item) {
+        if (item.getId() != null) {
+            return item.getId();
+        }
+        return String.valueOf(System.identityHashCode(item));
+    }
+
+    private int findPositionByKey(String key) {
+        for (int i = 0; i < examList.size(); i++) {
+            if (key.equals(itemKey(examList.get(i)))) {
+                return i;
+            }
+        }
+        return RecyclerView.NO_POSITION;
+    }
+
+    public boolean hasPendingDeletes() {
+        return !deletingIds.isEmpty();
+    }
+
+    public boolean flushPendingDeletes() {
+        if (deletingIds.isEmpty() && activeCollapses.isEmpty()) {
+            return false;
+        }
+        List<ValueAnimator> running = new ArrayList<>(activeCollapses.values());
+        activeCollapses.clear();
+        for (ValueAnimator anim : running) {
+            anim.cancel();
+        }
+        boolean removedAny = false;
+        for (int i = examList.size() - 1; i >= 0; i--) {
+            if (deletingIds.contains(itemKey(examList.get(i)))) {
+                examList.remove(i);
+                notifyItemRemoved(i);
+                removedAny = true;
+            }
+        }
+        deletingIds.clear();
+        return removedAny;
+    }
+
+    public void submitList(List<ExamItem> newItems) {
+        final List<ExamItem> oldSnapshot = new ArrayList<>(examList);
+        final List<ExamItem> nextSnapshot = newItems != null ? new ArrayList<>(newItems) : new ArrayList<>();
+        DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+            @Override
+            public int getOldListSize() {
+                return oldSnapshot.size();
+            }
+
+            @Override
+            public int getNewListSize() {
+                return nextSnapshot.size();
+            }
+
+            @Override
+            public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
+                return itemKey(oldSnapshot.get(oldItemPosition))
+                        .equals(itemKey(nextSnapshot.get(newItemPosition)));
+            }
+
+            @Override
+            public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
+                ExamItem a = oldSnapshot.get(oldItemPosition);
+                ExamItem b = nextSnapshot.get(newItemPosition);
+                return Objects.equals(a.getSubject(), b.getSubject())
+                        && Objects.equals(a.getStartDate(), b.getStartDate())
+                        && Objects.equals(a.getStartTime(), b.getStartTime())
+                        && Objects.equals(a.getEndDate(), b.getEndDate())
+                        && Objects.equals(a.getEndTime(), b.getEndTime())
+                        && a.isExamMode() == b.isExamMode()
+                        && Objects.equals(a.getTimezoneId(), b.getTimezoneId());
+            }
+        });
+        staggerActive = false;
+        examList.clear();
+        examList.addAll(nextSnapshot);
+        diffResult.dispatchUpdatesTo(this);
     }
 
     @Override
@@ -89,6 +182,9 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(context).inflate(R.layout.item_exam, parent, false);
         ViewHolder holder = new ViewHolder(view);
+        if (view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            holder.originalBottomMargin = ((ViewGroup.MarginLayoutParams) view.getLayoutParams()).bottomMargin;
+        }
         AnimUtils.attachPress(holder.btnDelete);
         return holder;
     }
@@ -96,7 +192,8 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position, @NonNull List<Object> payloads) {
         if (!payloads.isEmpty() && payloads.contains(PAYLOAD_ACCESS)) {
-            boolean canEdit = ParentControlManager.canEdit(context);
+            ExamItem item = examList.get(position);
+            boolean canEdit = ParentControlManager.canEdit(context) && !deletingIds.contains(itemKey(item));
             holder.btnDelete.setEnabled(canEdit);
             holder.btnDelete.setAlpha(canEdit ? 1f : 0.45f);
             return;
@@ -107,6 +204,12 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         ExamItem item = examList.get(position);
+        String key = itemKey(item);
+        boolean isDeleting = deletingIds.contains(key);
+        if (!isDeleting && holder.collapseAnimator == null) {
+            resetRowLayout(holder);
+        }
+
         String heading = item.isExamMode()
                 ? item.getSubject() + "  ·  Exam Mode"
                 : item.getSubject();
@@ -134,22 +237,12 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
 
         holder.tvDate.setText(subtitle);
         holder.btnDelete.setColorFilter(ThemePaletteManager.resolvePrimaryColor(context));
-        boolean canEdit = ParentControlManager.canEdit(context);
+        boolean canEdit = ParentControlManager.canEdit(context) && !isDeleting;
         holder.btnDelete.setEnabled(canEdit);
-        holder.btnDelete.setAlpha(canEdit ? 1f : 0.45f);
+        holder.btnDelete.setAlpha(ParentControlManager.canEdit(context) ? 1f : 0.45f);
         holder.btnDelete.setOnClickListener(v -> {
             if (!ParentControlManager.requireEditAccess(context)) return;
-            int pos = holder.getBindingAdapterPosition();
-            if (pos == RecyclerView.NO_POSITION) return;
-            v.setEnabled(false);
-            if (onBeforeMutate != null) {
-                onBeforeMutate.run();
-            }
-            examList.remove(pos);
-            notifyItemRemoved(pos);
-            if (onChanged != null) {
-                onChanged.run();
-            }
+            startDeleteRow(holder);
         });
 
         if (staggerActive && position > lastAnimatedPosition && position < AnimUtils.LIST_STAGGER_LIMIT) {
@@ -159,18 +252,129 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
             if (position >= limit - 1) {
                 staggerActive = false;
             }
-        } else if (holder.itemView.getAlpha() != 1f || holder.itemView.getTranslationY() != 0f) {
+        } else if (!isDeleting && (holder.itemView.getAlpha() != 1f || holder.itemView.getTranslationY() != 0f)) {
             holder.itemView.animate().cancel();
             holder.itemView.setAlpha(1f);
             holder.itemView.setTranslationY(0f);
         }
     }
 
-    @Override
-    public void onViewRecycled(@NonNull ViewHolder holder) {
+    private void startDeleteRow(ViewHolder holder) {
+        int pos = holder.getBindingAdapterPosition();
+        if (pos == RecyclerView.NO_POSITION || pos >= examList.size()) return;
+        ExamItem target = examList.get(pos);
+        final String key = itemKey(target);
+        if (deletingIds.contains(key)) return;
+
+        deletingIds.add(key);
+        holder.btnDelete.setEnabled(false);
+
+        final View row = holder.itemView;
+        final int initialHeight = row.getHeight();
+        ViewGroup.LayoutParams rawLp = row.getLayoutParams();
+        if (!AnimUtils.areAnimationsEnabled(context)
+                || !row.isAttachedToWindow()
+                || initialHeight <= 0
+                || !(rawLp instanceof ViewGroup.MarginLayoutParams)) {
+            deletingIds.remove(key);
+            if (onBeforeMutate != null) {
+                onBeforeMutate.run();
+            }
+            int currentPos = findPositionByKey(key);
+            if (currentPos != RecyclerView.NO_POSITION) {
+                examList.remove(currentPos);
+                notifyItemRemoved(currentPos);
+                if (onChanged != null) {
+                    onChanged.run();
+                }
+            }
+            return;
+        }
+
+        final ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) rawLp;
+        if (holder.originalBottomMargin == Integer.MIN_VALUE) {
+            holder.originalBottomMargin = lp.bottomMargin;
+        }
+        final int startBottomMargin = lp.bottomMargin;
+        lp.height = initialHeight;
+        row.setLayoutParams(lp);
+
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(DELETE_COLLAPSE_MS);
+        animator.setInterpolator(AnimUtils.FAST_OUT_SLOW_IN);
+        animator.addUpdateListener(anim -> {
+            float t = (float) anim.getAnimatedValue();
+            float fadeT = Math.min(1f, t * 1.35f);
+            row.setAlpha(Math.max(0f, 1f - AnimUtils.ACCELERATE.getInterpolation(fadeT)));
+            lp.height = Math.max(0, Math.round(initialHeight * (1f - t)));
+            lp.bottomMargin = Math.max(0, Math.round(startBottomMargin * (1f - t)));
+            row.setLayoutParams(lp);
+        });
+        final boolean[] cancelled = {false};
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled[0] = true;
+                activeCollapses.remove(key);
+                if (holder.collapseAnimator == animation) {
+                    holder.collapseAnimator = null;
+                }
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                activeCollapses.remove(key);
+                if (holder.collapseAnimator == animation) {
+                    holder.collapseAnimator = null;
+                }
+                if (cancelled[0]) return;
+                deletingIds.remove(key);
+                int currentPos = findPositionByKey(key);
+                if (currentPos != RecyclerView.NO_POSITION) {
+                    examList.remove(currentPos);
+                    notifyItemRemoved(currentPos);
+                    if (onChanged != null) {
+                        onChanged.run();
+                    }
+                } else {
+                    resetRowLayout(holder);
+                }
+            }
+        });
+        holder.collapseAnimator = animator;
+        activeCollapses.put(key, animator);
+        animator.start();
+    }
+
+    private void resetRowLayout(ViewHolder holder) {
         holder.itemView.animate().cancel();
         holder.itemView.setAlpha(1f);
         holder.itemView.setTranslationY(0f);
+        ViewGroup.LayoutParams rawLp = holder.itemView.getLayoutParams();
+        if (rawLp instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) rawLp;
+            boolean changed = false;
+            if (lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                changed = true;
+            }
+            if (holder.originalBottomMargin >= 0 && lp.bottomMargin != holder.originalBottomMargin) {
+                lp.bottomMargin = holder.originalBottomMargin;
+                changed = true;
+            }
+            if (changed) {
+                holder.itemView.setLayoutParams(lp);
+            }
+        }
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull ViewHolder holder) {
+        if (holder.collapseAnimator != null) {
+            holder.collapseAnimator.cancel();
+            holder.collapseAnimator = null;
+        }
+        resetRowLayout(holder);
         super.onViewRecycled(holder);
     }
 
@@ -182,6 +386,9 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
     static class ViewHolder extends RecyclerView.ViewHolder {
         final TextView tvSubject, tvDate;
         final ImageButton btnDelete;
+        int originalBottomMargin = Integer.MIN_VALUE;
+        @Nullable
+        ValueAnimator collapseAnimator;
 
         ViewHolder(View itemView) {
             super(itemView);
