@@ -34,8 +34,27 @@ public class HomeAppAdapter extends RecyclerView.Adapter<HomeAppAdapter.ViewHold
     }
 
     public void updateData(List<AppItem> newApps) {
+        if (sameItems(this.apps, newApps)) {
+            return;
+        }
         this.apps = newApps;
         notifyDataSetChanged();
+    }
+
+    private static boolean sameItems(List<AppItem> a, List<AppItem> b) {
+        if (a == b) return true;
+        if (a == null || b == null || a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            AppItem x = a.get(i);
+            AppItem y = b.get(i);
+            if (!x.getPackageName().equals(y.getPackageName())
+                    || x.getTier() != y.getTier()
+                    || x.getQuotaSeconds() != y.getQuotaSeconds()
+                    || x.getUsedSeconds() != y.getUsedSeconds()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @NonNull

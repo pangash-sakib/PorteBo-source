@@ -6,10 +6,12 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -22,16 +24,20 @@ import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.model.AppItem;
+import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.ui.adapter.GreylistMonitorAdapter;
 import com.sakib.portebo.ui.adapter.HomeAppAdapter;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
+import com.sakib.portebo.util.IconCache;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class HomeFragment extends Fragment {
     private static final int APPS_COLLAPSED_COUNT = 8;
@@ -46,8 +52,11 @@ public class HomeFragment extends Fragment {
     private TextView appsHeader, goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
     private View badge, cardStatus, cardStopTest;
     private MaterialButton toggleLockdown, seeMore, previewStopButton;
-    private boolean expanded, greyExpanded, cardEntranceDone;
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+
+    private boolean expanded, greyExpanded, cardEntranceDone, firstDrawLogged;
     private long lastNextUpdate;
+    private int appsLoadGen = 0;
     private List<AppItem> greyApps = new ArrayList<>();
     private SharedPreferences routinePrefs, tiersPrefs;
 
@@ -88,6 +97,8 @@ public class HomeFragment extends Fragment {
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        long t0 = SystemClock.elapsedRealtime();
+        firstDrawLogged = false;
         View r = inflater.inflate(R.layout.fragment_home, container, false);
         cardStatus = r.findViewById(R.id.cardHomeStatus);
         cardStopTest = r.findViewById(R.id.cardHomeStopTest);
@@ -149,7 +160,29 @@ public class HomeFragment extends Fragment {
         rvGrey.setAdapter(grey);
 
         applyBrandingAndCopy();
+        DebugLog.add("Perf: HomeFragment.onCreateView " + (SystemClock.elapsedRealtime() - t0) + "ms");
         return r;
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        long t0 = SystemClock.elapsedRealtime();
+        super.onViewCreated(view, savedInstanceState);
+        view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                ViewTreeObserver vto = view.getViewTreeObserver();
+                if (vto.isAlive()) {
+                    vto.removeOnPreDrawListener(this);
+                }
+                if (!firstDrawLogged) {
+                    firstDrawLogged = true;
+                    DebugLog.add("Perf: HomeFragment.firstDraw " + (SystemClock.elapsedRealtime() - t0) + "ms");
+                }
+                return true;
+            }
+        });
+        DebugLog.add("Perf: HomeFragment.onViewCreated " + (SystemClock.elapsedRealtime() - t0) + "ms");
     }
 
     private void applyBrandingAndCopy() {
@@ -175,24 +208,39 @@ public class HomeFragment extends Fragment {
 
     private void refreshApps() {
         if (!isAdded()) return;
-        List<AppItem> all = AppTierManager.getAllApps();
-        List<AppItem> visibleApps = (!expanded && all.size() > APPS_COLLAPSED_COUNT)
-                ? new ArrayList<>(all.subList(0, APPS_COLLAPSED_COUNT))
-                : new ArrayList<>(all);
-        home.updateData(visibleApps);
-
-        greyApps = new ArrayList<>();
-        for (AppItem item : all) {
-            if (item.getTier() == AppItem.Tier.GREYLIST) {
-                greyApps.add(item);
-            }
-        }
-        showGreyApps();
-
-        seeMore.setVisibility(all.size() > APPS_COLLAPSED_COUNT ? View.VISIBLE : View.GONE);
-        seeMore.setText(expanded
-                ? LanguageManager.text(requireContext(), "See less", "কম দেখো")
-                : LanguageManager.text(requireContext(), "See more", "আরও দেখো"));
+        final int gen = ++appsLoadGen;
+        final boolean showAll = expanded;
+        final Context appCtx = requireContext().getApplicationContext();
+        AppTierManager.getAllAppsAsync(appCtx, all -> {
+            if (!isAdded() || getView() == null || gen != appsLoadGen) return;
+            WORKER.execute(() -> {
+                List<AppItem> visibleApps = (!showAll && all.size() > APPS_COLLAPSED_COUNT)
+                        ? new ArrayList<>(all.subList(0, APPS_COLLAPSED_COUNT))
+                        : new ArrayList<>(all);
+                List<AppItem> newGreyApps = new ArrayList<>();
+                List<String> iconPkgs = new ArrayList<>(visibleApps.size());
+                for (AppItem item : visibleApps) {
+                    iconPkgs.add(item.getPackageName());
+                }
+                for (AppItem item : all) {
+                    if (item.getTier() == AppItem.Tier.GREYLIST) {
+                        newGreyApps.add(item);
+                    }
+                }
+                IconCache.preload(appCtx, iconPkgs);
+                int totalSize = all.size();
+                handler.post(() -> {
+                    if (!isAdded() || getView() == null || gen != appsLoadGen) return;
+                    home.updateData(visibleApps);
+                    greyApps = newGreyApps;
+                    showGreyApps();
+                    seeMore.setVisibility(totalSize > APPS_COLLAPSED_COUNT ? View.VISIBLE : View.GONE);
+                    seeMore.setText(expanded
+                            ? LanguageManager.text(requireContext(), "See less", "কম দেখো")
+                            : LanguageManager.text(requireContext(), "See more", "আরও দেখো"));
+                });
+            });
+        });
     }
 
     private void showGreyApps() {
@@ -231,20 +279,28 @@ public class HomeFragment extends Fragment {
                     "Turn on study lockdown",
                     "পড়ার জন্য Lockdown অন করো"
             ));
-            long now = PrefsManager.syncClockAndGetTrustedNow(requireContext());
-            if (lastNextUpdate == 0 || now - lastNextUpdate >= 60000L) {
-                lastNextUpdate = now;
-                updateNextLockdown(now);
-            }
         }
 
-        boolean overlayOn = Settings.canDrawOverlays(requireContext());
-        diagnostic.setTextColor(overlayOn ? COLOR_ACTIVE_GREEN : COLOR_OFF_RED);
-        diagnostic.setText(LanguageManager.text(
-                requireContext(),
-                "Overlay permission: " + (overlayOn ? "Active" : "Off"),
-                "Overlay পারমিশন: " + (overlayOn ? "অন আছে" : "অফ আছে")
-        ));
+        final Context appCtx = requireContext().getApplicationContext();
+        final boolean needNextUpdate = !active && (lastNextUpdate == 0L || (System.currentTimeMillis() - lastNextUpdate) >= 60000L);
+        WORKER.execute(() -> {
+            final long now = needNextUpdate ? PrefsManager.syncClockAndGetTrustedNow(appCtx) : 0L;
+            final long nextAt = needNextUpdate ? AlarmScheduler.getNextLockdownStart(appCtx) : 0L;
+            final boolean overlayOn = Settings.canDrawOverlays(appCtx);
+            handler.post(() -> {
+                if (!isAdded() || getView() == null) return;
+                if (needNextUpdate && !LockdownManager.isLockdownActive(appCtx)) {
+                    lastNextUpdate = now;
+                    updateNextLockdown(now, nextAt);
+                }
+                diagnostic.setTextColor(overlayOn ? COLOR_ACTIVE_GREEN : COLOR_OFF_RED);
+                diagnostic.setText(LanguageManager.text(
+                        requireContext(),
+                        "Overlay permission: " + (overlayOn ? "Active" : "Off"),
+                        "Overlay পারমিশন: " + (overlayOn ? "অন আছে" : "অফ আছে")
+                ));
+            });
+        });
     }
 
     private void updateLockdownTimerText() {
@@ -257,8 +313,7 @@ public class HomeFragment extends Fragment {
         ));
     }
 
-    private void updateNextLockdown(long now) {
-        long at = AlarmScheduler.getNextLockdownStart(requireContext());
+    private void updateNextLockdown(long now, long at) {
         if (at <= 0L) {
             AnimUtils.setTextSmooth(nextLockdown, LanguageManager.text(
                     requireContext(),
@@ -326,6 +381,10 @@ public class HomeFragment extends Fragment {
             refreshApps();
             updateStatus();
             playCardEntranceOnce();
+            handler.removeCallbacks(refreshTick);
+            handler.postDelayed(refreshTick, 1000L);
+        } else if (hidden) {
+            handler.removeCallbacks(refreshTick);
         }
     }
 
@@ -342,14 +401,15 @@ public class HomeFragment extends Fragment {
                     .getSharedPreferences("portebo_tiers", Context.MODE_PRIVATE);
         }
         tiersPrefs.registerOnSharedPreferenceChangeListener(tiersPrefsListener);
+        if (isHidden()) {
+            return;
+        }
         applyBrandingAndCopy();
         refreshAccess();
         lastNextUpdate = 0L;
         refreshApps();
         updateStatus();
-        if (!isHidden()) {
-            playCardEntranceOnce();
-        }
+        playCardEntranceOnce();
         handler.removeCallbacks(refreshTick);
         handler.postDelayed(refreshTick, 1000L);
     }

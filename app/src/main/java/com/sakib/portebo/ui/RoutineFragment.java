@@ -4,12 +4,16 @@ import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.transition.AutoTransition;
 import android.transition.ChangeBounds;
 import android.transition.TransitionManager;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -31,6 +35,7 @@ import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.model.DailyRoutine;
 import com.sakib.portebo.model.ExamItem;
+import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.service.AppMonitorService;
@@ -45,10 +50,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class RoutineFragment extends Fragment {
+    private static final ExecutorService EXAMS_IO = Executors.newSingleThreadExecutor();
+    private static volatile List<ExamItem> cachedExamsSnapshot = null;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private boolean firstDrawLogged;
     private RecyclerView rv;
     private ExamAdapter adapter;
     private final List<ExamItem> exams = new ArrayList<>();
@@ -63,6 +74,8 @@ public class RoutineFragment extends Fragment {
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        long t0 = SystemClock.elapsedRealtime();
+        firstDrawLogged = false;
         rootView = inflater.inflate(R.layout.fragment_routine, container, false);
         prefs = requireContext().getSharedPreferences("routine_data", Context.MODE_PRIVATE);
         noCancelTitle = rootView.findViewById(R.id.tvNoCancelTitle);
@@ -83,9 +96,15 @@ public class RoutineFragment extends Fragment {
         rv = rootView.findViewById(R.id.rvExams);
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
         syncExamItemAnimator();
-        loadExams();
+        if (cachedExamsSnapshot != null) {
+            exams.clear();
+            exams.addAll(cachedExamsSnapshot);
+        }
         adapter = new ExamAdapter(requireContext(), exams, this::saveExams, this::prepareExamListTransition);
         rv.setAdapter(adapter);
+        if (cachedExamsSnapshot == null) {
+            loadExamsAsync();
+        }
 
         DailyRoutine routine = PrefsManager.getDailyRoutine(requireContext());
         dailyStart24 = routine.getStartTime();
@@ -145,7 +164,29 @@ public class RoutineFragment extends Fragment {
         AnimUtils.attachPress(saveRoutineBtn, lock1hBtn, lock2hBtn, lock4hBtn, addExamBtn, start, end);
         applyBrandingAndCopy();
         applyAccess();
+        DebugLog.add("Perf: RoutineFragment.onCreateView " + (SystemClock.elapsedRealtime() - t0) + "ms");
         return rootView;
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        long t0 = SystemClock.elapsedRealtime();
+        super.onViewCreated(view, savedInstanceState);
+        view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                ViewTreeObserver vto = view.getViewTreeObserver();
+                if (vto.isAlive()) {
+                    vto.removeOnPreDrawListener(this);
+                }
+                if (!firstDrawLogged) {
+                    firstDrawLogged = true;
+                    DebugLog.add("Perf: RoutineFragment.firstDraw " + (SystemClock.elapsedRealtime() - t0) + "ms");
+                }
+                return true;
+            }
+        });
+        DebugLog.add("Perf: RoutineFragment.onViewCreated " + (SystemClock.elapsedRealtime() - t0) + "ms");
     }
 
     private void applyBrandingAndCopy() {
@@ -264,36 +305,47 @@ public class RoutineFragment extends Fragment {
         ).show();
     }
 
-    private void loadExams() {
-        exams.clear();
-        try {
-            JSONArray data = new JSONArray(prefs.getString("exams", "[]"));
-            for (int i = 0; i < data.length(); i++) {
-                JSONObject item = data.getJSONObject(i);
-                String id = item.getString("id");
-                String subject = item.getString("subject");
-                String tzId = item.optString("timezoneId", TimeZone.getDefault().getID());
-                if (item.has("startDate") && item.has("endDate")) {
-                    exams.add(new ExamItem(
-                            id,
-                            subject,
-                            item.getString("startDate"),
-                            item.optString("startTime", "18:00"),
-                            item.getString("endDate"),
-                            item.optString("endTime", "22:00"),
-                            item.optBoolean("examMode", false),
-                            tzId
-                    ));
-                } else {
-                    String legacyDate = item.optString("date", "");
-                    exams.add(new ExamItem(id, subject, legacyDate, "18:00", legacyDate, "22:00", true, tzId));
+    private void loadExamsAsync() {
+        final SharedPreferences sp = prefs;
+        EXAMS_IO.execute(() -> {
+            List<ExamItem> parsed = new ArrayList<>();
+            try {
+                JSONArray data = new JSONArray(sp.getString("exams", "[]"));
+                for (int i = 0; i < data.length(); i++) {
+                    JSONObject item = data.getJSONObject(i);
+                    String id = item.getString("id");
+                    String subject = item.getString("subject");
+                    String tzId = item.optString("timezoneId", TimeZone.getDefault().getID());
+                    if (item.has("startDate") && item.has("endDate")) {
+                        parsed.add(new ExamItem(
+                                id,
+                                subject,
+                                item.getString("startDate"),
+                                item.optString("startTime", "18:00"),
+                                item.getString("endDate"),
+                                item.optString("endTime", "22:00"),
+                                item.optBoolean("examMode", false),
+                                tzId
+                        ));
+                    } else {
+                        String legacyDate = item.optString("date", "");
+                        parsed.add(new ExamItem(id, subject, legacyDate, "18:00", legacyDate, "22:00", true, tzId));
+                    }
                 }
-            }
-        } catch (Exception ignored) { }
+            } catch (Exception ignored) { }
+            cachedExamsSnapshot = new ArrayList<>(parsed);
+            mainHandler.post(() -> {
+                if (!isAdded() || adapter == null) return;
+                exams.clear();
+                exams.addAll(parsed);
+                adapter.notifyDataSetChanged();
+            });
+        });
     }
 
     private void saveExams() {
         if (!ParentControlManager.canEdit(requireContext())) return;
+        cachedExamsSnapshot = new ArrayList<>(exams);
         try {
             JSONArray data = new JSONArray();
             for (ExamItem item : exams) {

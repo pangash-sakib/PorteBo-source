@@ -72,6 +72,8 @@ public final class ThemePaletteManager {
     private static final int PAPER_TIER_GREY = 0xFFF1BD68;
     private static final int PAPER_TIER_BLACK = 0xFFFF8A80;
 
+    private static final Map<View, Boolean> DARK_PAPER_APPLIED =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<RecyclerView, Boolean> ATTACHED_RV_HOOKS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Integer> ACCENT_BG_VIEWS =
@@ -140,12 +142,20 @@ public final class ThemePaletteManager {
         final boolean isFloatingDialog = window.isFloating();
 
         if (isDark) {
-            applyDarkPaperToTree(decor, enabled);
-            refreshTrackedViews(decor, enabled);
-            if (!isFloatingDialog) {
-                if (context instanceof MainActivity) {
+            boolean wasPaper = Boolean.TRUE.equals(DARK_PAPER_APPLIED.get(decor));
+            if (enabled || wasPaper) {
+                applyDarkPaperToTree(decor, enabled);
+                refreshTrackedViews(decor, enabled);
+                if (enabled) {
+                    DARK_PAPER_APPLIED.put(decor, Boolean.TRUE);
+                } else {
+                    DARK_PAPER_APPLIED.remove(decor);
+                }
+                if (!isFloatingDialog && context instanceof MainActivity && wasPaper != enabled) {
                     ((MainActivity) context).applyTopAndNavColors();
                 }
+            }
+            if (!isFloatingDialog) {
                 int barColor = enabled ? PAPER_BG_APP : ContextCompat.getColor(context, R.color.bg_app);
                 window.setStatusBarColor(barColor);
                 window.setNavigationBarColor(barColor);
@@ -514,6 +524,11 @@ public final class ThemePaletteManager {
         return isGradientMode(context)
                 ? parseSafeColor(getGradientEndHex(context), 0xFF06B6D4)
                 : resolveRawPrimaryColor(context);
+    }
+
+    public static int resolveAppBackgroundColor(Context context) {
+        if (context == null) return DARK_BG_APP;
+        return shouldSoftenDarkAccent(context) ? PAPER_BG_APP : ContextCompat.getColor(context, R.color.bg_app);
     }
 
     public static int resolvePrimaryColor(Context context) {

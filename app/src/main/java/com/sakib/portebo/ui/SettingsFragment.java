@@ -15,6 +15,9 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.transition.TransitionManager;
@@ -22,6 +25,7 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -52,6 +56,8 @@ import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.CrashLogger;
 import com.sakib.portebo.util.NotificationMuteHelper;
 import java.lang.ref.WeakReference;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class SettingsFragment extends Fragment {
     private static final int REQ_POST_NOTIFICATIONS = 735;
@@ -79,16 +85,22 @@ public class SettingsFragment extends Fragment {
     private EditText greyWarningInput, blackWarningInput, doomscrollInput;
     private AlertDialog restrictedSettingsDialog;
 
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean messagesExpanded = false;
     private boolean aboutExpanded = false;
     private boolean languageSwitching = false;
     private boolean themeSwitching = false;
+    private boolean firstDrawLogged = false;
+    private boolean skipNextResumeRefresh = false;
     private int versionTapCount = 0;
     private long firstTapMs = 0L;
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        long t0 = SystemClock.elapsedRealtime();
+        firstDrawLogged = false;
         View v = inflater.inflate(R.layout.fragment_settings, container, false);
         scrollContent = (v instanceof ScrollView && ((ScrollView) v).getChildCount() > 0 && ((ScrollView) v).getChildAt(0) instanceof ViewGroup)
                 ? (ViewGroup) ((ScrollView) v).getChildAt(0)
@@ -113,7 +125,30 @@ public class SettingsFragment extends Fragment {
         refreshPermissionStatus();
         refreshAccess();
         refreshDevVisibility();
+        skipNextResumeRefresh = true;
+        DebugLog.add("Perf: SettingsFragment.onCreateView " + (SystemClock.elapsedRealtime() - t0) + "ms");
         return v;
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        long t0 = SystemClock.elapsedRealtime();
+        super.onViewCreated(view, savedInstanceState);
+        view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                ViewTreeObserver vto = view.getViewTreeObserver();
+                if (vto.isAlive()) {
+                    vto.removeOnPreDrawListener(this);
+                }
+                if (!firstDrawLogged) {
+                    firstDrawLogged = true;
+                    DebugLog.add("Perf: SettingsFragment.firstDraw " + (SystemClock.elapsedRealtime() - t0) + "ms");
+                }
+                return true;
+            }
+        });
+        DebugLog.add("Perf: SettingsFragment.onViewCreated " + (SystemClock.elapsedRealtime() - t0) + "ms");
     }
 
     private void bindViews(View v) {
@@ -434,23 +469,25 @@ public class SettingsFragment extends Fragment {
 
     private void refreshLastCrashSection() {
         if (!isAdded() || lastCrashContent == null) return;
-        String lastCrash = CrashLogger.getLastCrash(requireContext());
-        boolean hasCrash = !TextUtils.isEmpty(lastCrash);
-        lastCrashContent.setText(hasCrash ? lastCrash : getString(R.string.crash_log_empty));
-        if (lastCrashScroll != null && lastCrashScroll.getLayoutParams() != null) {
-            ViewGroup.LayoutParams lp = lastCrashScroll.getLayoutParams();
-            int targetHeight = hasCrash
-                    ? ThemePaletteManager.dpToPx(requireContext(), 180)
-                    : ViewGroup.LayoutParams.WRAP_CONTENT;
-            if (lp.height != targetHeight) {
-                lp.height = targetHeight;
-                lastCrashScroll.setLayoutParams(lp);
+        CrashLogger.getLastCrashAsync(requireContext(), lastCrash -> {
+            if (!isAdded() || lastCrashContent == null) return;
+            boolean hasCrash = !TextUtils.isEmpty(lastCrash);
+            lastCrashContent.setText(hasCrash ? lastCrash : getString(R.string.crash_log_empty));
+            if (lastCrashScroll != null && lastCrashScroll.getLayoutParams() != null) {
+                ViewGroup.LayoutParams lp = lastCrashScroll.getLayoutParams();
+                int targetHeight = hasCrash
+                        ? ThemePaletteManager.dpToPx(requireContext(), 180)
+                        : ViewGroup.LayoutParams.WRAP_CONTENT;
+                if (lp.height != targetHeight) {
+                    lp.height = targetHeight;
+                    lastCrashScroll.setLayoutParams(lp);
+                }
+                lastCrashScroll.scrollTo(0, 0);
             }
-            lastCrashScroll.scrollTo(0, 0);
-        }
-        setPermEnabled(crashCopyBtn, hasCrash);
-        setPermEnabled(crashShareBtn, hasCrash);
-        setPermEnabled(crashClearBtn, hasCrash);
+            setPermEnabled(crashCopyBtn, hasCrash);
+            setPermEnabled(crashShareBtn, hasCrash);
+            setPermEnabled(crashClearBtn, hasCrash);
+        });
     }
 
     private void setupAboutAndFeedback(View root) {
@@ -665,12 +702,18 @@ public class SettingsFragment extends Fragment {
 
     private void refreshPermissionStatus() {
         if (!isAdded()) return;
-        boolean accOn = isAccessibilityEnabled();
-        boolean overlayOn = Settings.canDrawOverlays(requireContext());
-        boolean muteOn = NotificationMuteHelper.isNotificationAccessGranted(requireContext());
-        applyPermissionRow(accStatus, allowAccessibilityBtn, accOn);
-        applyPermissionRow(overlayStatus, allowOverlayBtn, overlayOn);
-        applyPermissionRow(muteStatus, allowMuteBtn, muteOn);
+        final Context appCtx = requireContext().getApplicationContext();
+        WORKER.execute(() -> {
+            final boolean accOn = isAccessibilityEnabled(appCtx);
+            final boolean overlayOn = Settings.canDrawOverlays(appCtx);
+            final boolean muteOn = NotificationMuteHelper.isNotificationAccessGranted(appCtx);
+            mainHandler.post(() -> {
+                if (!isAdded() || getView() == null) return;
+                applyPermissionRow(accStatus, allowAccessibilityBtn, accOn);
+                applyPermissionRow(overlayStatus, allowOverlayBtn, overlayOn);
+                applyPermissionRow(muteStatus, allowMuteBtn, muteOn);
+            });
+        });
     }
 
     private void applyPermissionRow(TextView statusView, MaterialButton btn, boolean granted) {
@@ -849,7 +892,7 @@ public class SettingsFragment extends Fragment {
     }
 
     public void refreshAccess() {
-        if (!isAdded()) return;
+        if (!isAdded() || getView() == null) return;
         boolean edit = ParentControlManager.canEdit(requireContext());
         permLockedBadge.setVisibility(edit ? View.GONE : View.VISIBLE);
         setPermEnabled(allowAccessibilityBtn, edit);
@@ -1206,6 +1249,10 @@ public class SettingsFragment extends Fragment {
                 && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || isAccessibilityEnabled())) {
             restrictedSettingsDialog.dismiss();
             restrictedSettingsDialog = null;
+        }
+        if (skipNextResumeRefresh) {
+            skipNextResumeRefresh = false;
+            return;
         }
         applyBrandingAndCopy();
         loadWarningInputs();

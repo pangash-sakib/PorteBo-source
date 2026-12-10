@@ -55,8 +55,38 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
     }
 
     public void updateData(List<AppItem> newApps) {
+        if (samePackageOrder(this.greylistApps, newApps)) {
+            boolean valuesChanged = !sameQuotaAndUsage(this.greylistApps, newApps);
+            this.greylistApps = newApps;
+            if (valuesChanged) {
+                refreshCountdownOnly();
+            }
+            return;
+        }
         this.greylistApps = newApps;
         notifyDataSetChanged();
+    }
+
+    private static boolean samePackageOrder(List<AppItem> a, List<AppItem> b) {
+        if (a == b) return true;
+        if (a == null || b == null || a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            if (!a.get(i).getPackageName().equals(b.get(i).getPackageName())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean sameQuotaAndUsage(List<AppItem> a, List<AppItem> b) {
+        for (int i = 0; i < a.size(); i++) {
+            AppItem x = a.get(i);
+            AppItem y = b.get(i);
+            if (x.getQuotaSeconds() != y.getQuotaSeconds() || x.getUsedSeconds() != y.getUsedSeconds()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public void refreshCountdownOnly() {

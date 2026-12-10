@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -21,43 +23,81 @@ import com.sakib.portebo.util.NotificationMuteHelper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class AppPickerAdapter extends RecyclerView.Adapter<AppPickerAdapter.ViewHolder> {
     public interface OnAppSelectedListener {
         void onAppSelected(String packageName, String name);
     }
 
+    private static final class PickerEntry {
+        final String pkg;
+        final String name;
+
+        PickerEntry(String pkg, String name) {
+            this.pkg = pkg;
+            this.name = name;
+        }
+    }
+
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile List<PickerEntry> cachedEntries;
+
     private final Context context;
-    private final PackageManager pm;
-    private final List<ResolveInfo> allLauncherApps = new ArrayList<>();
-    private final List<ResolveInfo> filteredApps = new ArrayList<>();
+    private final List<PickerEntry> allLauncherApps = new ArrayList<>();
+    private final List<PickerEntry> filteredApps = new ArrayList<>();
     private final OnAppSelectedListener listener;
+    private String activeQuery = "";
     private boolean staggerActive = true;
     private int lastAnimatedPosition = -1;
 
     public AppPickerAdapter(Context context, OnAppSelectedListener listener) {
         this.context = context;
-        this.pm = context.getPackageManager();
         this.listener = listener;
-        Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
-        mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> list = pm.queryIntentActivities(mainIntent, 0);
-        if (list != null) {
-            allLauncherApps.addAll(list);
-            filteredApps.addAll(list);
+        List<PickerEntry> snapshot = cachedEntries;
+        if (snapshot != null) {
+            allLauncherApps.addAll(snapshot);
+            filteredApps.addAll(snapshot);
+        } else {
+            loadEntriesAsync(context.getApplicationContext());
         }
     }
 
+    private void loadEntriesAsync(Context appCtx) {
+        WORKER.execute(() -> {
+            PackageManager pm = appCtx.getPackageManager();
+            Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
+            mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> list = pm.queryIntentActivities(mainIntent, 0);
+            List<PickerEntry> resolved = new ArrayList<>();
+            if (list != null) {
+                for (ResolveInfo ri : list) {
+                    if (ri.activityInfo == null) continue;
+                    String pkg = ri.activityInfo.packageName;
+                    CharSequence label = ri.loadLabel(pm);
+                    resolved.add(new PickerEntry(pkg, label != null ? label.toString() : pkg));
+                }
+            }
+            cachedEntries = resolved;
+            MAIN.post(() -> {
+                allLauncherApps.clear();
+                allLauncherApps.addAll(resolved);
+                filter(activeQuery);
+            });
+        });
+    }
+
     public void filter(String query) {
-        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        activeQuery = query == null ? "" : query;
+        String q = activeQuery.trim().toLowerCase(Locale.ROOT);
         filteredApps.clear();
-        for (ResolveInfo ri : allLauncherApps) {
-            String pkg = ri.activityInfo.packageName;
-            String name = ri.loadLabel(pm).toString();
+        for (PickerEntry entry : allLauncherApps) {
             if (q.isEmpty()
-                    || name.toLowerCase(Locale.ROOT).contains(q)
-                    || pkg.toLowerCase(Locale.ROOT).contains(q)) {
-                filteredApps.add(ri);
+                    || entry.name.toLowerCase(Locale.ROOT).contains(q)
+                    || entry.pkg.toLowerCase(Locale.ROOT).contains(q)) {
+                filteredApps.add(entry);
             }
         }
         notifyDataSetChanged();
@@ -72,9 +112,9 @@ public class AppPickerAdapter extends RecyclerView.Adapter<AppPickerAdapter.View
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-        ResolveInfo ri = filteredApps.get(position);
-        String pkg = ri.activityInfo.packageName;
-        String name = ri.loadLabel(pm).toString();
+        PickerEntry entry = filteredApps.get(position);
+        String pkg = entry.pkg;
+        String name = entry.name;
         holder.tvName.setText(name);
         holder.tvPackage.setText(pkg);
         IconCache.load(context, pkg, holder.ivIcon);

@@ -4,8 +4,12 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 
 import java.io.ByteArrayOutputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -25,8 +29,16 @@ public final class CrashLogger {
     private static final int MAX_FILE_BYTES = 60 * 1024;
     private static final long MAX_READ_BYTES = 512L * 1024L;
 
+    public interface LastCrashCallback {
+        void onLoaded(String lastCrash);
+    }
+
     private static final Object LOCK = new Object();
+    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static boolean installed = false;
+    private static volatile boolean cacheLoaded = false;
+    private static volatile String cachedLastCrash = null;
     private static Context appContext;
     private static String cachedVersionName = "unknown";
     private static long cachedVersionCode = 0L;
@@ -59,22 +71,44 @@ public final class CrashLogger {
     }
 
     public static String getLastCrash(Context context) {
+        if (cacheLoaded) {
+            return cachedLastCrash;
+        }
         synchronized (LOCK) {
+            if (cacheLoaded) {
+                return cachedLastCrash;
+            }
             File file = getCrashFile(context);
             if (file == null || !file.exists() || file.length() <= 0L) {
+                cachedLastCrash = null;
+                cacheLoaded = true;
                 return null;
             }
             String content = readFileText(file);
             List<String> entries = parseEntries(content);
-            if (entries.isEmpty()) {
-                return null;
-            }
-            return entries.get(entries.size() - 1);
+            cachedLastCrash = entries.isEmpty() ? null : entries.get(entries.size() - 1);
+            cacheLoaded = true;
+            return cachedLastCrash;
         }
+    }
+
+    public static void getLastCrashAsync(Context context, LastCrashCallback callback) {
+        if (callback == null) return;
+        if (cacheLoaded) {
+            callback.onLoaded(cachedLastCrash);
+            return;
+        }
+        Context app = context != null ? context.getApplicationContext() : appContext;
+        IO.execute(() -> {
+            String value = getLastCrash(app);
+            MAIN.post(() -> callback.onLoaded(value));
+        });
     }
 
     public static void clear(Context context) {
         synchronized (LOCK) {
+            cachedLastCrash = null;
+            cacheLoaded = true;
             File file = getCrashFile(context);
             if (file == null || !file.exists()) {
                 return;
@@ -124,6 +158,8 @@ public final class CrashLogger {
             }
 
             writeTextSync(file, combined);
+            cachedLastCrash = newEntry;
+            cacheLoaded = true;
         }
     }
 

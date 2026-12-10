@@ -85,6 +85,34 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         applyFilters();
     }
 
+    public void applyPrecomputed(List<AppItem> fullList, List<AppItem> filteredList, String q, AppItem.Tier filter) {
+        all.clear();
+        all.addAll(fullList);
+        query = q == null ? "" : q;
+        tierFilter = filter;
+        if (sameAppList(shown, filteredList)) {
+            return;
+        }
+        shown.clear();
+        shown.addAll(filteredList);
+        notifyDataSetChanged();
+    }
+
+    private static boolean sameAppList(List<AppItem> a, List<AppItem> b) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            AppItem x = a.get(i);
+            AppItem y = b.get(i);
+            if (!x.getPackageName().equals(y.getPackageName())
+                    || x.getTier() != y.getTier()
+                    || x.getQuotaSeconds() != y.getQuotaSeconds()
+                    || x.isMuted() != y.isMuted()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public void filter(String q) {
         if (lastAnimatedPosition >= 0) {
             staggerActive = false;

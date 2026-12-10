@@ -1,11 +1,16 @@
 package com.sakib.portebo.ui;
 
+import android.content.Context;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.EditText;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
@@ -19,18 +24,29 @@ import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.model.AppItem;
+import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.ui.adapter.AppPickerAdapter;
 import com.sakib.portebo.ui.adapter.AppTierAdapter;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
+import com.sakib.portebo.util.IconCache;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class AppTiersFragment extends Fragment {
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private RecyclerView list;
     private AppTierAdapter adapter;
     private TextView title, all, w, g, b;
     private int whiteCount, greyCount, blackCount;
+    private int loadGen = 0;
+    private boolean firstDrawLogged;
+    private boolean skipNextResumeLoad;
     private EditText search;
     private AppItem.Tier selectedTier;
     private MaterialButton addAppButton;
@@ -38,6 +54,8 @@ public class AppTiersFragment extends Fragment {
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater i, @Nullable ViewGroup c, @Nullable Bundle s) {
+        long t0 = SystemClock.elapsedRealtime();
+        firstDrawLogged = false;
         View r = i.inflate(R.layout.fragment_app_tiers, c, false);
         title = r.findViewById(R.id.tvAppTiersTitle);
         list = r.findViewById(R.id.rvAppTiers);
@@ -56,7 +74,7 @@ public class AppTiersFragment extends Fragment {
 
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
         list.setItemAnimator(null);
-        adapter = new AppTierAdapter(requireContext(), AppTierManager.getAllApps(), this::onTierChanged);
+        adapter = new AppTierAdapter(requireContext(), new ArrayList<>(), this::onTierChanged);
         list.setAdapter(adapter);
 
         all.setOnClickListener(v -> selectTier(null));
@@ -79,10 +97,35 @@ public class AppTiersFragment extends Fragment {
         });
 
         applyBrandingAndCopy();
-        count();
         applyFilterHighlights();
         applyAccess();
+        if (!isHidden()) {
+            skipNextResumeLoad = true;
+            loadAppsAsync();
+        }
+        DebugLog.add("Perf: AppTiersFragment.onCreateView " + (SystemClock.elapsedRealtime() - t0) + "ms");
         return r;
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        long t0 = SystemClock.elapsedRealtime();
+        super.onViewCreated(view, savedInstanceState);
+        view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                ViewTreeObserver vto = view.getViewTreeObserver();
+                if (vto.isAlive()) {
+                    vto.removeOnPreDrawListener(this);
+                }
+                if (!firstDrawLogged) {
+                    firstDrawLogged = true;
+                    DebugLog.add("Perf: AppTiersFragment.firstDraw " + (SystemClock.elapsedRealtime() - t0) + "ms");
+                }
+                return true;
+            }
+        });
+        DebugLog.add("Perf: AppTiersFragment.onViewCreated " + (SystemClock.elapsedRealtime() - t0) + "ms");
     }
 
     private void applyBrandingAndCopy() {
@@ -94,15 +137,77 @@ public class AppTiersFragment extends Fragment {
     }
 
     @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!hidden && isAdded() && getView() != null) {
+            applyBrandingAndCopy();
+            applyFilterHighlights();
+            applyAccess();
+            loadAppsAsync();
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
-        applyBrandingAndCopy();
-        if (adapter != null) {
-            adapter.updateData(AppTierManager.getAllApps());
+        if (isHidden()) {
+            return;
         }
-        count();
+        if (skipNextResumeLoad) {
+            skipNextResumeLoad = false;
+            return;
+        }
+        applyBrandingAndCopy();
+        loadAppsAsync();
         applyFilterHighlights();
         applyAccess();
+    }
+
+    private void loadAppsAsync() {
+        if (!isAdded()) return;
+        final int gen = ++loadGen;
+        final Context appCtx = requireContext().getApplicationContext();
+        final String currentQuery = search != null && search.getText() != null
+                ? search.getText().toString()
+                : "";
+        final AppItem.Tier tierSnapshot = selectedTier;
+        AppTierManager.getAllAppsAsync(appCtx, apps -> {
+            if (!isAdded() || getView() == null || gen != loadGen) return;
+            WORKER.execute(() -> {
+                int wc = 0, gc = 0, bc = 0;
+                String q = currentQuery.toLowerCase(Locale.ROOT).trim();
+                List<AppItem> filtered = new ArrayList<>();
+                List<String> iconPkgs = new ArrayList<>(12);
+                for (AppItem item : apps) {
+                    if (item.getTier() == AppItem.Tier.WHITELIST) wc++;
+                    else if (item.getTier() == AppItem.Tier.GREYLIST) gc++;
+                    else bc++;
+
+                    boolean matchesText = q.isEmpty()
+                            || item.getName().toLowerCase(Locale.ROOT).contains(q)
+                            || item.getPackageName().toLowerCase(Locale.ROOT).contains(q);
+                    boolean matchesTier = tierSnapshot == null || item.getTier() == tierSnapshot;
+                    if (matchesText && matchesTier) {
+                        filtered.add(item);
+                        if (iconPkgs.size() < 12) {
+                            iconPkgs.add(item.getPackageName());
+                        }
+                    }
+                }
+                IconCache.preload(appCtx, iconPkgs);
+                final int fw = wc, fg = gc, fb = bc, ft = apps.size();
+                mainHandler.post(() -> {
+                    if (!isAdded() || getView() == null || gen != loadGen) return;
+                    whiteCount = fw;
+                    greyCount = fg;
+                    blackCount = fb;
+                    if (adapter != null) {
+                        adapter.applyPrecomputed(apps, filtered, currentQuery, tierSnapshot);
+                    }
+                    drawCounts(ft);
+                });
+            });
+        });
     }
 
     public void refreshAccess() {

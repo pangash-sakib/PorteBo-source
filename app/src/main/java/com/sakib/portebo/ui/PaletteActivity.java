@@ -1,6 +1,7 @@
 package com.sakib.portebo.ui;
 
 import android.content.Context;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -21,6 +22,7 @@ public abstract class PaletteActivity extends AppCompatActivity {
         setTheme(getPaletteThemeStyle());
         super.onCreate(state);
         PrefsManager.init(this);
+        getWindow().setBackgroundDrawable(new ColorDrawable(ThemePaletteManager.resolveAppBackgroundColor(this)));
     }
 
     @Override

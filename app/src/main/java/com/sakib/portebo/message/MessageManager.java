@@ -122,7 +122,7 @@ public final class MessageManager {
     }
 
     public static int getUnreadCount(Context c) {
-        return c.getSharedPreferences(PREF, 0).getInt("unread", getHistory(c).size());
+        return c.getSharedPreferences(PREF, 0).getInt("unread", 0);
     }
 
     public static void markAllAsRead(Context c) {

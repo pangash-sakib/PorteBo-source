@@ -5,6 +5,8 @@ import com.sakib.portebo.util.BengaliDateFormat;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -12,9 +14,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -30,14 +34,18 @@ import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentTransaction;
+import androidx.lifecycle.Lifecycle;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.message.MessageManager;
+import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends PaletteActivity {
     private static final int REQ_POST_NOTIFICATIONS = 1091;
@@ -50,8 +58,14 @@ public class MainActivity extends PaletteActivity {
     private TextView badge;
     private ImageView bellIcon;
     private GuardianAccessController guardianAccess;
-    private static final long THEME_FADE_OUT_MS = 200L;
     private static final long THEME_FADE_IN_MS = 220L;
+    private static final ExecutorService IO_EXEC = Executors.newSingleThreadExecutor();
+    private static Bitmap recreateOverlayBitmap;
+    private static long recreateTriggeredElapsedMs = -1L;
+
+    private ImageView activeOverlayView;
+    private Bitmap activeOverlayBitmap;
+    private boolean firstDrawLogged = false;
     private int currentTab = 0;
     private boolean switching = false;
     private boolean recreatingForTheme = false;
@@ -75,6 +89,11 @@ public class MainActivity extends PaletteActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        final long onCreateStartMs = SystemClock.elapsedRealtime();
+        long stepMs = onCreateStartMs;
+        DebugLog.add("Perf: MainActivity.onCreate start"
+                + (recreateTriggeredElapsedMs > 0L ? " sinceRecreate=" + (onCreateStartMs - recreateTriggeredElapsedMs) + "ms" : ""));
+
         PrefsManager.init(this);
         AppCompatDelegate.setDefaultNightMode(
                 PrefsManager.isDarkMode()
@@ -82,44 +101,15 @@ public class MainActivity extends PaletteActivity {
                         : AppCompatDelegate.MODE_NIGHT_NO
         );
         super.onCreate(state);
+        long now = SystemClock.elapsedRealtime();
+        DebugLog.add("Perf: MainActivity.superOnCreate " + (now - stepMs) + "ms");
+        stepMs = now;
+
         setContentView(R.layout.activity_main);
-        if (state != null && state.getBoolean("smooth_recreate", false)) {
-            boolean animateIn = AnimUtils.areAnimationsEnabled(this);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                overrideActivityTransition(
-                        OVERRIDE_TRANSITION_OPEN,
-                        animateIn ? R.anim.theme_fade_in : 0,
-                        animateIn ? R.anim.theme_fade_out : 0
-                );
-            }
-            View content = findViewById(android.R.id.content);
-            if (content != null) {
-                if (animateIn) {
-                    content.setAlpha(0f);
-                    content.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
-                        @Override
-                        public boolean onPreDraw() {
-                            ViewTreeObserver vto = content.getViewTreeObserver();
-                            if (vto.isAlive()) {
-                                vto.removeOnPreDrawListener(this);
-                            }
-                            if (!isFinishing() && !isDestroyed()) {
-                                content.animate()
-                                        .alpha(1f)
-                                        .setDuration(THEME_FADE_IN_MS)
-                                        .setInterpolator(AnimUtils.DECELERATE)
-                                        .start();
-                            } else {
-                                content.setAlpha(1f);
-                            }
-                            return true;
-                        }
-                    });
-                } else {
-                    content.setAlpha(1f);
-                }
-            }
-        }
+        now = SystemClock.elapsedRealtime();
+        DebugLog.add("Perf: MainActivity.setContentView " + (now - stepMs) + "ms");
+        stepMs = now;
+
         bind();
         guardianAccess = new GuardianAccessController(this, this::refreshGuardianGates);
         logo.setOnLongClickListener(view -> {
@@ -134,16 +124,139 @@ public class MainActivity extends PaletteActivity {
 
         setupTabs();
         ensureFragments();
+        now = SystemClock.elapsedRealtime();
+        DebugLog.add("Perf: MainActivity.bindAndFragments " + (now - stepMs) + "ms");
+        stepMs = now;
+
         applyTopAndNavColors();
-        showTab(currentTab, false);
+        updateNavColors(currentTab);
+        moveNavIndicator(currentTab, false);
+        now = SystemClock.elapsedRealtime();
+        DebugLog.add("Perf: MainActivity.colorsAndNav " + (now - stepMs) + "ms");
+
+        attachRecreateOverlayAndFirstDrawHook(state, onCreateStartMs);
 
         if (!requestNotificationPermissionIfNeeded()) {
             maybeShowRestrictedSettingsDialog();
         }
 
-        MessageManager.refreshReleases(this);
+        if (state == null) {
+            badgeHandler.postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    MessageManager.refreshReleases(this);
+                }
+            }, 1500L);
+        }
         updateBell();
         badgeHandler.postDelayed(badgeRefresh, 5000);
+        DebugLog.add("Perf: MainActivity.onCreate end total=" + (SystemClock.elapsedRealtime() - onCreateStartMs) + "ms");
+    }
+
+    private void attachRecreateOverlayAndFirstDrawHook(@Nullable Bundle state, long onCreateStartMs) {
+        final FrameLayout contentFrame = findViewById(android.R.id.content);
+        Bitmap overlayBmp = consumeRecreateOverlayBitmap();
+        boolean animateIn = AnimUtils.areAnimationsEnabled(this);
+
+        if (state != null && state.getBoolean("smooth_recreate", false)
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            boolean useOsAnim = animateIn && overlayBmp == null;
+            overrideActivityTransition(
+                    OVERRIDE_TRANSITION_OPEN,
+                    useOsAnim ? R.anim.theme_fade_in : 0,
+                    useOsAnim ? R.anim.theme_fade_out : 0
+            );
+        }
+
+        if (overlayBmp != null && contentFrame != null && animateIn) {
+            activeOverlayBitmap = overlayBmp;
+            ImageView overlay = new ImageView(this);
+            overlay.setScaleType(ImageView.ScaleType.FIT_XY);
+            overlay.setImageBitmap(overlayBmp);
+            overlay.setClickable(false);
+            overlay.setFocusable(false);
+            contentFrame.addView(overlay, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+            ));
+            activeOverlayView = overlay;
+        } else if (overlayBmp != null && !overlayBmp.isRecycled()) {
+            overlayBmp.recycle();
+        }
+
+        if (contentFrame != null) {
+            firstDrawLogged = false;
+            contentFrame.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                @Override
+                public boolean onPreDraw() {
+                    ViewTreeObserver vto = contentFrame.getViewTreeObserver();
+                    if (vto.isAlive()) {
+                        vto.removeOnPreDrawListener(this);
+                    }
+                    if (!firstDrawLogged) {
+                        firstDrawLogged = true;
+                        long now = SystemClock.elapsedRealtime();
+                        long sinceRecreate = recreateTriggeredElapsedMs > 0L ? (now - recreateTriggeredElapsedMs) : -1L;
+                        recreateTriggeredElapsedMs = -1L;
+                        DebugLog.add("Perf: MainActivity.firstDraw sinceOnCreate=" + (now - onCreateStartMs) + "ms"
+                                + (sinceRecreate >= 0L ? " sinceRecreate=" + sinceRecreate + "ms" : ""));
+                    }
+                    if (activeOverlayView != null) {
+                        contentFrame.post(() -> fadeOutAndRecycleOverlay());
+                    }
+                    return true;
+                }
+            });
+        }
+    }
+
+    private void fadeOutAndRecycleOverlay() {
+        final ImageView overlay = activeOverlayView;
+        if (overlay == null) return;
+        if (isFinishing() || isDestroyed() || !AnimUtils.areAnimationsEnabled(this)) {
+            cleanupActiveOverlay();
+            return;
+        }
+        overlay.animate().cancel();
+        overlay.animate()
+                .alpha(0f)
+                .setDuration(THEME_FADE_IN_MS)
+                .setInterpolator(AnimUtils.DECELERATE)
+                .withEndAction(this::cleanupActiveOverlay)
+                .start();
+    }
+
+    private void cleanupActiveOverlay() {
+        if (activeOverlayView != null) {
+            activeOverlayView.animate().cancel();
+            ViewParent parent = activeOverlayView.getParent();
+            if (parent instanceof ViewGroup) {
+                ((ViewGroup) parent).removeView(activeOverlayView);
+            }
+            activeOverlayView.setImageDrawable(null);
+            activeOverlayView = null;
+        }
+        if (activeOverlayBitmap != null) {
+            if (!activeOverlayBitmap.isRecycled()) {
+                activeOverlayBitmap.recycle();
+            }
+            activeOverlayBitmap = null;
+        }
+    }
+
+    @Nullable
+    private static Bitmap consumeRecreateOverlayBitmap() {
+        Bitmap bmp = recreateOverlayBitmap;
+        recreateOverlayBitmap = null;
+        return bmp;
+    }
+
+    private static void clearPendingRecreateBitmap() {
+        if (recreateOverlayBitmap != null) {
+            if (!recreateOverlayBitmap.isRecycled()) {
+                recreateOverlayBitmap.recycle();
+            }
+            recreateOverlayBitmap = null;
+        }
     }
 
     private void bind() {
@@ -218,8 +331,27 @@ public class MainActivity extends PaletteActivity {
             return;
         }
 
-        UpdateManager.PendingUpdate pending = UpdateManager.getValidPendingUpdate(this);
-        if (pending == null) {
+        if (!UpdateManager.hasPendingInstall(this)) {
+            return;
+        }
+        final android.content.Context appCtx = getApplicationContext();
+        IO_EXEC.execute(() -> {
+            UpdateManager.PendingUpdate pending = UpdateManager.getValidPendingUpdate(appCtx);
+            if (pending == null) {
+                return;
+            }
+            badgeHandler.post(() -> showPendingInstallDialog(pending));
+        });
+    }
+
+    private void showPendingInstallDialog(UpdateManager.PendingUpdate pending) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
+            return;
+        }
+        if (pendingInstallDialog != null && pendingInstallDialog.isShowing()) {
             return;
         }
 
@@ -344,6 +476,25 @@ public class MainActivity extends PaletteActivity {
         }
     }
 
+    private void captureRecreateSnapshotIfEnabled() {
+        clearPendingRecreateBitmap();
+        if (!AnimUtils.areAnimationsEnabled(this)) {
+            return;
+        }
+        try {
+            View content = findViewById(android.R.id.content);
+            if (content == null || !content.isLaidOut() || content.getWidth() <= 0 || content.getHeight() <= 0) {
+                return;
+            }
+            Bitmap bmp = Bitmap.createBitmap(content.getWidth(), content.getHeight(), Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            content.draw(canvas);
+            recreateOverlayBitmap = bmp;
+        } catch (Throwable ignored) {
+            clearPendingRecreateBitmap();
+        }
+    }
+
     @Override
     public void recreate() {
         if (recreatingForTheme || isFinishing() || isDestroyed()) {
@@ -352,8 +503,16 @@ public class MainActivity extends PaletteActivity {
         recreatingForTheme = true;
         boolean animate = AnimUtils.areAnimationsEnabled(this);
         pendingSmoothRecreate = animate;
+        if (recreateTriggeredElapsedMs <= 0L) {
+            recreateTriggeredElapsedMs = SystemClock.elapsedRealtime();
+            DebugLog.add("Perf: recreate() triggered");
+        }
+        if (animate && recreateOverlayBitmap == null) {
+            captureRecreateSnapshotIfEnabled();
+        }
+        boolean hasSnapshot = animate && recreateOverlayBitmap != null;
         super.recreate();
-        applyRecreateTransition(animate);
+        applyRecreateTransition(animate && !hasSnapshot);
     }
 
     public void recreateSmoothly() {
@@ -364,35 +523,21 @@ public class MainActivity extends PaletteActivity {
         if (recreatingForTheme || isFinishing() || isDestroyed()) {
             return;
         }
-        View content = findViewById(android.R.id.content);
-        if (!AnimUtils.areAnimationsEnabled(this) || content == null || !content.isLaidOut()) {
-            pendingSmoothRecreate = false;
-            if (beforeRecreate != null) {
-                beforeRecreate.run();
-            }
-            if (!recreatingForTheme) {
-                recreate();
-            }
-            return;
+        boolean animate = AnimUtils.areAnimationsEnabled(this);
+        pendingSmoothRecreate = animate;
+        if (animate) {
+            captureRecreateSnapshotIfEnabled();
+        } else {
+            clearPendingRecreateBitmap();
         }
-        content.animate().cancel();
-        content.animate()
-                .alpha(0f)
-                .setDuration(THEME_FADE_OUT_MS)
-                .setInterpolator(AnimUtils.ACCELERATE)
-                .withEndAction(() -> {
-                    if (isFinishing() || isDestroyed()) {
-                        return;
-                    }
-                    pendingSmoothRecreate = true;
-                    if (beforeRecreate != null) {
-                        beforeRecreate.run();
-                    }
-                    if (!recreatingForTheme) {
-                        recreate();
-                    }
-                })
-                .start();
+        recreateTriggeredElapsedMs = SystemClock.elapsedRealtime();
+        DebugLog.add("Perf: recreateSmoothly triggered");
+        if (beforeRecreate != null) {
+            beforeRecreate.run();
+        }
+        if (!recreatingForTheme) {
+            recreate();
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -451,11 +596,18 @@ public class MainActivity extends PaletteActivity {
         FragmentTransaction transaction = manager.beginTransaction().setReorderingAllowed(true);
         for (int index = 0; index < 4; index++) {
             Fragment fragment = manager.findFragmentByTag(tag(index));
-            if (fragment == null) {
-                fragment = create(index);
-                transaction.add(R.id.fragmentContainer, fragment, tag(index));
+            if (index == currentTab) {
+                if (fragment == null) {
+                    fragment = create(index);
+                    transaction.add(R.id.fragmentContainer, fragment, tag(index));
+                } else {
+                    transaction.show(fragment);
+                }
+                transaction.setMaxLifecycle(fragment, Lifecycle.State.RESUMED);
+            } else if (fragment != null) {
+                transaction.hide(fragment);
+                transaction.setMaxLifecycle(fragment, Lifecycle.State.STARTED);
             }
-            transaction.hide(fragment);
         }
         transaction.commitNow();
     }
@@ -477,20 +629,31 @@ public class MainActivity extends PaletteActivity {
                     forward ? R.anim.slide_out_left : R.anim.slide_out_right
             );
         }
+        boolean createdNew = false;
         for (int tabIndex = 0; tabIndex < 4; tabIndex++) {
             Fragment fragment = manager.findFragmentByTag(tag(tabIndex));
-            if (fragment != null) {
-                if (tabIndex == index) {
-                    transaction.show(fragment);
+            if (tabIndex == index) {
+                if (fragment == null) {
+                    fragment = create(tabIndex);
+                    transaction.add(R.id.fragmentContainer, fragment, tag(tabIndex));
+                    createdNew = true;
                 } else {
-                    transaction.hide(fragment);
+                    transaction.show(fragment);
                 }
+                transaction.setMaxLifecycle(fragment, Lifecycle.State.RESUMED);
+            } else if (fragment != null) {
+                transaction.hide(fragment);
+                transaction.setMaxLifecycle(fragment, Lifecycle.State.STARTED);
             }
         }
+        final boolean syncComfort = createdNew && ThemePaletteManager.isEyeComfortEnabled(this);
         switching = true;
         transaction.runOnCommit(() -> {
             switching = false;
             refreshGuardianGates();
+            if (syncComfort && !isFinishing() && !isDestroyed()) {
+                ThemePaletteManager.applyEyeComfortOverlay(MainActivity.this, false);
+            }
         });
         transaction.commit();
         currentTab = index;
@@ -598,6 +761,7 @@ public class MainActivity extends PaletteActivity {
             pendingInstallDialog.dismiss();
         }
         pendingInstallDialog = null;
+        cleanupActiveOverlay();
         badgeHandler.removeCallbacks(badgeRefresh);
         guardianHandler.removeCallbacks(guardianExpiry);
         super.onDestroy();

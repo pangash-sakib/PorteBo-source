@@ -6,19 +6,32 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
+
 import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.security.ParentControlManager;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class AppTierManager {
+    public interface AppListCallback {
+        void onLoaded(List<AppItem> items);
+    }
+
     private static final Map<String, AppItem> appMap = new LinkedHashMap<>();
     private static final Set<String> HOME_PACKAGES = new HashSet<>();
     private static final Set<String> PROTECTED = new HashSet<>(Arrays.asList(
@@ -29,6 +42,10 @@ public final class AppTierManager {
             "com.android.camera2", "com.google.android.contacts", "com.android.contacts",
             "com.android.systemui"
     ));
+    private static final ExecutorService IO_EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static volatile List<AppItem> cachedSnapshot;
+    private static boolean savedLoaded;
     private static boolean initialized;
     private static HandlerThread saveThread;
     private static Handler saveHandler;
@@ -36,13 +53,28 @@ public final class AppTierManager {
 
     private AppTierManager() {}
 
-    public static synchronized void init(Context c) {
-        if (initialized) return;
+    public static void init(Context c) {
+        if (c == null || initialized) return;
+        ensureSavedLoaded(c);
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            Context ac = c.getApplicationContext();
+            IO_EXECUTOR.execute(() -> reconcileWithInstalledApps(ac));
+        } else {
+            reconcileWithInstalledApps(appContext);
+        }
+    }
+
+    private static synchronized void ensureSavedLoaded(Context c) {
+        if (savedLoaded || c == null) return;
         appContext = c.getApplicationContext();
         PrefsManager.init(appContext);
         loadSavedTiers();
-        reconcileWithInstalledApps(appContext);
-        initialized = true;
+        refreshSnapshot();
+        savedLoaded = true;
+    }
+
+    private static void refreshSnapshot() {
+        cachedSnapshot = Collections.unmodifiableList(new ArrayList<>(appMap.values()));
     }
 
     public static synchronized boolean isProtectedSystemApp(Context c, String pkg) {
@@ -50,15 +82,53 @@ public final class AppTierManager {
         if (PROTECTED.contains(pkg) || HOME_PACKAGES.contains(pkg) || (c != null && pkg.equals(c.getPackageName()))) {
             return true;
         }
-        String p = pkg.toLowerCase(java.util.Locale.ROOT);
+        String p = pkg.toLowerCase(Locale.ROOT);
         return p.contains("systemui") || p.contains("settings") || p.contains("dialer")
                 || p.contains("telecom") || p.contains("phone") || p.contains("contacts")
                 || p.contains("messaging") || p.contains(".mms") || p.contains("camera")
                 || p.contains("deskclock") || p.contains("clock");
     }
 
-    public static synchronized List<AppItem> getAllApps() {
-        return new ArrayList<>(appMap.values());
+    public static List<AppItem> getAllApps() {
+        List<AppItem> snap = cachedSnapshot;
+        if (snap != null) {
+            return new ArrayList<>(snap);
+        }
+        synchronized (AppTierManager.class) {
+            return new ArrayList<>(appMap.values());
+        }
+    }
+
+    public static void getAllAppsAsync(Context c, AppListCallback callback) {
+        if (callback == null) return;
+        List<AppItem> snap = cachedSnapshot;
+        if (snap != null && initialized) {
+            callback.onLoaded(new ArrayList<>(snap));
+            return;
+        }
+        Context ac = c != null ? c.getApplicationContext() : appContext;
+        if (ac != null) {
+            ensureSavedLoaded(ac);
+            List<AppItem> savedSnap = cachedSnapshot;
+            if (savedSnap != null && !savedSnap.isEmpty()) {
+                callback.onLoaded(new ArrayList<>(savedSnap));
+                if (!initialized) {
+                    IO_EXECUTOR.execute(() -> {
+                        reconcileWithInstalledApps(ac);
+                        List<AppItem> fresh = getAllApps();
+                        MAIN_HANDLER.post(() -> callback.onLoaded(fresh));
+                    });
+                }
+                return;
+            }
+        }
+        IO_EXECUTOR.execute(() -> {
+            if (ac != null) {
+                init(ac);
+            }
+            List<AppItem> list = getAllApps();
+            MAIN_HANDLER.post(() -> callback.onLoaded(list));
+        });
     }
 
     public static synchronized AppItem getApp(String p) {
@@ -70,6 +140,7 @@ public final class AppTierManager {
         AppItem x = appMap.get(pkg);
         if (x == null || x.isProtected() || tier == null) return;
         x.setTier(tier);
+        refreshSnapshot();
         saveTiersDebounced(c);
     }
 
@@ -77,17 +148,21 @@ public final class AppTierManager {
         if (!ParentControlManager.canEdit(c) || appMap.containsKey(pkg)) return;
         boolean p = isProtectedSystemApp(c, pkg);
         appMap.put(pkg, new AppItem(pkg, name, AppItem.Tier.WHITELIST, 300, 0, p));
+        refreshSnapshot();
         saveTiersDebounced(c);
     }
 
-    public static synchronized void reconcileWithInstalledApps(Context c) {
+    public static void reconcileWithInstalledApps(Context c) {
         if (c == null) return;
-        PackageManager pm = c.getPackageManager();
+        Context ac = c.getApplicationContext();
+        ensureSavedLoaded(ac);
+
+        PackageManager pm = ac.getPackageManager();
         Intent home = new Intent(Intent.ACTION_MAIN);
         home.addCategory(Intent.CATEGORY_HOME);
-        HOME_PACKAGES.clear();
+        Set<String> newHome = new HashSet<>();
         for (ResolveInfo r : pm.queryIntentActivities(home, 0)) {
-            if (r.activityInfo != null) HOME_PACKAGES.add(r.activityInfo.packageName);
+            if (r.activityInfo != null) newHome.add(r.activityInfo.packageName);
         }
 
         Intent launch = new Intent(Intent.ACTION_MAIN);
@@ -99,31 +174,50 @@ public final class AppTierManager {
         // Do not purge saved data if Android returned no launcher apps unexpectedly.
         if (installed.isEmpty()) return;
 
-        appMap.keySet().retainAll(installed.keySet());
+        Set<String> knownKeys;
+        synchronized (AppTierManager.class) {
+            knownKeys = new HashSet<>(appMap.keySet());
+        }
+
+        Map<String, String> newLabels = new HashMap<>();
         for (Map.Entry<String, ResolveInfo> entry : installed.entrySet()) {
             String pkg = entry.getKey();
-            ResolveInfo resolve = entry.getValue();
-            AppItem existing = appMap.get(pkg);
-            if (existing == null) {
-                boolean prot = isProtectedSystemApp(c, pkg);
-                String label = String.valueOf(resolve.loadLabel(pm));
-                appMap.put(pkg, new AppItem(
-                        pkg,
-                        label,
-                        AppItem.Tier.WHITELIST,
-                        300,
-                        PrefsManager.getGreylistUsedSeconds(pkg),
-                        prot
-                ));
+            if (!knownKeys.contains(pkg)) {
+                newLabels.put(pkg, String.valueOf(entry.getValue().loadLabel(pm)));
             }
         }
-        for (AppItem item : appMap.values()) {
-            if (isProtectedSystemApp(c, item.getPackageName())) {
-                item.setProtected(true);
-                item.setTier(AppItem.Tier.WHITELIST);
+
+        synchronized (AppTierManager.class) {
+            HOME_PACKAGES.clear();
+            HOME_PACKAGES.addAll(newHome);
+            appMap.keySet().retainAll(installed.keySet());
+            for (Map.Entry<String, ResolveInfo> entry : installed.entrySet()) {
+                String pkg = entry.getKey();
+                AppItem existing = appMap.get(pkg);
+                if (existing == null) {
+                    boolean prot = isProtectedSystemApp(ac, pkg);
+                    String label = newLabels.get(pkg);
+                    if (label == null) label = pkg;
+                    appMap.put(pkg, new AppItem(
+                            pkg,
+                            label,
+                            AppItem.Tier.WHITELIST,
+                            300,
+                            PrefsManager.getGreylistUsedSeconds(pkg),
+                            prot
+                    ));
+                }
             }
+            for (AppItem item : appMap.values()) {
+                if (isProtectedSystemApp(ac, item.getPackageName())) {
+                    item.setProtected(true);
+                    item.setTier(AppItem.Tier.WHITELIST);
+                }
+            }
+            refreshSnapshot();
+            initialized = true;
+            saveTiersDebounced(ac);
         }
-        saveTiersDebounced(c);
     }
 
     private static void loadSavedTiers() {
