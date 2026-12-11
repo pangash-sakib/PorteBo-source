@@ -104,6 +104,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             AppItem x = a.get(i);
             AppItem y = b.get(i);
             if (!x.getPackageName().equals(y.getPackageName())
+                    || !String.valueOf(x.getName()).equals(String.valueOf(y.getName()))
                     || x.getTier() != y.getTier()
                     || x.getQuotaSeconds() != y.getQuotaSeconds()
                     || x.isMuted() != y.isMuted()) {
@@ -153,14 +154,19 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
 
     private void applyFilters() {
         String x = query.toLowerCase(Locale.ROOT).trim();
-        shown.clear();
+        List<AppItem> nextShown = new ArrayList<>();
         for (AppItem a : all) {
             boolean matchesText = x.isEmpty()
                     || a.getName().toLowerCase(Locale.ROOT).contains(x)
                     || a.getPackageName().toLowerCase(Locale.ROOT).contains(x);
             boolean matchesTier = tierFilter == null || a.getTier() == tierFilter;
-            if (matchesText && matchesTier) shown.add(a);
+            if (matchesText && matchesTier) nextShown.add(a);
         }
+        if (sameAppList(shown, nextShown)) {
+            return;
+        }
+        shown.clear();
+        shown.addAll(nextShown);
         notifyDataSetChanged();
     }
 

@@ -1,6 +1,7 @@
 package com.sakib.portebo.ui;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -12,6 +13,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.EditText;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -41,15 +43,23 @@ public class AppTiersFragment extends Fragment {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private RecyclerView list;
+    private ProgressBar progressBar;
     private AppTierAdapter adapter;
     private TextView title, all, w, g, b;
     private int whiteCount, greyCount, blackCount;
     private int loadGen = 0;
+    private long appliedDataVersion = -1L;
     private boolean firstDrawLogged;
     private boolean skipNextResumeLoad;
     private EditText search;
     private AppItem.Tier selectedTier;
     private MaterialButton addAppButton;
+
+    private final AppTierManager.TierDataListener tierDataListener = () -> {
+        if (!isAdded() || getView() == null || isHidden()) return;
+        if (AppTierManager.getDataVersion() == appliedDataVersion) return;
+        loadAppsAsync();
+    };
 
     @Nullable
     @Override
@@ -59,6 +69,7 @@ public class AppTiersFragment extends Fragment {
         View r = i.inflate(R.layout.fragment_app_tiers, c, false);
         title = r.findViewById(R.id.tvAppTiersTitle);
         list = r.findViewById(R.id.rvAppTiers);
+        progressBar = r.findViewById(R.id.progressAppTiers);
         all = r.findViewById(R.id.tvCountAll);
         w = r.findViewById(R.id.tvCountWhitelist);
         g = r.findViewById(R.id.tvCountGreylist);
@@ -99,10 +110,6 @@ public class AppTiersFragment extends Fragment {
         applyBrandingAndCopy();
         applyFilterHighlights();
         applyAccess();
-        if (!isHidden()) {
-            skipNextResumeLoad = true;
-            loadAppsAsync();
-        }
         DebugLog.add("Perf: AppTiersFragment.onCreateView " + (SystemClock.elapsedRealtime() - t0) + "ms");
         return r;
     }
@@ -111,6 +118,10 @@ public class AppTiersFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         long t0 = SystemClock.elapsedRealtime();
         super.onViewCreated(view, savedInstanceState);
+        if (!isHidden()) {
+            skipNextResumeLoad = true;
+            loadAppsAsync();
+        }
         view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
@@ -131,9 +142,35 @@ public class AppTiersFragment extends Fragment {
     private void applyBrandingAndCopy() {
         if (!isAdded()) return;
         ThemePaletteManager.applyAccentBackground(addAppButton, 12);
+        if (progressBar != null) {
+            progressBar.setIndeterminateTintList(ColorStateList.valueOf(ThemePaletteManager.resolvePrimaryColor(requireContext())));
+        }
         title.setText(LanguageManager.text(requireContext(), "Manage app rules", "App-এর Rule ঠিক করো"));
         search.setHint(LanguageManager.text(requireContext(), "Search apps", "App সার্চ করো"));
         addAppButton.setText(LanguageManager.text(requireContext(), "Add app", "App অ্যাড করো"));
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        AppTierManager.addListener(tierDataListener);
+        if (!isHidden() && getView() != null && AppTierManager.isInitialized()
+                && AppTierManager.getDataVersion() != appliedDataVersion) {
+            loadAppsAsync();
+        }
+    }
+
+    @Override
+    public void onStop() {
+        AppTierManager.removeListener(tierDataListener);
+        super.onStop();
+    }
+
+    @Override
+    public void onDestroyView() {
+        mainHandler.removeCallbacksAndMessages(null);
+        progressBar = null;
+        super.onDestroyView();
     }
 
     @Override
@@ -164,8 +201,11 @@ public class AppTiersFragment extends Fragment {
     }
 
     private void loadAppsAsync() {
-        if (!isAdded()) return;
+        if (!isAdded() || getView() == null) return;
         final int gen = ++loadGen;
+        if (progressBar != null && (adapter == null || adapter.getItemCount() == 0)) {
+            progressBar.setVisibility(View.VISIBLE);
+        }
         final Context appCtx = requireContext().getApplicationContext();
         final String currentQuery = search != null && search.getText() != null
                 ? search.getText().toString()
@@ -173,10 +213,10 @@ public class AppTiersFragment extends Fragment {
         final AppItem.Tier tierSnapshot = selectedTier;
         AppTierManager.getAllAppsAsync(appCtx, apps -> {
             if (!isAdded() || getView() == null || gen != loadGen) return;
+            final long versionSnapshot = AppTierManager.getDataVersion();
             WORKER.execute(() -> {
                 int wc = 0, gc = 0, bc = 0;
                 String q = currentQuery.toLowerCase(Locale.ROOT).trim();
-                List<AppItem> filtered = new ArrayList<>();
                 List<String> iconPkgs = new ArrayList<>(12);
                 for (AppItem item : apps) {
                     if (item.getTier() == AppItem.Tier.WHITELIST) wc++;
@@ -187,24 +227,25 @@ public class AppTiersFragment extends Fragment {
                             || item.getName().toLowerCase(Locale.ROOT).contains(q)
                             || item.getPackageName().toLowerCase(Locale.ROOT).contains(q);
                     boolean matchesTier = tierSnapshot == null || item.getTier() == tierSnapshot;
-                    if (matchesText && matchesTier) {
-                        filtered.add(item);
-                        if (iconPkgs.size() < 12) {
-                            iconPkgs.add(item.getPackageName());
-                        }
+                    if (matchesText && matchesTier && iconPkgs.size() < 12) {
+                        iconPkgs.add(item.getPackageName());
                     }
                 }
                 IconCache.preload(appCtx, iconPkgs);
                 final int fw = wc, fg = gc, fb = bc, ft = apps.size();
                 mainHandler.post(() -> {
                     if (!isAdded() || getView() == null || gen != loadGen) return;
+                    appliedDataVersion = versionSnapshot;
                     whiteCount = fw;
                     greyCount = fg;
                     blackCount = fb;
                     if (adapter != null) {
-                        adapter.applyPrecomputed(apps, filtered, currentQuery, tierSnapshot);
+                        adapter.updateData(apps);
                     }
                     drawCounts(ft);
+                    if (progressBar != null && (AppTierManager.isInitialized() || !apps.isEmpty())) {
+                        progressBar.setVisibility(View.GONE);
+                    }
                 });
             });
         });
@@ -262,6 +303,7 @@ public class AppTiersFragment extends Fragment {
     }
 
     private void onTierChanged(AppItem.Tier oldTier, AppItem.Tier newTier) {
+        appliedDataVersion = AppTierManager.getDataVersion();
         if (oldTier == AppItem.Tier.WHITELIST) whiteCount--;
         else if (oldTier == AppItem.Tier.GREYLIST) greyCount--;
         else blackCount--;
@@ -300,6 +342,7 @@ public class AppTiersFragment extends Fragment {
         AppPickerAdapter a = new AppPickerAdapter(requireContext(), (p, n) -> {
             if (!ParentControlManager.requireEditAccess(requireContext())) return;
             AppTierManager.addApp(requireContext(), p, n);
+            appliedDataVersion = AppTierManager.getDataVersion();
             adapter.updateData(AppTierManager.getAllApps());
             count();
         });
