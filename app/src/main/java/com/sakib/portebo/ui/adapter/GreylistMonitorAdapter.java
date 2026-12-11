@@ -99,7 +99,9 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
     @Override
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(context).inflate(R.layout.item_greylist_tracker, parent, false);
-        return new ViewHolder(view);
+        ViewHolder holder = new ViewHolder(view);
+        AnimUtils.attachPress(holder.btnLaunch);
+        return holder;
     }
 
     @Override
@@ -121,17 +123,15 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
 
         ThemePaletteManager.applyAccentBackground(holder.btnLaunch, 12);
         holder.btnLaunch.setText("Open");
-        holder.btnLaunch.setOnClickListener(v ->
-                AnimUtils.pressFeedback(v, () -> {
-                    try {
-                        Intent launchIntent = pm.getLaunchIntentForPackage(item.getPackageName());
-                        if (launchIntent != null) {
-                            context.startActivity(launchIntent);
-                        }
-                    } catch (Exception ignored) {
-                    }
-                })
-        );
+        holder.btnLaunch.setOnClickListener(v -> {
+            try {
+                Intent launchIntent = pm.getLaunchIntentForPackage(item.getPackageName());
+                if (launchIntent != null) {
+                    context.startActivity(launchIntent);
+                }
+            } catch (Exception ignored) {
+            }
+        });
 
         if (staggerActive && position > lastAnimatedPosition && position < AnimUtils.LIST_STAGGER_LIMIT) {
             lastAnimatedPosition = position;
@@ -152,6 +152,11 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
         holder.itemView.animate().cancel();
         holder.itemView.setAlpha(1f);
         holder.itemView.setTranslationY(0f);
+        holder.itemView.setScaleX(1f);
+        holder.itemView.setScaleY(1f);
+        holder.btnLaunch.animate().cancel();
+        holder.btnLaunch.setScaleX(1f);
+        holder.btnLaunch.setScaleY(1f);
         holder.tvRemaining.animate().cancel();
         holder.tvRemaining.setAlpha(1f);
         holder.tvRemaining.setTranslationY(0f);

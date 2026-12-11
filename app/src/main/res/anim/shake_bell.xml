@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fillAfter="false"
+    android:shareInterpolator="false">
+
+    <rotate
+        android:duration="110"
+        android:fillAfter="true"
+        android:fillBefore="false"
+        android:fillEnabled="true"
+        android:fromDegrees="0"
+        android:interpolator="@android:anim/decelerate_interpolator"
+        android:pivotX="50%"
+        android:pivotY="15%"
+        android:startOffset="0"
+        android:toDegrees="20" />
+
+    <rotate
+        android:duration="150"
+        android:fillAfter="true"
+        android:fillBefore="false"
+        android:fillEnabled="true"
+        android:fromDegrees="0"
+        android:interpolator="@android:anim/decelerate_interpolator"
+        android:pivotX="50%"
+        android:pivotY="15%"
+        android:startOffset="110"
+        android:toDegrees="-40" />
+
+    <rotate
+        android:duration="140"
+        android:fillAfter="true"
+        android:fillBefore="false"
+        android:fillEnabled="true"
+        android:fromDegrees="0"
+        android:interpolator="@android:anim/decelerate_interpolator"
+        android:pivotX="50%"
+        android:pivotY="15%"
+        android:startOffset="260"
+        android:toDegrees="32" />
+
+    <rotate
+        android:duration="130"
+        android:fillAfter="true"
+        android:fillBefore="false"
+        android:fillEnabled="true"
+        android:fromDegrees="0"
+        android:interpolator="@android:anim/decelerate_interpolator"
+        android:pivotX="50%"
+        android:pivotY="15%"
+        android:startOffset="400"
+        android:toDegrees="-20" />
+
+    <rotate
+        android:duration="100"
+        android:fillAfter="true"
+        android:fillBefore="false"
+        android:fillEnabled="true"
+        android:fromDegrees="0"
+        android:interpolator="@android:anim/decelerate_interpolator"
+        android:pivotX="50%"
+        android:pivotY="15%"
+        android:startOffset="530"
+        android:toDegrees="11" />
+
+    <rotate
+        android:duration="70"
+        android:fillAfter="true"
+        android:fillBefore="false"
+        android:fillEnabled="true"
+        android:fromDegrees="0"
+        android:interpolator="@android:anim/decelerate_interpolator"
+        android:pivotX="50%"
+        android:pivotY="15%"
+        android:startOffset="630"
+        android:toDegrees="-3" />
+</set>

@@ -112,10 +112,12 @@ public final class GuardianAccessController {
             }
             if (!ParentControlManager.verifyPin(activity, text(views.pin))) {
                 wait = ParentControlManager.lockoutRemainingMs(activity);
+                views.pin.setText("");
                 views.pinLayout.setError(wait > 0L
                         ? LanguageManager.text(activity, "5 wrong attempts. Try again after 30 seconds.", "৫ বার ভুল হয়েছে। ৩০ সেকেন্ড পরে আবার চেষ্টা করো।")
                         : LanguageManager.text(activity, "Incorrect PIN.", "PIN মেলেনি।"));
-                views.pin.selectAll();
+                views.pin.requestFocus();
+                AnimUtils.shakeHorizontal(views.pinLayout);
                 return;
             }
             ParentControlManager.unlock();
@@ -202,6 +204,10 @@ public final class GuardianAccessController {
     private void showGuardianDialog(AlertDialog dialog) {
         ThemePaletteManager.styleDialog(dialog, activity);
         dialog.show();
+        AnimUtils.attachPress(
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE),
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        );
     }
 
     private void confirmDisable() {

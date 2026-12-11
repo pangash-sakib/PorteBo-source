@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.transition.AutoTransition;
 import android.transition.ChangeBounds;
 import android.transition.TransitionManager;
 import android.view.LayoutInflater;
@@ -521,13 +520,8 @@ public class RoutineFragment extends Fragment {
 
         cbExamMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
             AnimUtils.animateSwitchColors(cbExamMode, isChecked, offThumb, accent, offTrack, onTrack, true);
-            if (AnimUtils.areAnimationsEnabled(requireContext()) && presetsLayout.getParent() instanceof ViewGroup) {
-                AutoTransition transition = new AutoTransition();
-                transition.setDuration(200L);
-                transition.setInterpolator(AnimUtils.FAST_OUT_SLOW_IN);
-                TransitionManager.beginDelayedTransition((ViewGroup) presetsLayout.getParent(), transition);
-            }
-            presetsLayout.setVisibility(isChecked ? View.VISIBLE : View.GONE);
+            ViewGroup parent = presetsLayout.getParent() instanceof ViewGroup ? (ViewGroup) presetsLayout.getParent() : null;
+            AnimUtils.setSectionExpanded(parent, presetsLayout, null, isChecked, true);
             if (isChecked) {
                 autoFillExamEnd.run();
             }

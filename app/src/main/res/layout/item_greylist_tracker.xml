@@ -32,6 +32,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:fontFeatureSettings="tnum"
+            android:letterSpacing="-0.02"
             android:text="05:00"
             android:textColor="@color/tier_greylist"
             android:textSize="19sp"

@@ -173,7 +173,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     @NonNull
     @Override
     public Holder onCreateViewHolder(@NonNull ViewGroup p, int t) {
-        return new Holder(LayoutInflater.from(p.getContext()).inflate(R.layout.item_app_tier, p, false));
+        Holder h = new Holder(LayoutInflater.from(p.getContext()).inflate(R.layout.item_app_tier, p, false));
+        AnimUtils.attachPress(h.muteBtn, h.dec, h.inc, h.quotaValue, h.white, h.grey, h.black);
+        return h;
     }
 
     @Override
@@ -258,13 +260,11 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         styleMutePill(h, a.isMuted());
         h.muteBtn.setOnClickListener(v -> {
             if (!canEdit()) return;
-            AnimUtils.pressFeedback(v, () -> {
-                boolean nextMuted = !a.isMuted();
-                a.setMuted(nextMuted);
-                AppTierManager.saveTiersDebounced(c);
-                NotificationMuteHelper.setMuted(c, a.getPackageName(), nextMuted);
-                styleMutePill(h, nextMuted);
-            });
+            boolean nextMuted = !a.isMuted();
+            a.setMuted(nextMuted);
+            AppTierManager.saveTiersDebounced(c);
+            NotificationMuteHelper.setMuted(c, a.getPackageName(), nextMuted);
+            styleMutePill(h, nextMuted);
         });
 
         h.white.setOnClickListener(v -> setTier(h, a, AppItem.Tier.WHITELIST, 0));
@@ -445,6 +445,15 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         holder.indicator.animate().cancel();
         holder.itemView.setAlpha(1f);
         holder.itemView.setTranslationY(0f);
+        holder.itemView.setScaleX(1f);
+        holder.itemView.setScaleY(1f);
+        for (View v : new View[]{holder.muteBtn, holder.dec, holder.inc, holder.quotaValue, holder.white, holder.grey, holder.black}) {
+            if (v != null) {
+                v.animate().cancel();
+                v.setScaleX(1f);
+                v.setScaleY(1f);
+            }
+        }
         super.onViewRecycled(holder);
     }
 

@@ -4,6 +4,7 @@ import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -46,7 +47,6 @@ public class NotificationsActivity extends PaletteActivity {
         back.setTextSize(30f);
         back.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         AnimUtils.attachPress(back);
-        AnimUtils.attachPress(back);
         back.setOnClickListener(v -> finish());
         top.addView(back, new LinearLayout.LayoutParams(dp(40), dp(44)));
 
@@ -56,6 +56,13 @@ public class NotificationsActivity extends PaletteActivity {
         title.setTextSize(19f);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        ImageView bellIcon = new ImageView(this);
+        bellIcon.setImageResource(R.drawable.ic_notification_bell);
+        bellIcon.setColorFilter(ContextCompat.getColor(this, R.color.text_primary));
+        LinearLayout.LayoutParams bellLp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        bellLp.setMarginEnd(dp(4));
+        top.addView(bellIcon, bellLp);
         root.addView(top);
 
         ScrollView scroll = new ScrollView(this);
@@ -84,6 +91,13 @@ public class NotificationsActivity extends PaletteActivity {
             }
         }
         setContentView(root);
+        if (b == null && MessageManager.hasNewReleaseItem(this)) {
+            bellIcon.post(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    AnimUtils.swingBell(bellIcon);
+                }
+            });
+        }
     }
 
     private boolean isUpdate(String id) {
@@ -169,6 +183,7 @@ public class NotificationsActivity extends PaletteActivity {
             LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(-1, -2);
             dLp.topMargin = dp(8);
             box.addView(details, dLp);
+            AnimUtils.attachPress(card);
             card.setOnClickListener(v -> {
                 boolean show = details.getVisibility() != View.VISIBLE;
                 AnimUtils.setSectionExpanded(listContainer, details, null, show, true);

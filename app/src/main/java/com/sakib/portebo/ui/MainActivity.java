@@ -3,6 +3,8 @@ package com.sakib.portebo.ui;
 import com.sakib.portebo.util.BengaliDateFormat;
 
 import android.Manifest;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -57,6 +59,8 @@ public class MainActivity extends PaletteActivity {
     private FrameLayout bell;
     private TextView badge;
     private ImageView bellIcon;
+    private View fragmentContainerView;
+    private View navItemsView;
     private GuardianAccessController guardianAccess;
     private static final long THEME_FADE_IN_MS = 220L;
     private static final ExecutorService IO_EXEC = Executors.newSingleThreadExecutor();
@@ -67,7 +71,9 @@ public class MainActivity extends PaletteActivity {
     private Bitmap activeOverlayBitmap;
     private boolean firstDrawLogged = false;
     private int currentTab = 0;
-    private boolean switching = false;
+    private final boolean[] tabAnimatingOut = new boolean[4];
+    private Runnable pendingIndicatorRunnable;
+    private boolean homeBellSwungThisShow = false;
     private boolean recreatingForTheme = false;
     private boolean pendingSmoothRecreate = false;
     private boolean restrictedDialogDismissed = false;
@@ -262,6 +268,8 @@ public class MainActivity extends PaletteActivity {
     private void bind() {
         indicator = findViewById(R.id.navPillIndicator);
         floatingNavContainer = findViewById(R.id.floatingNavContainer);
+        fragmentContainerView = findViewById(R.id.fragmentContainer);
+        navItemsView = findViewById(R.id.layoutNavItems);
         logo = findViewById(R.id.ivAppLogo);
         subTag = findViewById(R.id.tvAppSubTag);
         navLabels[0] = findViewById(R.id.tvNavHome);
@@ -501,6 +509,7 @@ public class MainActivity extends PaletteActivity {
             return;
         }
         recreatingForTheme = true;
+        flushTabExitAnimations();
         boolean animate = AnimUtils.areAnimationsEnabled(this);
         pendingSmoothRecreate = animate;
         if (recreateTriggeredElapsedMs <= 0L) {
@@ -523,6 +532,7 @@ public class MainActivity extends PaletteActivity {
         if (recreatingForTheme || isFinishing() || isDestroyed()) {
             return;
         }
+        flushTabExitAnimations();
         boolean animate = AnimUtils.areAnimationsEnabled(this);
         pendingSmoothRecreate = animate;
         if (animate) {
@@ -613,26 +623,24 @@ public class MainActivity extends PaletteActivity {
     }
 
     public void switchFragment(int index) {
-        if (index < 0 || index > 3 || switching || index == currentTab) {
+        FragmentManager manager = getSupportFragmentManager();
+        if (index < 0 || index > 3 || index == currentTab || manager.isStateSaved()) {
             return;
         }
         showTab(index, true);
     }
 
     private void showTab(int index, boolean animate) {
-        boolean forward = index >= currentTab;
+        final int previousTab = currentTab;
+        boolean forward = index >= previousTab;
+        boolean shouldAnimate = animate && AnimUtils.areAnimationsEnabled(this);
         FragmentManager manager = getSupportFragmentManager();
         FragmentTransaction transaction = manager.beginTransaction().setReorderingAllowed(true);
-        if (animate && AnimUtils.areAnimationsEnabled(this)) {
-            transaction.setCustomAnimations(
-                    forward ? R.anim.slide_in_right : R.anim.slide_in_left,
-                    forward ? R.anim.slide_out_left : R.anim.slide_out_right
-            );
-        }
         boolean createdNew = false;
         for (int tabIndex = 0; tabIndex < 4; tabIndex++) {
             Fragment fragment = manager.findFragmentByTag(tag(tabIndex));
             if (tabIndex == index) {
+                tabAnimatingOut[tabIndex] = false;
                 if (fragment == null) {
                     fragment = create(tabIndex);
                     transaction.add(R.id.fragmentContainer, fragment, tag(tabIndex));
@@ -642,30 +650,166 @@ public class MainActivity extends PaletteActivity {
                 }
                 transaction.setMaxLifecycle(fragment, Lifecycle.State.RESUMED);
             } else if (fragment != null) {
-                transaction.hide(fragment);
+                if (!shouldAnimate || (tabIndex != previousTab && !tabAnimatingOut[tabIndex])) {
+                    tabAnimatingOut[tabIndex] = false;
+                    transaction.hide(fragment);
+                }
                 transaction.setMaxLifecycle(fragment, Lifecycle.State.STARTED);
             }
         }
-        final boolean syncComfort = createdNew && ThemePaletteManager.isEyeComfortEnabled(this);
-        switching = true;
-        transaction.runOnCommit(() -> {
-            switching = false;
-            refreshGuardianGates();
-            if (syncComfort && !isFinishing() && !isDestroyed()) {
-                ThemePaletteManager.applyEyeComfortOverlay(MainActivity.this, false);
-            }
-        });
-        transaction.commit();
+        transaction.commitNow();
         currentTab = index;
+        if (index != 0) {
+            homeBellSwungThisShow = false;
+        }
+        refreshGuardianGates();
+        if (createdNew && ThemePaletteManager.isEyeComfortEnabled(this) && !isFinishing() && !isDestroyed()) {
+            ThemePaletteManager.applyEyeComfortOverlay(MainActivity.this, false);
+        }
         updateNavColors(index);
-        moveNavIndicator(index, animate);
+        moveNavIndicator(index, shouldAnimate);
+        animateTabViews(manager, index, previousTab, forward, shouldAnimate);
+        if (index == 0) {
+            maybeSwingBellForHome();
+        }
+    }
+
+    private void animateTabViews(
+            FragmentManager manager,
+            int index,
+            int previousTab,
+            boolean forward,
+            boolean shouldAnimate
+    ) {
+        float containerWidth = fragmentContainerView != null && fragmentContainerView.getWidth() > 0
+                ? fragmentContainerView.getWidth()
+                : getResources().getDisplayMetrics().widthPixels;
+        float inOffset = containerWidth * 0.04f;
+        float outOffset = containerWidth * 0.03f;
+
+        for (int tabIndex = 0; tabIndex < 4; tabIndex++) {
+            Fragment f = manager.findFragmentByTag(tag(tabIndex));
+            if (f == null || f.getView() == null) continue;
+            final View v = f.getView();
+
+            if (tabIndex == index) {
+                boolean wasMidTransition = v.getVisibility() == View.VISIBLE
+                        && (v.getAlpha() < 0.999f || v.getTranslationX() != 0f || v.getScaleX() < 0.999f);
+                v.animate().cancel();
+                v.animate().setListener(null);
+                tabAnimatingOut[tabIndex] = false;
+                if (!shouldAnimate) {
+                    v.setAlpha(1f);
+                    v.setTranslationX(0f);
+                    v.setScaleX(1f);
+                    v.setScaleY(1f);
+                } else {
+                    if (!wasMidTransition) {
+                        v.setAlpha(0f);
+                        v.setTranslationX(forward ? inOffset : -inOffset);
+                        v.setScaleX(0.985f);
+                        v.setScaleY(0.985f);
+                    }
+                    v.bringToFront();
+                    v.animate()
+                            .alpha(1f)
+                            .translationX(0f)
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(240L)
+                            .setInterpolator(AnimUtils.FAST_OUT_SLOW_IN)
+                            .setListener(null)
+                            .start();
+                }
+            } else if (tabIndex == previousTab || tabAnimatingOut[tabIndex]) {
+                if (!shouldAnimate) {
+                    v.animate().cancel();
+                    v.animate().setListener(null);
+                    tabAnimatingOut[tabIndex] = false;
+                    v.setAlpha(1f);
+                    v.setTranslationX(0f);
+                    v.setScaleX(1f);
+                    v.setScaleY(1f);
+                    hideInactiveTab(manager, tabIndex);
+                } else if (v.getVisibility() == View.VISIBLE) {
+                    v.animate().cancel();
+                    tabAnimatingOut[tabIndex] = true;
+                    final int exitTab = tabIndex;
+                    v.animate()
+                            .alpha(0f)
+                            .translationX(forward ? -outOffset : outOffset)
+                            .setDuration(200L)
+                            .setInterpolator(AnimUtils.FAST_OUT_SLOW_IN)
+                            .setListener(new AnimatorListenerAdapter() {
+                                private boolean canceled = false;
+
+                                @Override
+                                public void onAnimationCancel(Animator animation) {
+                                    canceled = true;
+                                }
+
+                                @Override
+                                public void onAnimationEnd(Animator animation) {
+                                    v.animate().setListener(null);
+                                    if (canceled || !tabAnimatingOut[exitTab] || exitTab == currentTab) {
+                                        return;
+                                    }
+                                    tabAnimatingOut[exitTab] = false;
+                                    hideInactiveTab(getSupportFragmentManager(), exitTab);
+                                }
+                            })
+                            .start();
+                }
+            }
+        }
+    }
+
+    private void hideInactiveTab(FragmentManager manager, int tabIndex) {
+        if (isFinishing() || isDestroyed() || manager.isStateSaved() || tabIndex == currentTab) return;
+        Fragment f = manager.findFragmentByTag(tag(tabIndex));
+        if (f == null) return;
+        View v = f.getView();
+        if (!f.isHidden()) {
+            manager.beginTransaction().setReorderingAllowed(true).hide(f).commitNow();
+        }
+        if (v != null) {
+            v.setAlpha(1f);
+            v.setTranslationX(0f);
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+        }
+    }
+
+    private void flushTabExitAnimations() {
+        FragmentManager manager = getSupportFragmentManager();
+        if (manager.isStateSaved()) return;
+        for (int tabIndex = 0; tabIndex < 4; tabIndex++) {
+            Fragment f = manager.findFragmentByTag(tag(tabIndex));
+            if (f != null && f.getView() != null) {
+                View v = f.getView();
+                v.animate().cancel();
+                v.animate().setListener(null);
+                v.setAlpha(1f);
+                v.setTranslationX(0f);
+                v.setScaleX(1f);
+                v.setScaleY(1f);
+            }
+            if (tabIndex != currentTab) {
+                tabAnimatingOut[tabIndex] = false;
+                hideInactiveTab(manager, tabIndex);
+            }
+        }
     }
 
     private void moveNavIndicator(int index, boolean animate) {
-        View navItems = findViewById(R.id.layoutNavItems);
-        if (navItems == null || indicator == null) return;
-        navItems.post(() -> {
-            int totalWidth = navItems.getWidth();
+        if (navItemsView == null || indicator == null) return;
+        if (pendingIndicatorRunnable != null) {
+            navItemsView.removeCallbacks(pendingIndicatorRunnable);
+            pendingIndicatorRunnable = null;
+        }
+        Runnable applyPosition = () -> {
+            pendingIndicatorRunnable = null;
+            int totalWidth = navItemsView.getWidth();
             if (totalWidth <= 0) return;
             float tabWidth = totalWidth / 4f;
             int pillWidth = Math.max(ThemePaletteManager.dpToPx(this, 60), Math.round(tabWidth) - ThemePaletteManager.dpToPx(this, 6));
@@ -680,7 +824,13 @@ public class MainActivity extends PaletteActivity {
                 indicator.animate().cancel();
                 indicator.setTranslationX(x);
             }
-        });
+        };
+        if (navItemsView.isLaidOut() && navItemsView.getWidth() > 0) {
+            applyPosition.run();
+        } else {
+            pendingIndicatorRunnable = applyPosition;
+            navItemsView.post(applyPosition);
+        }
     }
 
     private void refreshGuardianGates() {
@@ -709,7 +859,23 @@ public class MainActivity extends PaletteActivity {
         badge.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
         if (count > 0) {
             badge.setText(count > 99 ? "99+" : BengaliDateFormat.digits(this, String.valueOf(count)));
-            AnimUtils.shake(bellIcon);
+        }
+        maybeSwingBellForHome();
+    }
+
+    private void maybeSwingBellForHome() {
+        if (bellIcon == null || currentTab != 0 || homeBellSwungThisShow) return;
+        if (MessageManager.hasNewReleaseItem(this)) {
+            homeBellSwungThisShow = true;
+            if (bellIcon.isLaidOut()) {
+                AnimUtils.swingBell(bellIcon);
+            } else {
+                bellIcon.post(() -> {
+                    if (!isFinishing() && !isDestroyed() && currentTab == 0) {
+                        AnimUtils.swingBell(bellIcon);
+                    }
+                });
+            }
         }
     }
 
@@ -728,6 +894,13 @@ public class MainActivity extends PaletteActivity {
         }
         refreshGuardianGates();
         checkPendingUpdateInstall();
+    }
+
+    @Override
+    protected void onPause() {
+        homeBellSwungThisShow = false;
+        flushTabExitAnimations();
+        super.onPause();
     }
 
     @Override
@@ -761,6 +934,17 @@ public class MainActivity extends PaletteActivity {
             pendingInstallDialog.dismiss();
         }
         pendingInstallDialog = null;
+        if (navItemsView != null && pendingIndicatorRunnable != null) {
+            navItemsView.removeCallbacks(pendingIndicatorRunnable);
+            pendingIndicatorRunnable = null;
+        }
+        if (indicator != null) {
+            indicator.animate().cancel();
+        }
+        if (bellIcon != null) {
+            bellIcon.clearAnimation();
+            bellIcon.animate().cancel();
+        }
         cleanupActiveOverlay();
         badgeHandler.removeCallbacks(badgeRefresh);
         guardianHandler.removeCallbacks(guardianExpiry);

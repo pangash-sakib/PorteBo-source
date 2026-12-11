@@ -107,7 +107,9 @@ public class AppPickerAdapter extends RecyclerView.Adapter<AppPickerAdapter.View
     @Override
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(context).inflate(R.layout.item_picker_app, parent, false);
-        return new ViewHolder(view);
+        ViewHolder holder = new ViewHolder(view);
+        AnimUtils.attachPress(holder.itemView, holder.btnMute);
+        return holder;
     }
 
     @Override
@@ -126,27 +128,23 @@ public class AppPickerAdapter extends RecyclerView.Adapter<AppPickerAdapter.View
         if (item != null && !item.isProtected()) {
             holder.btnMute.setVisibility(View.VISIBLE);
             applyMuteVisual(holder.btnMute, item.isMuted());
-            holder.btnMute.setOnClickListener(v ->
-                    AnimUtils.pressFeedback(v, () -> {
-                        boolean newState = !item.isMuted();
-                        item.setMuted(newState);
-                        AppTierManager.saveTiersDebounced(context);
-                        NotificationMuteHelper.setMuted(context, pkg, newState);
-                        applyMuteVisual(holder.btnMute, newState);
-                    })
-            );
+            holder.btnMute.setOnClickListener(v -> {
+                boolean newState = !item.isMuted();
+                item.setMuted(newState);
+                AppTierManager.saveTiersDebounced(context);
+                NotificationMuteHelper.setMuted(context, pkg, newState);
+                applyMuteVisual(holder.btnMute, newState);
+            });
         } else {
             holder.btnMute.setVisibility(View.GONE);
         }
 
-        holder.itemView.setOnClickListener(v ->
-                AnimUtils.pressFeedback(v, () -> {
-                    if (listener != null) {
-                        listener.onAppSelected(pkg, name);
-                        notifyItemChanged(holder.getBindingAdapterPosition());
-                    }
-                })
-        );
+        holder.itemView.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.onAppSelected(pkg, name);
+                notifyItemChanged(holder.getBindingAdapterPosition());
+            }
+        });
 
         if (staggerActive && position > lastAnimatedPosition && position < AnimUtils.LIST_STAGGER_LIMIT) {
             lastAnimatedPosition = position;
@@ -167,6 +165,11 @@ public class AppPickerAdapter extends RecyclerView.Adapter<AppPickerAdapter.View
         holder.itemView.animate().cancel();
         holder.itemView.setAlpha(1f);
         holder.itemView.setTranslationY(0f);
+        holder.itemView.setScaleX(1f);
+        holder.itemView.setScaleY(1f);
+        holder.btnMute.animate().cancel();
+        holder.btnMute.setScaleX(1f);
+        holder.btnMute.setScaleY(1f);
         super.onViewRecycled(holder);
     }
 

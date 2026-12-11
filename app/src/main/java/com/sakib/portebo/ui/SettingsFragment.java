@@ -20,7 +20,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
-import android.transition.TransitionManager;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -119,7 +118,7 @@ public class SettingsFragment extends Fragment {
                 eyeComfortBtn, themeToggle, englishBtn, banglaBtn, chooseColorBtn,
                 allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn,
                 devDebugBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn,
-                collapseAboutBtn, sendFeedbackBtn, checkUpdatesBtn, versionPill
+                collapseAboutBtn, sendFeedbackBtn, checkUpdatesBtn, versionPill, footerInstagram
         );
         applyBrandingAndCopy();
         refreshPermissionStatus();
@@ -292,10 +291,8 @@ public class SettingsFragment extends Fragment {
         languageSwitching = true;
         PrefsManager.setLanguage(language);
         updateLanguageButtons();
-        AnimUtils.pressFeedback(selectedButton, () -> {
-            languageSwitching = false;
-            recreateHostingActivity();
-        });
+        languageSwitching = false;
+        recreateHostingActivity();
     }
 
     private void setupColorPicker() {
@@ -1263,10 +1260,9 @@ public class SettingsFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
-        if (scrollContent != null) {
-            TransitionManager.endTransitions(scrollContent);
-            scrollContent = null;
-        }
+        AnimUtils.cancelSectionAnimation(messagesExpandedLayout);
+        AnimUtils.cancelSectionAnimation(aboutExpandedLayout);
+        scrollContent = null;
         if (messagesChevron != null) {
             messagesChevron.animate().cancel();
         }

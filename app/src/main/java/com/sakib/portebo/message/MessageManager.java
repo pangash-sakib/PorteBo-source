@@ -7,6 +7,7 @@ import android.text.Html;
 import android.util.Xml;
 import com.sakib.portebo.AppConfig;
 import com.sakib.portebo.overlay.DebugLog;
+import com.sakib.portebo.update.UpdateManager;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.xmlpull.v1.XmlPullParser;
@@ -127,6 +128,37 @@ public final class MessageManager {
 
     public static void markAllAsRead(Context c) {
         c.getSharedPreferences(PREF, 0).edit().putInt("unread", 0).apply();
+    }
+
+    public static boolean hasNewReleaseItem(Context context) {
+        if (context == null) return false;
+        String current = UpdateManager.getCurrentVersionName(context);
+        List<MessageItem> items = getHistory(context);
+        for (MessageItem item : items) {
+            if (item == null || item.id == null || !item.id.startsWith("release_")) continue;
+            String ver = item.id.substring("release_".length());
+            if (compareVersionNames(ver, current) > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int compareVersionNames(String a, String b) {
+        try {
+            String[] x = (a == null ? "" : a).trim().replaceFirst("^[vV]", "").split("\\.");
+            String[] y = (b == null ? "" : b).trim().replaceFirst("^[vV]", "").split("\\.");
+            for (int i = 0; i < Math.max(x.length, y.length); i++) {
+                String xs = i < x.length ? x[i].replaceAll("[^0-9]", "") : "";
+                String ys = i < y.length ? y[i].replaceAll("[^0-9]", "") : "";
+                int q = xs.isEmpty() ? 0 : Integer.parseInt(xs);
+                int r = ys.isEmpty() ? 0 : Integer.parseInt(ys);
+                if (q != r) return q > r ? 1 : -1;
+            }
+            return 0;
+        } catch (Exception e) {
+            return String.valueOf(a).compareTo(String.valueOf(b));
+        }
     }
 
     public static void refreshReleases(Context c) {

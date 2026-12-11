@@ -10,10 +10,6 @@ import android.content.res.ColorStateList;
 import android.os.Build;
 import android.provider.Settings;
 import android.text.TextUtils;
-import android.transition.ChangeBounds;
-import android.transition.Fade;
-import android.transition.TransitionManager;
-import android.transition.TransitionSet;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -21,8 +17,11 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.animation.AccelerateInterpolator;
+import android.view.animation.Animation;
+import android.view.animation.AnimationUtils;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
+import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -39,12 +38,16 @@ public class AnimUtils {
     public static final Interpolator ACCELERATE = new AccelerateInterpolator();
     public static final Interpolator FAST_OUT_SLOW_IN = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
     private static final Interpolator EASE_OUT = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
+    private static final Interpolator PRESS_OVERSHOOT = new OvershootInterpolator(1.6f);
     private static final WeakHashMap<View, ValueAnimator> SWITCH_ANIMATORS = new WeakHashMap<>();
     private static final WeakHashMap<ProgressBar, ObjectAnimator> PROGRESS_ANIMATORS = new WeakHashMap<>();
-    private static final float PRESS_SCALE = 0.97f;
+    private static final WeakHashMap<View, ObjectAnimator> SHAKE_ANIMATORS = new WeakHashMap<>();
+    private static final WeakHashMap<View, ValueAnimator> SECTION_ANIMATORS = new WeakHashMap<>();
+    private static final float PRESS_SCALE = 0.95f;
     private static final float DIALOG_ENTER_SCALE = 0.92f;
-    private static final long PRESS_DOWN_MS = 120L;
-    private static final long PRESS_UP_MS = 140L;
+    private static final long PRESS_DOWN_MS = 100L;
+    private static final long PRESS_UP_MS = 200L;
+    private static final long SHAKE_HORIZONTAL_MS = 350L;
     private static final long DIALOG_ENTER_MS = 200L;
     private static final long LIST_STAGGER_STEP_MS = 30L;
     private static final long LIST_ENTER_MS = 220L;
@@ -52,7 +55,6 @@ public class AnimUtils {
     private static final long CARD_ENTER_MS = 240L;
     private static final long SWITCH_COLOR_MS = 180L;
     private static final long SECTION_EXPAND_MS = 220L;
-    private static final long SECTION_COLLAPSE_FADE_MS = 150L;
     private static final long SECTION_COLLAPSE_BOUNDS_MS = 200L;
     private static final long MIN_DURATION_MS = 120L;
     private static final long MAX_DURATION_MS = 350L;
@@ -103,6 +105,58 @@ public class AnimUtils {
                 .start();
     }
 
+    public static void shakeHorizontal(View view) {
+        if (view == null) return;
+        ObjectAnimator running = SHAKE_ANIMATORS.remove(view);
+        if (running != null) {
+            running.cancel();
+        }
+        view.animate().cancel();
+        if (!areAnimationsEnabled(view.getContext())) {
+            view.setTranslationX(0f);
+            return;
+        }
+        float d = view.getResources().getDisplayMetrics().density * 10f;
+        ObjectAnimator anim = ObjectAnimator.ofFloat(
+                view,
+                View.TRANSLATION_X,
+                0f, -d, d, -d * 0.75f, d * 0.75f, -d * 0.4f, d * 0.4f, 0f
+        );
+        anim.setDuration(SHAKE_HORIZONTAL_MS);
+        anim.setInterpolator(DECELERATE);
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (SHAKE_ANIMATORS.get(view) == animation) {
+                    SHAKE_ANIMATORS.remove(view);
+                }
+                view.setTranslationX(0f);
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                if (SHAKE_ANIMATORS.get(view) == animation) {
+                    SHAKE_ANIMATORS.remove(view);
+                }
+                view.setTranslationX(0f);
+            }
+        });
+        SHAKE_ANIMATORS.put(view, anim);
+        anim.start();
+    }
+
+    public static void swingBell(View view) {
+        if (view == null) return;
+        view.clearAnimation();
+        view.animate().cancel();
+        if (!areAnimationsEnabled(view.getContext())) {
+            view.setRotation(0f);
+            return;
+        }
+        Animation anim = AnimationUtils.loadAnimation(view.getContext(), R.anim.shake_bell);
+        view.startAnimation(anim);
+    }
+
     public static void attachPress(View... views) {
         if (views == null) return;
         for (View view : views) {
@@ -118,14 +172,19 @@ public class AnimUtils {
         touchView.setOnTouchListener((v, event) -> {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
-                if (v.isEnabled() && areAnimationsEnabled(animateView.getContext())) {
+                if (v.isEnabled()) {
                     animateView.animate().cancel();
-                    animateView.animate()
-                            .scaleX(PRESS_SCALE)
-                            .scaleY(PRESS_SCALE)
-                            .setDuration(PRESS_DOWN_MS)
-                            .setInterpolator(EASE_OUT)
-                            .start();
+                    if (areAnimationsEnabled(animateView.getContext())) {
+                        animateView.animate()
+                                .scaleX(PRESS_SCALE)
+                                .scaleY(PRESS_SCALE)
+                                .setDuration(PRESS_DOWN_MS)
+                                .setInterpolator(EASE_OUT)
+                                .start();
+                    } else {
+                        animateView.setScaleX(1f);
+                        animateView.setScaleY(1f);
+                    }
                 }
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 animateView.animate().cancel();
@@ -134,7 +193,7 @@ public class AnimUtils {
                             .scaleX(1f)
                             .scaleY(1f)
                             .setDuration(PRESS_UP_MS)
-                            .setInterpolator(EASE_OUT)
+                            .setInterpolator(PRESS_OVERSHOOT)
                             .start();
                 } else {
                     animateView.setScaleX(1f);
@@ -164,7 +223,7 @@ public class AnimUtils {
                         .scaleX(1f)
                         .scaleY(1f)
                         .setDuration(PRESS_UP_MS)
-                        .setInterpolator(EASE_OUT)
+                        .setInterpolator(PRESS_OVERSHOOT)
                         .withEndAction(() -> {
                             if (onEnd != null) onEnd.run();
                         })
@@ -450,6 +509,15 @@ public class AnimUtils {
         anim.start();
     }
 
+    public static void cancelSectionAnimation(@Nullable View section) {
+        if (section == null) return;
+        ValueAnimator running = SECTION_ANIMATORS.remove(section);
+        if (running != null) {
+            running.cancel();
+        }
+        section.animate().cancel();
+    }
+
     public static void setSectionExpanded(
             @Nullable ViewGroup sceneRoot,
             @Nullable View section,
@@ -475,45 +543,121 @@ public class AnimUtils {
         }
 
         if (section == null) return;
-        section.animate().cancel();
-        int targetVisibility = expanded ? View.VISIBLE : View.GONE;
-        if (section.getVisibility() == targetVisibility) {
-            if (expanded) {
-                section.setAlpha(1f);
-            }
-            return;
+        ValueAnimator running = SECTION_ANIMATORS.remove(section);
+        if (running != null) {
+            running.cancel();
         }
+        section.animate().cancel();
 
-        if (!canAnimate || sceneRoot == null || !sceneRoot.isAttachedToWindow()) {
+        int targetVisibility = expanded ? View.VISIBLE : View.GONE;
+        ViewGroup.LayoutParams lp = section.getLayoutParams();
+        if (!canAnimate || lp == null || sceneRoot == null || !sceneRoot.isAttachedToWindow()) {
+            if (lp != null && lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                section.setLayoutParams(lp);
+            }
             section.setAlpha(1f);
             section.setVisibility(targetVisibility);
             return;
         }
 
-        TransitionManager.endTransitions(sceneRoot);
-        TransitionSet transition = new TransitionSet();
+        final int startHeight = section.getVisibility() == View.GONE
+                ? 0
+                : (lp.height >= 0 ? lp.height : section.getHeight());
+        final float startAlpha = section.getVisibility() == View.GONE ? 0f : section.getAlpha();
+        final int targetHeight;
+        final float targetAlpha;
+
         if (expanded) {
-            transition.setOrdering(TransitionSet.ORDERING_TOGETHER);
-            ChangeBounds bounds = new ChangeBounds();
-            bounds.setDuration(SECTION_EXPAND_MS);
-            bounds.setInterpolator(FAST_OUT_SLOW_IN);
-            Fade fadeIn = new Fade(Fade.IN);
-            fadeIn.setDuration(SECTION_EXPAND_MS);
-            fadeIn.setInterpolator(DECELERATE);
-            transition.addTransition(bounds).addTransition(fadeIn);
+            int parentWidth = 0;
+            if (section.getParent() instanceof View) {
+                View parent = (View) section.getParent();
+                parentWidth = Math.max(0, parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight());
+                if (lp instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+                    parentWidth = Math.max(0, parentWidth - mlp.leftMargin - mlp.rightMargin);
+                }
+            }
+            int wMode = lp.width == ViewGroup.LayoutParams.MATCH_PARENT
+                    ? View.MeasureSpec.EXACTLY
+                    : View.MeasureSpec.AT_MOST;
+            int wSpec = parentWidth > 0
+                    ? View.MeasureSpec.makeMeasureSpec(parentWidth, wMode)
+                    : View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            int hSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            section.measure(wSpec, hSpec);
+            targetHeight = section.getMeasuredHeight();
+            targetAlpha = 1f;
+            if (targetHeight <= 0 || (startHeight == targetHeight && startAlpha >= 0.99f && running == null)) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                section.setLayoutParams(lp);
+                section.setAlpha(1f);
+                section.setVisibility(View.VISIBLE);
+                return;
+            }
+            section.setVisibility(View.VISIBLE);
+            lp.height = startHeight;
+            section.setLayoutParams(lp);
+            section.setAlpha(startAlpha);
         } else {
-            transition.setOrdering(TransitionSet.ORDERING_SEQUENTIAL);
-            Fade fadeOut = new Fade(Fade.OUT);
-            fadeOut.setDuration(SECTION_COLLAPSE_FADE_MS);
-            fadeOut.setInterpolator(ACCELERATE);
-            ChangeBounds bounds = new ChangeBounds();
-            bounds.setDuration(SECTION_COLLAPSE_BOUNDS_MS);
-            bounds.setInterpolator(FAST_OUT_SLOW_IN);
-            transition.addTransition(fadeOut).addTransition(bounds);
+            if ((section.getVisibility() == View.GONE || startHeight <= 0) && running == null) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                section.setLayoutParams(lp);
+                section.setAlpha(1f);
+                section.setVisibility(View.GONE);
+                return;
+            }
+            targetHeight = 0;
+            targetAlpha = 0f;
+            section.setVisibility(View.VISIBLE);
+            lp.height = startHeight;
+            section.setLayoutParams(lp);
         }
-        TransitionManager.beginDelayedTransition(sceneRoot, transition);
-        section.setAlpha(1f);
-        section.setVisibility(targetVisibility);
+
+        ValueAnimator animator = ValueAnimator.ofInt(startHeight, targetHeight);
+        animator.setDuration(expanded ? SECTION_EXPAND_MS : SECTION_COLLAPSE_BOUNDS_MS);
+        animator.setInterpolator(FAST_OUT_SLOW_IN);
+        animator.addUpdateListener(anim -> {
+            if (!section.isAttachedToWindow()) {
+                anim.cancel();
+                return;
+            }
+            ViewGroup.LayoutParams curLp = section.getLayoutParams();
+            if (curLp != null) {
+                curLp.height = (int) anim.getAnimatedValue();
+                section.setLayoutParams(curLp);
+            }
+            float frac = anim.getAnimatedFraction();
+            section.setAlpha(startAlpha + (targetAlpha - startAlpha) * frac);
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            private boolean canceled = false;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                canceled = true;
+                if (SECTION_ANIMATORS.get(section) == animation) {
+                    SECTION_ANIMATORS.remove(section);
+                }
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (SECTION_ANIMATORS.get(section) == animation) {
+                    SECTION_ANIMATORS.remove(section);
+                }
+                if (canceled) return;
+                ViewGroup.LayoutParams endLp = section.getLayoutParams();
+                if (endLp != null) {
+                    endLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    section.setLayoutParams(endLp);
+                }
+                section.setAlpha(1f);
+                section.setVisibility(targetVisibility);
+            }
+        });
+        SECTION_ANIMATORS.put(section, animator);
+        animator.start();
     }
 
     private static long clampDuration(long ms) {

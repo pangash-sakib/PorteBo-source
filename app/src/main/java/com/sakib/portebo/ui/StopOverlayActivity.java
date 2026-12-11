@@ -6,6 +6,7 @@ import android.view.WindowManager;
 import android.widget.TextView;
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
+import com.sakib.portebo.util.AnimUtils;
 
 public class StopOverlayActivity extends PaletteActivity {
 
@@ -33,6 +34,7 @@ public class StopOverlayActivity extends PaletteActivity {
         desc.setText(LanguageManager.text(this, "This app cannot be used during lockdown.", "Lockdown চলাকালীন এই App ওপেন করা যাবে না।"));
         closeBtn.setText(LanguageManager.text(this, "Close", "বন্ধ করো"));
         ThemePaletteManager.applyAccentBackground(closeBtn, 14);
+        AnimUtils.attachPress(closeBtn);
         closeBtn.setOnClickListener(v -> closeToHome());
     }
 

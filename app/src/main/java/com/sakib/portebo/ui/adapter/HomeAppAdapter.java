@@ -61,6 +61,7 @@ public class HomeAppAdapter extends RecyclerView.Adapter<HomeAppAdapter.ViewHold
     @Override
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(context).inflate(R.layout.item_home_app, parent, false);
+        AnimUtils.attachPress(view);
         return new ViewHolder(view);
     }
 
@@ -87,17 +88,15 @@ public class HomeAppAdapter extends RecyclerView.Adapter<HomeAppAdapter.ViewHold
                 break;
         }
 
-        holder.itemView.setOnClickListener(v ->
-                AnimUtils.pressFeedback(v, () -> {
-                    try {
-                        Intent launchIntent = pm.getLaunchIntentForPackage(item.getPackageName());
-                        if (launchIntent != null) {
-                            context.startActivity(launchIntent);
-                        }
-                    } catch (Exception ignored) {
-                    }
-                })
-        );
+        holder.itemView.setOnClickListener(v -> {
+            try {
+                Intent launchIntent = pm.getLaunchIntentForPackage(item.getPackageName());
+                if (launchIntent != null) {
+                    context.startActivity(launchIntent);
+                }
+            } catch (Exception ignored) {
+            }
+        });
 
         if (staggerActive && position > lastAnimatedPosition && position < AnimUtils.LIST_STAGGER_LIMIT) {
             lastAnimatedPosition = position;
@@ -118,6 +117,8 @@ public class HomeAppAdapter extends RecyclerView.Adapter<HomeAppAdapter.ViewHold
         holder.itemView.animate().cancel();
         holder.itemView.setAlpha(1f);
         holder.itemView.setTranslationY(0f);
+        holder.itemView.setScaleX(1f);
+        holder.itemView.setScaleY(1f);
         super.onViewRecycled(holder);
     }
 
