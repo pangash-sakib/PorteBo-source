@@ -10,15 +10,25 @@ android {
         applicationId "com.sakib.portebo"
         minSdk 24
         targetSdk 34
-        versionCode 60
-        versionName "1.10.10"
+        versionCode 61
+        versionName "1.10.11"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
-
+        signingConfigs {
+        releaseKey {
+            storeFile file("${System.getProperty('user.home')}/.android/debug.keystore")
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled false
+             minifyEnabled true
+            shrinkResources true
+            debuggable false
+            signingConfig signingConfigs.releaseKey
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
