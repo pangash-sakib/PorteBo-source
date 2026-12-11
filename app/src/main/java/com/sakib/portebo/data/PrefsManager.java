@@ -256,4 +256,51 @@ public final class PrefsManager {
     public static void setDevModeEnabled(boolean enabled) {
         if (prefs != null) prefs.edit().putBoolean("dev_mode_unlocked", enabled).apply();
     }
+
+    public static long getLastSeenVersionCode(Context context) {
+        init(context);
+        return prefs != null ? prefs.getLong("last_seen_version_code", -1L) : -1L;
+    }
+
+    public static void setLastSeenVersionCode(Context context, long versionCode) {
+        init(context);
+        if (prefs != null) {
+            prefs.edit().putLong("last_seen_version_code", versionCode).apply();
+        }
+    }
+
+    public static boolean hasChangedTier(Context context) {
+        init(context);
+        return prefs != null && prefs.getBoolean("has_changed_tier", false);
+    }
+
+    public static void markTierChanged(Context context) {
+        init(context);
+        if (prefs != null && !prefs.getBoolean("has_changed_tier", false)) {
+            prefs.edit().putBoolean("has_changed_tier", true).apply();
+        }
+    }
+
+    public static int getTiersReminderCount(Context context) {
+        init(context);
+        return prefs != null ? prefs.getInt("tiers_reminder_count", 0) : 0;
+    }
+
+    public static boolean wasTiersReminderShownToday(Context context) {
+        init(context);
+        if (prefs == null) return false;
+        String lastDay = prefs.getString("tiers_reminder_last_day", "");
+        return getCurrentDayKey().equals(lastDay);
+    }
+
+    public static void recordTiersReminderShown(Context context) {
+        init(context);
+        if (prefs != null) {
+            int nextCount = prefs.getInt("tiers_reminder_count", 0) + 1;
+            prefs.edit()
+                    .putInt("tiers_reminder_count", nextCount)
+                    .putString("tiers_reminder_last_day", getCurrentDayKey())
+                    .apply();
+        }
+    }
 }

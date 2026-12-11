@@ -80,4 +80,12 @@
     <string name="crash_toast_no_share_app">শেয়ার করার জন্য কোনো অ্যাপ পাওয়া যায়নি।</string>
     <string name="crash_share_chooser_title">ক্র্যাশ রিপোর্ট শেয়ার করো</string>
     <string name="crash_share_subject">Porte Bo! ক্র্যাশ রিপোর্ট</string>
+    <string name="whats_new_title">v%1$s-এ নতুন কী আছে</string>
+    <string name="whats_new_generic_body">নতুন উন্নতি ও বাগ ফিক্সসহ Porte Bo! আপডেট করা হয়েছে।</string>
+    <string name="whats_new_btn_got_it">বুঝেছি</string>
+    <string name="whats_new_btn_see_all">সব আপডেট দেখো</string>
+    <string name="tiers_reminder_title">App তালিকা</string>
+    <string name="tiers_reminder_message">এখনো কোনো App সীমিত করা হয়নি। কোন App-গুলো সীমিত করবে তা বেছে নেবে?</string>
+    <string name="tiers_reminder_btn_choose">App বেছে নাও</string>
+    <string name="tiers_reminder_btn_later">পরে</string>
 </resources>

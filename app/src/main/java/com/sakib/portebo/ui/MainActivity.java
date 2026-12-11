@@ -5,7 +5,9 @@ import com.sakib.portebo.util.BengaliDateFormat;
 import android.Manifest;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -25,6 +27,7 @@ import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -40,8 +43,11 @@ import androidx.lifecycle.Lifecycle;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.sakib.portebo.R;
+import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
+import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.message.MessageManager;
+import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.update.UpdateManager;
@@ -77,8 +83,12 @@ public class MainActivity extends PaletteActivity {
     private boolean recreatingForTheme = false;
     private boolean pendingSmoothRecreate = false;
     private boolean restrictedDialogDismissed = false;
+    private boolean awaitingNotificationPermission = false;
+    private boolean startupModalsChecked = false;
     private AlertDialog restrictedSettingsDialog;
     private AlertDialog pendingInstallDialog;
+    private AlertDialog whatsNewDialog;
+    private AlertDialog tiersReminderDialog;
 
     private final Handler badgeHandler = new Handler(Looper.getMainLooper());
     private final Handler guardianHandler = new Handler(Looper.getMainLooper());
@@ -126,6 +136,7 @@ public class MainActivity extends PaletteActivity {
         if (state != null) {
             currentTab = state.getInt("current_tab", 0);
             restrictedDialogDismissed = state.getBoolean("restricted_dialog_dismissed", false);
+            startupModalsChecked = state.getBoolean("startup_modals_checked", false);
         }
 
         setupTabs();
@@ -290,6 +301,7 @@ public class MainActivity extends PaletteActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
+            awaitingNotificationPermission = true;
             ActivityCompat.requestPermissions(
                     this,
                     new String[]{Manifest.permission.POST_NOTIFICATIONS},
@@ -304,7 +316,9 @@ public class MainActivity extends PaletteActivity {
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_POST_NOTIFICATIONS) {
+            awaitingNotificationPermission = false;
             maybeShowRestrictedSettingsDialog();
+            checkPendingUpdateInstall();
         }
     }
 
@@ -329,7 +343,7 @@ public class MainActivity extends PaletteActivity {
     }
 
     private void checkPendingUpdateInstall() {
-        if (isFinishing() || isDestroyed()) {
+        if (isFinishing() || isDestroyed() || awaitingNotificationPermission) {
             return;
         }
         if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
@@ -340,12 +354,14 @@ public class MainActivity extends PaletteActivity {
         }
 
         if (!UpdateManager.hasPendingInstall(this)) {
+            maybeShowStartupModals();
             return;
         }
-        final android.content.Context appCtx = getApplicationContext();
+        final Context appCtx = getApplicationContext();
         IO_EXEC.execute(() -> {
             UpdateManager.PendingUpdate pending = UpdateManager.getValidPendingUpdate(appCtx);
             if (pending == null) {
+                badgeHandler.post(this::maybeShowStartupModals);
                 return;
             }
             badgeHandler.post(() -> showPendingInstallDialog(pending));
@@ -433,16 +449,298 @@ public class MainActivity extends PaletteActivity {
             UpdateManager.clearPendingInstall(MainActivity.this);
             dialog.dismiss();
             pendingInstallDialog = null;
+            maybeShowStartupModals();
         });
 
         dialog.setOnCancelListener(d -> {
             UpdateManager.clearPendingInstall(MainActivity.this);
             pendingInstallDialog = null;
+            maybeShowStartupModals();
         });
 
         ThemePaletteManager.styleDialog(dialog, this);
         dialog.show();
         pendingInstallDialog = dialog;
+    }
+
+    private boolean isAnyStartupDialogShowing() {
+        return (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing())
+                || (pendingInstallDialog != null && pendingInstallDialog.isShowing())
+                || (whatsNewDialog != null && whatsNewDialog.isShowing())
+                || (tiersReminderDialog != null && tiersReminderDialog.isShowing());
+    }
+
+    private void maybeShowStartupModals() {
+        if (startupModalsChecked || isFinishing() || isDestroyed()
+                || awaitingNotificationPermission || isAnyStartupDialogShowing()) {
+            return;
+        }
+        if (getSupportFragmentManager().isStateSaved()) {
+            return;
+        }
+        startupModalsChecked = true;
+        if (maybeShowWhatsNewModal()) {
+            return;
+        }
+        maybeCheckTiersReminder();
+    }
+
+    private boolean isFreshInstall() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return Math.abs(info.lastUpdateTime - info.firstInstallTime) < 5_000L;
+        } catch (Exception ignored) {
+            return true;
+        }
+    }
+
+    private boolean maybeShowWhatsNewModal() {
+        long currentCode = UpdateManager.getInstalledVersionCode(this);
+        long lastSeenCode = PrefsManager.getLastSeenVersionCode(this);
+        if (lastSeenCode < 0L) {
+            PrefsManager.setLastSeenVersionCode(this, currentCode);
+            if (isFreshInstall()) {
+                return false;
+            }
+        } else if (currentCode <= lastSeenCode) {
+            return false;
+        } else {
+            PrefsManager.setLastSeenVersionCode(this, currentCode);
+        }
+
+        String rawVersion = UpdateManager.getCurrentVersionName(this);
+        String cleanVersion = rawVersion == null ? "" : rawVersion.trim().replaceFirst("^[vV]", "");
+        if (cleanVersion.isEmpty()) {
+            cleanVersion = "1.0";
+        }
+        String notes = MessageManager.getReleaseNotesForVersion(this, cleanVersion);
+        showWhatsNewDialog(cleanVersion, notes);
+        return true;
+    }
+
+    private void showWhatsNewDialog(String cleanVersion, String notes) {
+        if (isFinishing() || isDestroyed() || isAnyStartupDialogShowing()) {
+            return;
+        }
+
+        int pad = ThemePaletteManager.dpToPx(this, 20);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        title.setText(getString(R.string.whats_new_title, BengaliDateFormat.digits(this, cleanVersion)));
+        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        title.setTextSize(18f);
+        title.setTypeface(null, Typeface.BOLD);
+        root.addView(title);
+
+        final int maxNotesHeightPx = ThemePaletteManager.dpToPx(this, 240);
+        ScrollView notesScroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                int maxSpec = View.MeasureSpec.makeMeasureSpec(maxNotesHeightPx, View.MeasureSpec.AT_MOST);
+                super.onMeasure(widthMeasureSpec, maxSpec);
+            }
+        };
+        notesScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        scrollLp.topMargin = ThemePaletteManager.dpToPx(this, 10);
+
+        TextView message = new TextView(this);
+        String bodyText = (notes == null || notes.trim().isEmpty())
+                ? getString(R.string.whats_new_generic_body)
+                : notes.trim();
+        message.setText(bodyText);
+        message.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        message.setTextSize(13f);
+        message.setLineSpacing(0f, 1.25f);
+        notesScroll.addView(message, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+        root.addView(notesScroll, scrollLp);
+
+        MaterialButton gotItBtn = new MaterialButton(this);
+        gotItBtn.setAllCaps(false);
+        gotItBtn.setText(R.string.whats_new_btn_got_it);
+        gotItBtn.setTextColor(Color.WHITE);
+        ThemePaletteManager.applyAccentBackground(gotItBtn, 14);
+        LinearLayout.LayoutParams gotItLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(this, 44)
+        );
+        gotItLp.topMargin = ThemePaletteManager.dpToPx(this, 16);
+        root.addView(gotItBtn, gotItLp);
+
+        MaterialButton seeAllBtn = new MaterialButton(this);
+        seeAllBtn.setAllCaps(false);
+        seeAllBtn.setText(R.string.whats_new_btn_see_all);
+        ThemePaletteManager.applyNeutralOutline(seeAllBtn, 14);
+        AnimUtils.attachPress(gotItBtn, seeAllBtn);
+        LinearLayout.LayoutParams seeAllLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(this, 42)
+        );
+        seeAllLp.topMargin = ThemePaletteManager.dpToPx(this, 10);
+        root.addView(seeAllBtn, seeAllLp);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setView(root)
+                .create();
+
+        gotItBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            whatsNewDialog = null;
+        });
+
+        seeAllBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            whatsNewDialog = null;
+            startActivity(new Intent(MainActivity.this, NotificationsActivity.class));
+            if (!AnimUtils.areAnimationsEnabled(MainActivity.this)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0);
+                } else {
+                    overridePendingTransition(0, 0);
+                }
+            }
+        });
+
+        dialog.setOnCancelListener(d -> whatsNewDialog = null);
+        dialog.setOnDismissListener(d -> {
+            if (whatsNewDialog == dialog) {
+                whatsNewDialog = null;
+            }
+        });
+
+        ThemePaletteManager.styleDialog(dialog, this);
+        dialog.show();
+        whatsNewDialog = dialog;
+    }
+
+    private void maybeCheckTiersReminder() {
+        if (isFinishing() || isDestroyed() || isAnyStartupDialogShowing()) {
+            return;
+        }
+        if (currentTab == 1
+                || PrefsManager.hasChangedTier(this)
+                || PrefsManager.getTiersReminderCount(this) >= 3
+                || PrefsManager.wasTiersReminderShownToday(this)
+                || LockdownManager.isLockdownActive(this)) {
+            return;
+        }
+        final Context appCtx = getApplicationContext();
+        AppTierManager.getAllAppsAsync(appCtx, apps -> {
+            if (isFinishing() || isDestroyed() || awaitingNotificationPermission || isAnyStartupDialogShowing()) {
+                return;
+            }
+            if (getSupportFragmentManager().isStateSaved()) {
+                return;
+            }
+            if (currentTab == 1
+                    || PrefsManager.hasChangedTier(MainActivity.this)
+                    || PrefsManager.getTiersReminderCount(MainActivity.this) >= 3
+                    || PrefsManager.wasTiersReminderShownToday(MainActivity.this)
+                    || LockdownManager.isLockdownActive(MainActivity.this)) {
+                return;
+            }
+            if (apps == null || apps.isEmpty()) {
+                return;
+            }
+            for (AppItem item : apps) {
+                if (item != null && (item.getTier() == AppItem.Tier.GREYLIST
+                        || item.getTier() == AppItem.Tier.BLACKLIST)) {
+                    PrefsManager.markTierChanged(MainActivity.this);
+                    return;
+                }
+            }
+            PrefsManager.recordTiersReminderShown(MainActivity.this);
+            showTiersReminderDialog();
+        });
+    }
+
+    private void showTiersReminderDialog() {
+        if (isFinishing() || isDestroyed() || isAnyStartupDialogShowing()) {
+            return;
+        }
+
+        int pad = ThemePaletteManager.dpToPx(this, 20);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.tiers_reminder_title);
+        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        title.setTextSize(18f);
+        title.setTypeface(null, Typeface.BOLD);
+        root.addView(title);
+
+        TextView message = new TextView(this);
+        message.setText(R.string.tiers_reminder_message);
+        message.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        message.setTextSize(13f);
+        message.setLineSpacing(0f, 1.25f);
+        LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        msgLp.topMargin = ThemePaletteManager.dpToPx(this, 10);
+        root.addView(message, msgLp);
+
+        MaterialButton chooseBtn = new MaterialButton(this);
+        chooseBtn.setAllCaps(false);
+        chooseBtn.setText(R.string.tiers_reminder_btn_choose);
+        chooseBtn.setTextColor(Color.WHITE);
+        ThemePaletteManager.applyAccentBackground(chooseBtn, 14);
+        LinearLayout.LayoutParams chooseLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(this, 44)
+        );
+        chooseLp.topMargin = ThemePaletteManager.dpToPx(this, 16);
+        root.addView(chooseBtn, chooseLp);
+
+        MaterialButton laterBtn = new MaterialButton(this);
+        laterBtn.setAllCaps(false);
+        laterBtn.setText(R.string.tiers_reminder_btn_later);
+        ThemePaletteManager.applyNeutralOutline(laterBtn, 14);
+        AnimUtils.attachPress(chooseBtn, laterBtn);
+        LinearLayout.LayoutParams laterLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(this, 42)
+        );
+        laterLp.topMargin = ThemePaletteManager.dpToPx(this, 10);
+        root.addView(laterBtn, laterLp);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setView(root)
+                .create();
+
+        chooseBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            tiersReminderDialog = null;
+            switchFragment(1);
+        });
+
+        laterBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            tiersReminderDialog = null;
+        });
+
+        dialog.setOnCancelListener(d -> tiersReminderDialog = null);
+        dialog.setOnDismissListener(d -> {
+            if (tiersReminderDialog == dialog) {
+                tiersReminderDialog = null;
+            }
+        });
+
+        ThemePaletteManager.styleDialog(dialog, this);
+        dialog.show();
+        tiersReminderDialog = dialog;
     }
 
     public void applyTopAndNavColors() {
@@ -917,6 +1215,7 @@ public class MainActivity extends PaletteActivity {
         super.onSaveInstanceState(outState);
         outState.putInt("current_tab", currentTab);
         outState.putBoolean("restricted_dialog_dismissed", restrictedDialogDismissed);
+        outState.putBoolean("startup_modals_checked", startupModalsChecked);
         outState.putBoolean("smooth_recreate", pendingSmoothRecreate);
     }
 
@@ -934,6 +1233,14 @@ public class MainActivity extends PaletteActivity {
             pendingInstallDialog.dismiss();
         }
         pendingInstallDialog = null;
+        if (whatsNewDialog != null && whatsNewDialog.isShowing()) {
+            whatsNewDialog.dismiss();
+        }
+        whatsNewDialog = null;
+        if (tiersReminderDialog != null && tiersReminderDialog.isShowing()) {
+            tiersReminderDialog.dismiss();
+        }
+        tiersReminderDialog = null;
         if (navItemsView != null && pendingIndicatorRunnable != null) {
             navItemsView.removeCallbacks(pendingIndicatorRunnable);
             pendingIndicatorRunnable = null;

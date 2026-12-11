@@ -182,7 +182,11 @@ public final class AppTierManager {
         if (!ParentControlManager.canEdit(c)) return;
         AppItem x = appMap.get(pkg);
         if (x == null || x.isProtected() || tier == null) return;
+        boolean changed = x.getTier() != tier;
         x.setTier(tier);
+        if (changed) {
+            PrefsManager.markTierChanged(c);
+        }
         refreshSnapshot();
         dataVersion++;
         saveTiersDebounced(c);

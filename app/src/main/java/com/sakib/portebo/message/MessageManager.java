@@ -130,6 +130,23 @@ public final class MessageManager {
         c.getSharedPreferences(PREF, 0).edit().putInt("unread", 0).apply();
     }
 
+    public static String getReleaseNotesForVersion(Context context, String versionName) {
+        if (context == null || versionName == null || versionName.trim().isEmpty()) {
+            return "";
+        }
+        String target = versionName.trim().replaceFirst("^[vV]", "");
+        for (MessageItem item : getHistory(context)) {
+            if (item == null || item.id == null || !item.id.startsWith("release_")) {
+                continue;
+            }
+            String tag = item.id.substring("release_".length()).trim().replaceFirst("^[vV]", "");
+            if (tag.equalsIgnoreCase(target) || compareVersionNames(tag, target) == 0) {
+                return item.content == null ? "" : item.content.trim();
+            }
+        }
+        return "";
+    }
+
     public static boolean hasNewReleaseItem(Context context) {
         if (context == null) return false;
         String current = UpdateManager.getCurrentVersionName(context);

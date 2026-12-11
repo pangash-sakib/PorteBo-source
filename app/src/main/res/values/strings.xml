@@ -81,4 +81,12 @@
     <string name="crash_toast_no_share_app">No app found to share crash report.</string>
     <string name="crash_share_chooser_title">Share crash report</string>
     <string name="crash_share_subject">Porte Bo! Crash Report</string>
+    <string name="whats_new_title">What\'s new in v%1$s</string>
+    <string name="whats_new_generic_body">Porte Bo! has been updated with improvements and bug fixes.</string>
+    <string name="whats_new_btn_got_it">Got it</string>
+    <string name="whats_new_btn_see_all">See all updates</string>
+    <string name="tiers_reminder_title">App Tiers</string>
+    <string name="tiers_reminder_message">No apps are limited yet. Choose which apps to limit?</string>
+    <string name="tiers_reminder_btn_choose">Choose apps</string>
+    <string name="tiers_reminder_btn_later">Later</string>
 </resources>
