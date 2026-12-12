@@ -17,3 +17,6 @@ Updates and releases
 - Release build: R8 on. mapping.txt stays private: never in git or on GitHub.
 Do not modify unless the task says so
 - AppMonitorService.java, OverlayManager.java, LockdownManager.java, AlarmScheduler.java, UpdateManager.java, PorteBoApp.java, the clock logic in PrefsManager.
+Block overlay (Fix 20 and Fix 23)
+- A pending app event is kept when a launcher or system-UI event arrives within STALE_REPLACE_MS (200 ms). This stops blocked apps slipping through.
+- The Blacklist and Greylist "Time up" block overlay holds exactly 5 s (BLOCK_HOLD_MS). It is hidden only by Close, expiry, lockdown end, screen off or service shutdown. Soft hides from foreground checks are ignored during the hold. After Close or expiry it appears again only for a new open attempt of a blocked app.
