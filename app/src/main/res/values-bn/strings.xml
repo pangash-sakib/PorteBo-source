@@ -88,4 +88,6 @@
     <string name="tiers_reminder_message">এখনো কোনো App সীমিত করা হয়নি। কোন App-গুলো সীমিত করবে তা বেছে নেবে?</string>
     <string name="tiers_reminder_btn_choose">App বেছে নাও</string>
     <string name="tiers_reminder_btn_later">পরে</string>
+    <string name="routine_deleted_snackbar">মুছে ফেলা হয়েছে</string>
+    <string name="routine_undo">ফিরিয়ে আনো</string>
 </resources>

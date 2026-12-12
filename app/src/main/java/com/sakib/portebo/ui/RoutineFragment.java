@@ -3,13 +3,17 @@ package com.sakib.portebo.ui;
 import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.transition.ChangeBounds;
-import android.transition.TransitionManager;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -22,8 +26,10 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
+import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.DefaultItemAnimator;
+import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
@@ -37,6 +43,7 @@ import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.service.AppMonitorService;
+import com.sakib.portebo.ui.adapter.DailyRoutineAdapter;
 import com.sakib.portebo.ui.adapter.ExamAdapter;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
@@ -44,8 +51,10 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -54,14 +63,30 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class RoutineFragment extends Fragment {
+    public static final int MAX_VISIBLE_ROWS = 3;
+
+    private static final long UNDO_SNACKBAR_MS = 5000L;
+    private static final float SWIPE_THRESHOLD = 0.40f;
+    private static final float MAX_SWIPE_TILT_DEG = 8f;
     private static final ExecutorService EXAMS_IO = Executors.newSingleThreadExecutor();
     private static volatile List<ExamItem> cachedExamsSnapshot = null;
+
+    private enum ExamChangeType {
+        SINGLE_ADD,
+        SINGLE_REMOVE,
+        BULK_REPLACE
+    }
+
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean firstDrawLogged;
+    private RecyclerView rvDaily;
+    private DailyRoutineAdapter dailyAdapter;
+    private final List<DailyRoutine> dailyRoutines = new ArrayList<>();
     private RecyclerView rv;
-    private ViewGroup examListContainer;
     private ExamAdapter adapter;
     private final List<ExamItem> exams = new ArrayList<>();
+    private int cachedExamRowHeightPx = -1;
+    private int examListEpoch = 0;
     private EditText start, end;
     private String dailyStart24 = "18:00";
     private String dailyEnd24 = "22:00";
@@ -84,6 +109,10 @@ public class RoutineFragment extends Fragment {
                 scheduleExamRefresh();
             };
     private View rootView;
+    @Nullable
+    private Snackbar activeDeleteSnackbar;
+    private final Paint swipeBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF swipeBgRect = new RectF();
     private TextView noCancelTitle, noCancelDesc, dailyTitle, dailyDesc, quickTitle, quickDesc, examTitle, examDesc;
     private MaterialButton saveRoutineBtn, lock1hBtn, lock2hBtn, lock4hBtn, addExamBtn;
 
@@ -92,6 +121,7 @@ public class RoutineFragment extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         long t0 = SystemClock.elapsedRealtime();
         firstDrawLogged = false;
+        cachedExamRowHeightPx = -1;
         rootView = inflater.inflate(R.layout.fragment_routine, container, false);
         prefs = requireContext().getSharedPreferences("routine_data", Context.MODE_PRIVATE);
         noCancelTitle = rootView.findViewById(R.id.tvNoCancelTitle);
@@ -109,24 +139,110 @@ public class RoutineFragment extends Fragment {
         addExamBtn = rootView.findViewById(R.id.btnAddExam);
         start = rootView.findViewById(R.id.etRoutineStart);
         end = rootView.findViewById(R.id.etRoutineEnd);
-        examListContainer = rootView.findViewById(R.id.layoutExamListContainer);
+
+        rvDaily = rootView.findViewById(R.id.rvDailyRoutine);
+        rvDaily.setLayoutManager(new LinearLayoutManager(requireContext()));
+        rvDaily.setClipChildren(false);
+        syncDailyItemAnimator();
+        DailyRoutine routine = PrefsManager.getDailyRoutine(requireContext());
+        dailyRoutines.clear();
+        if (routine.isEnabled()) {
+            dailyRoutines.add(routine);
+        }
+        rvDaily.setVisibility(dailyRoutines.isEmpty() ? View.GONE : View.VISIBLE);
+        dailyAdapter = new DailyRoutineAdapter(
+                requireContext(),
+                dailyRoutines,
+                new DailyRoutineAdapter.DeleteListener() {
+                    @Override
+                    public void onDeleteStarted(DailyRoutine item, int originalPosition) {
+                        cancelDailyRoutineNow(item);
+                    }
+
+                    @Override
+                    public void onDeleteCompleted(DailyRoutine item, int originalPosition) {
+                        if (rvDaily != null && dailyRoutines.isEmpty()) {
+                            rvDaily.setVisibility(View.GONE);
+                        }
+                        showDailyUndoSnackbar(item);
+                    }
+                }
+        );
+        rvDaily.setAdapter(dailyAdapter);
+        attachSwipeToDelete(rvDaily, new SwipeHandler() {
+            @Override
+            public boolean isDeleting(RecyclerView.ViewHolder holder) {
+                return dailyAdapter != null && dailyAdapter.isDeleting(holder);
+            }
+
+            @Override
+            public void onSwiped(RecyclerView.ViewHolder holder) {
+                if (dailyAdapter != null) {
+                    dailyAdapter.onSwipedDelete(holder);
+                }
+            }
+        });
+
         rv = rootView.findViewById(R.id.rvExams);
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
+        rv.setNestedScrollingEnabled(true);
+        rv.setClipChildren(false);
+        rv.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+            @Override
+            public boolean onInterceptTouchEvent(@NonNull RecyclerView recyclerView, @NonNull MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN
+                        && (recyclerView.canScrollVertically(-1) || recyclerView.canScrollVertically(1))) {
+                    if (recyclerView.getParent() != null) {
+                        recyclerView.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                }
+                return false;
+            }
+        });
         syncExamItemAnimator();
+        adapter = new ExamAdapter(requireContext(), exams, this::scheduleSaveExams, null);
+        adapter.setDeleteListener(new ExamAdapter.DeleteListener() {
+            @Override
+            public void onDeleteStarted(ExamItem item, int originalPosition) {
+                cancelScheduledExamRefresh();
+                examListEpoch++;
+                saveExamsListNow(adapter.getActiveItemsSnapshot());
+            }
+
+            @Override
+            public void onRemoveRequested(ExamItem item, int currentPosition, int originalPosition) {
+                applyExamListChange(ExamChangeType.SINGLE_REMOVE, item, currentPosition, null);
+            }
+
+            @Override
+            public void onDeleteCompleted(ExamItem item, int originalPosition) {
+                showExamUndoSnackbar(item, originalPosition);
+            }
+        });
+        rv.setAdapter(adapter);
+        attachSwipeToDelete(rv, new SwipeHandler() {
+            @Override
+            public boolean isDeleting(RecyclerView.ViewHolder holder) {
+                return adapter != null && adapter.isDeleting(holder);
+            }
+
+            @Override
+            public void onSwiped(RecyclerView.ViewHolder holder) {
+                if (adapter != null) {
+                    adapter.onSwipedDelete(holder);
+                }
+            }
+        });
+
         if (cachedExamsSnapshot != null) {
-            exams.clear();
-            exams.addAll(cachedExamsSnapshot);
+            applyExamListChange(ExamChangeType.BULK_REPLACE, null, RecyclerView.NO_POSITION, cachedExamsSnapshot);
             lastKnownExamsJson = serializeExamsJson(exams);
         } else {
             lastKnownExamsJson = null;
-        }
-        adapter = new ExamAdapter(requireContext(), exams, this::scheduleSaveExams, null);
-        rv.setAdapter(adapter);
-        if (cachedExamsSnapshot == null) {
+            syncExamContainerHeight(true);
             loadExamsAsync();
         }
 
-        DailyRoutine routine = PrefsManager.getDailyRoutine(requireContext());
         dailyStart24 = routine.getStartTime();
         dailyEnd24 = routine.getEndTime();
         start.setText(BengaliDateFormat.formatTime(requireContext(), dailyStart24));
@@ -138,11 +254,23 @@ public class RoutineFragment extends Fragment {
         lock4hBtn.setOnClickListener(v -> startLock(240));
         saveRoutineBtn.setOnClickListener(v -> {
             if (!canEdit()) return;
+            dismissDeleteSnackbar();
             String from = dailyStart24;
             String to = dailyEnd24;
             String tzId = TimeZone.getDefault().getID();
-            PrefsManager.saveDailyRoutine(requireContext(), new DailyRoutine(true, from, to, tzId));
+            DailyRoutine saved = new DailyRoutine(true, from, to, tzId);
+            PrefsManager.saveDailyRoutine(requireContext(), saved);
             AlarmScheduler.scheduleDaily(requireContext(), from, to, tzId);
+            if (rvDaily != null) {
+                rvDaily.setVisibility(View.VISIBLE);
+            }
+            if (dailyRoutines.isEmpty()) {
+                dailyRoutines.add(saved);
+                dailyAdapter.onItemAdded(0);
+            } else {
+                dailyRoutines.set(0, saved);
+                dailyAdapter.onItemUpdated(0);
+            }
             if (LockdownManager.isLockdownActive(requireContext())) {
                 AppMonitorService.checkImmediateForegroundLock(requireContext());
             }
@@ -209,6 +337,140 @@ public class RoutineFragment extends Fragment {
         DebugLog.add("Perf: RoutineFragment.onViewCreated " + (SystemClock.elapsedRealtime() - t0) + "ms");
     }
 
+    private void applyExamListChange(
+            ExamChangeType type,
+            @Nullable ExamItem singleItem,
+            int index,
+            @Nullable List<ExamItem> bulkItems
+    ) {
+        if (!isAdded() || adapter == null || rv == null) return;
+        cancelScheduledExamRefresh();
+
+        if (type == ExamChangeType.BULK_REPLACE) {
+            examListEpoch++;
+            if (rv.getItemAnimator() != null) {
+                rv.getItemAnimator().endAnimations();
+            }
+            List<ExamItem> deduped = new ArrayList<>();
+            if (bulkItems != null) {
+                Set<String> seen = new HashSet<>();
+                for (ExamItem item : bulkItems) {
+                    if (item != null && seen.add(ExamAdapter.itemKey(item))) {
+                        deduped.add(item);
+                    }
+                }
+            }
+            adapter.submitList(deduped);
+            syncExamContainerHeight(!deduped.isEmpty());
+            return;
+        }
+
+        if (type == ExamChangeType.SINGLE_ADD) {
+            if (singleItem == null) return;
+            examListEpoch++;
+            String targetKey = ExamAdapter.itemKey(singleItem);
+            if (adapter.findPositionByKey(targetKey) != RecyclerView.NO_POSITION) {
+                return;
+            }
+            int insertPos = Math.max(0, Math.min(index, exams.size()));
+            boolean wasEmpty = exams.isEmpty();
+            exams.add(insertPos, singleItem);
+            saveExamsListNow(exams);
+            if (wasEmpty) {
+                if (rv.getItemAnimator() != null) {
+                    rv.getItemAnimator().endAnimations();
+                }
+                syncExamContainerHeight(true);
+            }
+            adapter.onItemAdded(insertPos);
+            scrollExamsToPosition(insertPos);
+            return;
+        }
+
+        if (type == ExamChangeType.SINGLE_REMOVE) {
+            examListEpoch++;
+            int removePos = index;
+            if (singleItem != null) {
+                int found = adapter.findPositionByKey(ExamAdapter.itemKey(singleItem));
+                if (found != RecyclerView.NO_POSITION) {
+                    removePos = found;
+                }
+            }
+            if (removePos < 0 || removePos >= exams.size()) return;
+            exams.remove(removePos);
+            adapter.notifyItemRemoved(removePos);
+            if (exams.isEmpty()) {
+                if (rv.getItemAnimator() != null) {
+                    rv.getItemAnimator().endAnimations();
+                }
+                syncExamContainerHeight(false);
+            }
+        }
+    }
+
+    private void scrollExamsToPosition(int targetPosition) {
+        if (rv == null) return;
+        rv.post(() -> {
+            if (!isAdded() || rv == null || targetPosition < 0 || targetPosition >= exams.size()) {
+                return;
+            }
+            if (AnimUtils.areAnimationsEnabled(requireContext())) {
+                rv.smoothScrollToPosition(targetPosition);
+            } else {
+                rv.scrollToPosition(targetPosition);
+            }
+        });
+    }
+
+    private void syncExamContainerHeight(boolean hasItems) {
+        if (!isAdded() || rv == null) return;
+        ViewGroup.LayoutParams lp = rv.getLayoutParams();
+        if (lp == null) return;
+        if (!hasItems || exams.isEmpty()) {
+            if (rv.getVisibility() != View.GONE) {
+                rv.setVisibility(View.GONE);
+            }
+            if (lp.height != 0) {
+                lp.height = 0;
+                rv.setLayoutParams(lp);
+            }
+            return;
+        }
+        int fixedHeight = measureSampleExamRowHeightPx() * MAX_VISIBLE_ROWS;
+        if (rv.getVisibility() != View.VISIBLE) {
+            rv.setVisibility(View.VISIBLE);
+        }
+        if (lp.height != fixedHeight) {
+            lp.height = fixedHeight;
+            rv.setLayoutParams(lp);
+        }
+    }
+
+    private int measureSampleExamRowHeightPx() {
+        if (cachedExamRowHeightPx > 0) {
+            return cachedExamRowHeightPx;
+        }
+        Context ctx = requireContext();
+        View sample = getLayoutInflater().inflate(R.layout.item_exam, rv, false);
+        TextView sub = sample.findViewById(R.id.tvExamSubject);
+        TextView date = sample.findViewById(R.id.tvExamDate);
+        sub.setText("Sample");
+        date.setText("2026-01-01 06:00 PM → 2026-01-01 10:00 PM");
+        int availWidth = rv.getWidth();
+        if (availWidth <= 0) {
+            availWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels - ThemePaletteManager.dpToPx(ctx, 64));
+        }
+        int wSpec = View.MeasureSpec.makeMeasureSpec(availWidth, View.MeasureSpec.EXACTLY);
+        int hSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        sample.measure(wSpec, hSpec);
+        int bottomMargin = 0;
+        if (sample.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            bottomMargin = ((ViewGroup.MarginLayoutParams) sample.getLayoutParams()).bottomMargin;
+        }
+        cachedExamRowHeightPx = Math.max(ThemePaletteManager.dpToPx(ctx, 72), sample.getMeasuredHeight() + bottomMargin);
+        return cachedExamRowHeightPx;
+    }
+
     private void applyBrandingAndCopy() {
         if (!isAdded()) return;
         ThemePaletteManager.applyAccentBackground(saveRoutineBtn, 14);
@@ -258,10 +520,10 @@ public class RoutineFragment extends Fragment {
 
     private void pickTime(EditText target, boolean isStart) {
         if (!canEdit()) return;
-        String stored24 = isStart ? dailyStart24 : dailyEnd24;
-        int[] fallback = parseStoredOrNow(stored24);
-        int hour = fallback[0];
-        int minute = fallback[1];
+        String stored = isStart ? dailyStart24 : dailyEnd24;
+        int[] hm = parseStoredOrNow(stored);
+        int hour = hm[0];
+        int minute = hm[1];
         boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(requireContext()));
         String title = isStart
                 ? (bn ? "Start টাইম সিলেক্ট করো" : "Select start time")
@@ -325,13 +587,25 @@ public class RoutineFragment extends Fragment {
         ).show();
     }
 
-    private void scheduleExamRefresh() {
+    private void cancelScheduledExamRefresh() {
         mainHandler.removeCallbacks(refreshExamsRunnable);
-        mainHandler.postDelayed(refreshExamsRunnable, 120L);
+        if (rv != null) {
+            rv.removeCallbacks(refreshExamsRunnable);
+        }
+    }
+
+    private void scheduleExamRefresh() {
+        cancelScheduledExamRefresh();
+        if (rv != null && rv.isAttachedToWindow()) {
+            rv.postOnAnimation(refreshExamsRunnable);
+        } else {
+            mainHandler.postDelayed(refreshExamsRunnable, 16L);
+        }
     }
 
     private void loadExamsAsync() {
         final SharedPreferences sp = prefs;
+        final int epochAtStart = examListEpoch;
         EXAMS_IO.execute(() -> {
             final String rawJson = sp.getString("exams", "[]");
             List<ExamItem> parsed = new ArrayList<>();
@@ -359,11 +633,14 @@ public class RoutineFragment extends Fragment {
                     }
                 }
             } catch (Exception ignored) { }
-            cachedExamsSnapshot = new ArrayList<>(parsed);
             mainHandler.post(() -> {
-                if (!isAdded() || adapter == null || adapter.hasPendingDeletes() || pendingSave) return;
+                if (!isAdded() || adapter == null || epochAtStart != examListEpoch
+                        || adapter.hasPendingDeletes() || pendingSave) {
+                    return;
+                }
                 lastKnownExamsJson = rawJson;
-                adapter.submitList(parsed);
+                cachedExamsSnapshot = new ArrayList<>(parsed);
+                applyExamListChange(ExamChangeType.BULK_REPLACE, null, RecyclerView.NO_POSITION, parsed);
             });
         });
     }
@@ -393,23 +670,253 @@ public class RoutineFragment extends Fragment {
         cachedExamsSnapshot = new ArrayList<>(exams);
         pendingSave = true;
         mainHandler.removeCallbacks(saveExamsRunnable);
-        mainHandler.postDelayed(saveExamsRunnable, 180L);
+        mainHandler.postDelayed(saveExamsRunnable, 16L);
     }
 
     private void saveExamsNow() {
+        saveExamsListNow(exams);
+    }
+
+    private void saveExamsListNow(List<ExamItem> itemsToSave) {
         mainHandler.removeCallbacks(saveExamsRunnable);
         pendingSave = false;
         if (!isAdded() || !ParentControlManager.canEdit(requireContext())) return;
-        cachedExamsSnapshot = new ArrayList<>(exams);
-        String jsonStr = serializeExamsJson(exams);
+        List<ExamItem> snapshot = new ArrayList<>(itemsToSave);
+        cachedExamsSnapshot = snapshot;
+        String jsonStr = serializeExamsJson(snapshot);
         lastKnownExamsJson = jsonStr;
         isWritingExamsSelf = true;
         try {
             prefs.edit().putString("exams", jsonStr).apply();
-            AlarmScheduler.scheduleExams(requireContext(), exams);
+            AlarmScheduler.scheduleExams(requireContext(), snapshot);
+            lastKnownExamsJson = prefs.getString("exams", jsonStr);
         } catch (Exception ignored) {
         } finally {
             isWritingExamsSelf = false;
+        }
+    }
+
+    private interface SwipeHandler {
+        boolean isDeleting(RecyclerView.ViewHolder holder);
+        void onSwiped(RecyclerView.ViewHolder holder);
+    }
+
+    private void resetSwipedViewState(View itemView) {
+        itemView.animate().cancel();
+        itemView.setAlpha(1f);
+        itemView.setTranslationX(0f);
+        itemView.setTranslationY(0f);
+        itemView.setRotation(0f);
+        itemView.setScaleX(1f);
+        itemView.setScaleY(1f);
+    }
+
+    private void attachSwipeToDelete(RecyclerView targetRv, SwipeHandler handler) {
+        ItemTouchHelper.SimpleCallback callback = new ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT) {
+            @Override
+            public int getMovementFlags(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+                if (!isAdded() || !ParentControlManager.canEdit(requireContext())) {
+                    return 0;
+                }
+                if (handler.isDeleting(viewHolder)) {
+                    return 0;
+                }
+                return makeMovementFlags(0, ItemTouchHelper.LEFT);
+            }
+
+            @Override
+            public boolean isLongPressDragEnabled() {
+                return false;
+            }
+
+            @Override
+            public boolean isItemViewSwipeEnabled() {
+                return isAdded() && ParentControlManager.canEdit(requireContext());
+            }
+
+            @Override
+            public float getSwipeThreshold(@NonNull RecyclerView.ViewHolder viewHolder) {
+                return SWIPE_THRESHOLD;
+            }
+
+            @Override
+            public boolean onMove(
+                    @NonNull RecyclerView recyclerView,
+                    @NonNull RecyclerView.ViewHolder viewHolder,
+                    @NonNull RecyclerView.ViewHolder target
+            ) {
+                return false;
+            }
+
+            @Override
+            public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
+                if (!isAdded() || !ParentControlManager.canEdit(requireContext())) {
+                    int pos = viewHolder.getBindingAdapterPosition();
+                    if (pos != RecyclerView.NO_POSITION && targetRv.getAdapter() != null) {
+                        targetRv.getAdapter().notifyItemChanged(pos);
+                    }
+                    return;
+                }
+                handler.onSwiped(viewHolder);
+            }
+
+            @Override
+            public void onChildDraw(
+                    @NonNull Canvas c,
+                    @NonNull RecyclerView recyclerView,
+                    @NonNull RecyclerView.ViewHolder viewHolder,
+                    float dX,
+                    float dY,
+                    int actionState,
+                    boolean isCurrentlyActive
+            ) {
+                View itemView = viewHolder.itemView;
+                if (actionState != ItemTouchHelper.ACTION_STATE_SWIPE) {
+                    super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
+                    return;
+                }
+
+                int width = itemView.getWidth();
+                int height = itemView.getHeight();
+                if (width > 0 && height > 0 && dX < -1f) {
+                    Context ctx = itemView.getContext();
+                    float density = ctx.getResources().getDisplayMetrics().density;
+                    float swipeFraction = Math.min(1f, Math.abs(dX) / width);
+
+                    if (AnimUtils.areAnimationsEnabled(ctx)) {
+                        float tiltFraction = Math.min(1f, Math.abs(dX) / Math.max(1f, width * 0.5f));
+                        itemView.setPivotX(width * 0.5f);
+                        itemView.setPivotY(height * 0.5f);
+                        itemView.setRotation(-MAX_SWIPE_TILT_DEG * tiltFraction);
+                    } else {
+                        itemView.setRotation(0f);
+                    }
+
+                    float rowAlpha = itemView.getAlpha();
+                    int left = itemView.getLeft();
+                    int top = itemView.getTop();
+                    int right = itemView.getRight();
+                    int bottom = itemView.getBottom();
+                    float cornerPx = 20f * density;
+                    float overlapPx = 24f * density;
+                    float bgLeft = Math.max(left, right + dX - overlapPx);
+
+                    int saveCount = c.save();
+                    c.clipRect(bgLeft, top, right, bottom);
+
+                    swipeBgPaint.setColor(ContextCompat.getColor(ctx, R.color.tier_blacklist));
+                    swipeBgPaint.setAlpha(Math.round(255f * rowAlpha));
+                    swipeBgRect.set(left, top, right, bottom);
+                    c.drawRoundRect(swipeBgRect, cornerPx, cornerPx, swipeBgPaint);
+
+                    Drawable bin = ContextCompat.getDrawable(ctx, R.drawable.ic_delete);
+                    if (bin != null) {
+                        Drawable icon = DrawableCompat.wrap(bin.mutate());
+                        DrawableCompat.setTint(icon, Color.WHITE);
+                        int iconSize = Math.round(24f * density);
+                        int iconMargin = Math.round(20f * density);
+                        int iconRight = right - iconMargin;
+                        int iconLeft = iconRight - iconSize;
+                        int iconTop = top + (height - iconSize) / 2;
+                        int iconBottom = iconTop + iconSize;
+                        float iconAlpha = Math.min(1f, swipeFraction * 3.5f) * rowAlpha;
+                        icon.setAlpha(Math.round(255f * iconAlpha));
+                        icon.setBounds(iconLeft, iconTop, iconRight, iconBottom);
+                        icon.draw(c);
+                    }
+                    c.restoreToCount(saveCount);
+                } else {
+                    itemView.setRotation(0f);
+                }
+
+                super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
+            }
+
+            @Override
+            public void clearView(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+                super.clearView(recyclerView, viewHolder);
+                resetSwipedViewState(viewHolder.itemView);
+                viewHolder.itemView.setElevation(0f);
+                if (targetRv.getAdapter() != null) {
+                    int pos = viewHolder.getBindingAdapterPosition();
+                    if (pos != RecyclerView.NO_POSITION) {
+                        ViewGroup.LayoutParams lp = viewHolder.itemView.getLayoutParams();
+                        if (lp != null && lp.height == 0) {
+                            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                            viewHolder.itemView.setLayoutParams(lp);
+                        }
+                    }
+                }
+            }
+        };
+        new ItemTouchHelper(callback).attachToRecyclerView(targetRv);
+    }
+
+    private void cancelDailyRoutineNow(DailyRoutine item) {
+        if (!isAdded() || !ParentControlManager.canEdit(requireContext())) return;
+        PrefsManager.saveDailyRoutine(
+                requireContext(),
+                new DailyRoutine(false, item.getStartTime(), item.getEndTime(), item.getTimezoneId())
+        );
+        AlarmScheduler.cancelDailyAlarms(requireContext());
+    }
+
+    private void showDailyUndoSnackbar(DailyRoutine deleted) {
+        showUndoSnackbar(() -> {
+            if (!isAdded() || !ParentControlManager.requireEditAccess(requireContext())) return;
+            DailyRoutine restored = new DailyRoutine(true, deleted.getStartTime(), deleted.getEndTime(), deleted.getTimezoneId());
+            PrefsManager.saveDailyRoutine(requireContext(), restored);
+            AlarmScheduler.scheduleDaily(requireContext(), restored.getStartTime(), restored.getEndTime(), restored.getTimezoneId());
+            if (rvDaily != null) {
+                rvDaily.setVisibility(View.VISIBLE);
+            }
+            if (dailyRoutines.isEmpty()) {
+                dailyRoutines.add(restored);
+                dailyAdapter.onItemAdded(0);
+            } else {
+                dailyRoutines.set(0, restored);
+                dailyAdapter.onItemUpdated(0);
+            }
+        });
+    }
+
+    private void showExamUndoSnackbar(ExamItem deleted, int originalPosition) {
+        showUndoSnackbar(() -> {
+            if (!isAdded() || adapter == null || !ParentControlManager.requireEditAccess(requireContext())) return;
+            int restorePos = Math.max(0, Math.min(originalPosition, exams.size()));
+            applyExamListChange(ExamChangeType.SINGLE_ADD, deleted, restorePos, null);
+        });
+    }
+
+    private void showUndoSnackbar(Runnable undoAction) {
+        if (!isAdded() || rootView == null) return;
+        dismissDeleteSnackbar();
+        Snackbar snackbar = Snackbar.make(rootView, R.string.routine_deleted_snackbar, Snackbar.LENGTH_LONG)
+                .setDuration((int) UNDO_SNACKBAR_MS)
+                .setAction(R.string.routine_undo, v -> undoAction.run());
+        if (getActivity() != null) {
+            View nav = getActivity().findViewById(R.id.floatingNavContainer);
+            if (nav != null) {
+                snackbar.setAnchorView(nav);
+            }
+        }
+        snackbar.addCallback(new Snackbar.Callback() {
+            @Override
+            public void onDismissed(Snackbar transientBottomBar, int event) {
+                if (activeDeleteSnackbar == transientBottomBar) {
+                    activeDeleteSnackbar = null;
+                }
+            }
+        });
+        activeDeleteSnackbar = snackbar;
+        snackbar.show();
+    }
+
+    private void dismissDeleteSnackbar() {
+        if (activeDeleteSnackbar != null) {
+            Snackbar sb = activeDeleteSnackbar;
+            activeDeleteSnackbar = null;
+            sb.dismiss();
         }
     }
 
@@ -535,6 +1042,7 @@ public class RoutineFragment extends Fragment {
         AnimUtils.attachPress(startDateEt, startTimeEt, endDateEt, endTimeEt, p1, p3, p7, saveBtn);
         saveBtn.setOnClickListener(view -> {
             if (!canEdit()) return;
+            dismissDeleteSnackbar();
             String name = subject.getText().toString().trim();
             String sDate = startDateEt.getText().toString().trim();
             String sTime = schedStart24[0];
@@ -556,10 +1064,8 @@ public class RoutineFragment extends Fragment {
                 ).show();
                 return;
             }
-            exams.add(new ExamItem(UUID.randomUUID().toString(), name, sDate, sTime, eDate, eTime, cbExamMode.isChecked(), tzId));
-            saveExamsNow();
-            prepareExamListTransition();
-            adapter.onItemAdded(exams.size() - 1);
+            ExamItem created = new ExamItem(UUID.randomUUID().toString(), name, sDate, sTime, eDate, eTime, cbExamMode.isChecked(), tzId);
+            applyExamListChange(ExamChangeType.SINGLE_ADD, created, exams.size(), null);
             dialog.dismiss();
         });
         ThemePaletteManager.styleDialog(dialog, requireContext());
@@ -634,6 +1140,7 @@ public class RoutineFragment extends Fragment {
         setEditable(lock1hBtn, edit);
         setEditable(lock2hBtn, edit);
         setEditable(lock4hBtn, edit);
+        if (dailyAdapter != null) dailyAdapter.refreshAccess();
         if (adapter != null) adapter.refreshAccess();
     }
 
@@ -643,39 +1150,62 @@ public class RoutineFragment extends Fragment {
         view.setAlpha(enabled ? 1f : 0.45f);
     }
 
-    private DefaultItemAnimator createExamItemAnimator() {
+    private DefaultItemAnimator createRoutineItemAnimator() {
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
+        itemAnimator.setSupportsChangeAnimations(false);
         itemAnimator.setAddDuration(220L);
         itemAnimator.setRemoveDuration(0L);
         itemAnimator.setMoveDuration(200L);
-        itemAnimator.setChangeDuration(180L);
+        itemAnimator.setChangeDuration(0L);
         return itemAnimator;
+    }
+
+    private void syncDailyItemAnimator() {
+        if (!isAdded() || rvDaily == null) return;
+        if (AnimUtils.areAnimationsEnabled(requireContext())) {
+            if (rvDaily.getItemAnimator() == null) {
+                rvDaily.setItemAnimator(createRoutineItemAnimator());
+            }
+        } else {
+            rvDaily.setItemAnimator(null);
+        }
     }
 
     private void syncExamItemAnimator() {
         if (!isAdded() || rv == null) return;
         if (AnimUtils.areAnimationsEnabled(requireContext())) {
             if (rv.getItemAnimator() == null) {
-                rv.setItemAnimator(createExamItemAnimator());
+                rv.setItemAnimator(createRoutineItemAnimator());
             }
         } else {
             rv.setItemAnimator(null);
         }
     }
 
-    private void prepareExamListTransition() {
-        if (!isAdded() || rv == null) return;
-        syncExamItemAnimator();
-        if (!AnimUtils.areAnimationsEnabled(requireContext())) {
-            return;
-        }
-        if (examListContainer != null && examListContainer.isAttachedToWindow()) {
-            TransitionManager.endTransitions(examListContainer);
-            ChangeBounds transition = new ChangeBounds();
-            transition.setDuration(200L);
-            transition.setInterpolator(AnimUtils.FAST_OUT_SLOW_IN);
-            transition.excludeChildren(rv, true);
-            TransitionManager.beginDelayedTransition(examListContainer, transition);
+    private void syncDailyRoutineFromPrefs() {
+        if (!isAdded() || dailyAdapter == null || dailyAdapter.hasPendingDeletes()) return;
+        DailyRoutine latest = PrefsManager.getDailyRoutine(requireContext());
+        if (latest.isEnabled()) {
+            rvDaily.setVisibility(View.VISIBLE);
+            if (dailyRoutines.isEmpty()) {
+                dailyRoutines.add(latest);
+                dailyAdapter.onItemAdded(0);
+            } else {
+                DailyRoutine current = dailyRoutines.get(0);
+                if (!current.getStartTime().equals(latest.getStartTime())
+                        || !current.getEndTime().equals(latest.getEndTime())
+                        || !current.getTimezoneId().equals(latest.getTimezoneId())) {
+                    dailyRoutines.set(0, latest);
+                    dailyAdapter.onItemUpdated(0);
+                }
+            }
+        } else {
+            if (!dailyRoutines.isEmpty()) {
+                dailyAdapter.endRunningAnimations();
+                dailyRoutines.clear();
+                dailyAdapter.notifyItemRemoved(0);
+            }
+            rvDaily.setVisibility(View.GONE);
         }
     }
 
@@ -693,16 +1223,28 @@ public class RoutineFragment extends Fragment {
                 }
             }
         }
+        syncDailyItemAnimator();
         syncExamItemAnimator();
+        syncDailyRoutineFromPrefs();
+        if (dailyAdapter != null) {
+            dailyAdapter.refreshCopy();
+        }
         applyBrandingAndCopy();
         applyAccess();
     }
 
     @Override
     public void onPause() {
-        mainHandler.removeCallbacks(refreshExamsRunnable);
+        cancelScheduledExamRefresh();
+        dismissDeleteSnackbar();
         if (prefs != null) {
             prefs.unregisterOnSharedPreferenceChangeListener(prefsListener);
+        }
+        if (dailyAdapter != null) {
+            dailyAdapter.flushPendingDeletes();
+            if (rvDaily != null && dailyRoutines.isEmpty()) {
+                rvDaily.setVisibility(View.GONE);
+            }
         }
         if (adapter != null && adapter.flushPendingDeletes()) {
             pendingSave = true;
@@ -715,10 +1257,14 @@ public class RoutineFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        dismissDeleteSnackbar();
         mainHandler.removeCallbacks(saveExamsRunnable);
-        mainHandler.removeCallbacks(refreshExamsRunnable);
-        if (examListContainer != null) {
-            TransitionManager.endTransitions(examListContainer);
+        cancelScheduledExamRefresh();
+        if (dailyAdapter != null) {
+            dailyAdapter.endRunningAnimations();
+        }
+        if (adapter != null) {
+            adapter.endRunningAnimations();
         }
         super.onDestroyView();
     }

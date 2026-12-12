@@ -89,4 +89,6 @@
     <string name="tiers_reminder_message">No apps are limited yet. Choose which apps to limit?</string>
     <string name="tiers_reminder_btn_choose">Choose apps</string>
     <string name="tiers_reminder_btn_later">Later</string>
+    <string name="routine_deleted_snackbar">Deleted</string>
+    <string name="routine_undo">Undo</string>
 </resources>
