@@ -91,6 +91,8 @@ public final class OverlayManager {
             }
             if (bGen == blockGen) {
                 showBlockOnMain(name, warning, attached);
+            } else {
+                DebugLog.add("OVERLAY skipped reason=stale_gen package=" + name);
             }
         });
     }
@@ -110,6 +112,7 @@ public final class OverlayManager {
             blockView.setFocusable(false);
             setBlockText(blockView, name, warning);
             if (blockAttached) {
+                DebugLog.add("OVERLAY skipped reason=already_attached package=" + name);
                 postBlockAttached(attached);
                 return;
             }
@@ -617,12 +620,14 @@ public final class OverlayManager {
                 if (blockWm != null) blockWm.removeViewImmediate(fallbackView);
             } catch (Exception ignored) { }
             fallbackView = null;
+            DebugLog.add("OVERLAY hidden source=fallback");
         }
         if (blockAttached && blockView != null) {
             try {
                 if (blockWm != null) blockWm.removeViewImmediate(blockView);
             } catch (Exception ignored) { }
             blockAttached = false;
+            DebugLog.add("OVERLAY hidden source=block");
         }
         blockWm = null;
     }

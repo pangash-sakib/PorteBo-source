@@ -344,6 +344,7 @@ public class AppMonitorService extends AccessibilityService {
         String rootPkg = resolveCurrentRootPackage();
         String targetPkg = (rootPkg != null && !isTransient(rootPkg)) ? rootPkg : stablePkg;
         if (targetPkg != null) {
+            DebugLog.add("PENDING set reason=unlock prev=" + pendingPkg + " next=" + targetPkg);
             pendingPkg = targetPkg;
             handler.postDelayed(stabilize, 200L);
         }
@@ -375,14 +376,21 @@ public class AppMonitorService extends AccessibilityService {
         String eventPkg = packageName == null ? null : packageName.toString();
         String rootPkg = resolveCurrentRootPackage();
         String pkg = (eventPkg != null && !eventPkg.isEmpty()) ? eventPkg : rootPkg;
-        if (pkg == null || pkg.isEmpty()) return;
+        if (pkg == null || pkg.isEmpty()) {
+            DebugLog.add("IGNORE reason=empty_pkg type=" + AccessibilityEvent.eventTypeToString(type) + " root=" + rootPkg);
+            return;
+        }
 
-        if (isTransient(pkg)) return;
+        if (isTransient(pkg)) {
+            DebugLog.add("IGNORE reason=transient package=" + pkg + " type=" + AccessibilityEvent.eventTypeToString(type) + " root=" + rootPkg);
+            return;
+        }
 
         OverlayManager overlays = OverlayManager.getInstance(this);
         long now = SystemClock.elapsedRealtime();
         if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             if (rootPkg == null || isTransient(rootPkg)) {
+                DebugLog.add("IGNORE reason=windows_transient package=" + pkg + " root=" + rootPkg);
                 return;
             }
             boolean activeBubbleOk = activePkg != null && rootPkg.equals(activePkg)
@@ -390,6 +398,7 @@ public class AppMonitorService extends AccessibilityService {
             boolean activeDoomOk = doomscrollPaused && doomscrollPkg != null
                     && rootPkg.equals(doomscrollPkg) && overlays.isDoomscrollVisible();
             if (activeBubbleOk || activeDoomOk) {
+                DebugLog.add("IGNORE reason=active_ui package=" + rootPkg);
                 return;
             }
             pkg = rootPkg;
@@ -408,6 +417,8 @@ public class AppMonitorService extends AccessibilityService {
                 }
                 handler.removeCallbacks(closingRecheckRunnable);
                 handler.postDelayed(closingRecheckRunnable, (closingUntilMs - now) + 60L);
+                DebugLog.add("IGNORE reason=grace package=" + pkg + " type=" + AccessibilityEvent.eventTypeToString(type)
+                        + " root=" + rootPkg + " reopenSeen=" + closingReopenSeen + " remMs=" + (closingUntilMs - now));
                 return;
             }
         }
@@ -419,18 +430,24 @@ public class AppMonitorService extends AccessibilityService {
         boolean sameAsActive = !activeUiMissing && (pkg.equals(activePkg) || pkg.equals(doomscrollPkg));
         if (sameAsActive) {
             if (pendingPkg != null && !pkg.equals(pendingPkg) && pkg.equals(rootPkg)) {
+                DebugLog.add("PENDING cleared reason=active prev=" + pendingPkg + " active=" + pkg);
                 pendingPkg = null;
                 handler.removeCallbacks(stabilize);
             }
+            DebugLog.add("IGNORE reason=active_session package=" + pkg + " pending=" + pendingPkg);
             return;
         }
         if (!pkg.equals(pendingPkg) || type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             if (!pkg.equals(retriedRawPkg)) {
                 retriedRawPkg = null;
             }
+            DebugLog.add("PENDING " + (pendingPkg == null ? "set" : (pkg.equals(pendingPkg) ? "reset" : "replace"))
+                    + " prev=" + pendingPkg + " next=" + pkg + " type=" + AccessibilityEvent.eventTypeToString(type));
             pendingPkg = pkg;
             handler.removeCallbacks(stabilize);
             handler.postDelayed(stabilize, 250L);
+        } else {
+            DebugLog.add("IGNORE reason=pending package=" + pkg + " type=" + AccessibilityEvent.eventTypeToString(type));
         }
     }
 
@@ -440,16 +457,21 @@ public class AppMonitorService extends AccessibilityService {
         closingPkg = null;
         closingUntilMs = 0L;
         closingReopenSeen = false;
+        DebugLog.add("RECHECK closing target=" + target + " reopenSeen=" + reopenSeen + " ready=" + ready + " interactive=" + screenInteractive);
         if (!ready || target == null) return;
         if (!screenInteractive || !isScreenOnAndUnlocked()) return;
         String rootPkg = resolveCurrentRootPackage();
         if (target.equals(rootPkg)) {
+            DebugLog.add("RECHECK closing hit root=" + rootPkg);
             pendingPkg = target;
             onStableForeground();
         } else if (reopenSeen || rootPkg == null || isTransient(rootPkg)) {
+            DebugLog.add("RECHECK closing defer root=" + rootPkg + " reopenSeen=" + reopenSeen);
             pendingPkg = target;
             handler.removeCallbacks(stabilize);
             handler.postDelayed(stabilize, 250L);
+        } else {
+            DebugLog.add("RECHECK closing dropped target=" + target + " root=" + rootPkg + " reopenSeen=" + reopenSeen);
         }
     }
 
@@ -481,7 +503,10 @@ public class AppMonitorService extends AccessibilityService {
     }
 
     private void onStableForeground() {
-        if (!ready) return;
+        if (!ready) {
+            DebugLog.add("IGNORE reason=not_ready pending=" + pendingPkg);
+            return;
+        }
         if (!screenInteractive || !isScreenOnAndUnlocked()) {
             screenInteractive = false;
             onScreenOff();
@@ -490,12 +515,16 @@ public class AppMonitorService extends AccessibilityService {
 
         String rawPkg = pendingPkg;
         pendingPkg = null;
-        if (rawPkg == null) return;
+        if (rawPkg == null) {
+            DebugLog.add("IGNORE reason=null_pending");
+            return;
+        }
 
         // Always confirm against the actual foreground window so minimize/launch animations don't misfire
         String rootPkg = resolveCurrentRootPackage();
         boolean launchTransition = rootPkg != null && !isTransient(rootPkg) && !rawPkg.equals(rootPkg);
         final String pkg = launchTransition ? rootPkg : rawPkg;
+        DebugLog.add("CHECK start raw=" + rawPkg + " root=" + rootPkg + " pkg=" + pkg + " transition=" + launchTransition + " closing=" + closingPkg);
 
         long now = SystemClock.elapsedRealtime();
         if (closingPkg != null) {
@@ -507,6 +536,7 @@ public class AppMonitorService extends AccessibilityService {
             } else if (pkg.equals(closingPkg)) {
                 handler.removeCallbacks(closingRecheckRunnable);
                 handler.postDelayed(closingRecheckRunnable, (closingUntilMs - now) + 60L);
+                DebugLog.add("IGNORE reason=grace_stable package=" + pkg + " raw=" + rawPkg + " remMs=" + (closingUntilMs - now));
                 return;
             }
         }
@@ -569,14 +599,14 @@ public class AppMonitorService extends AccessibilityService {
 
             AppItem item = AppTierManager.getApp(pkg);
             if (item == null) {
-                DebugLog.add("CHECK package=" + pkg + " tier=missing lockdown=yes overlay=none");
+                DebugLog.add("CHECK package=" + pkg + " tier=null saved=" + AppTierManager.isSavedLoaded() + " init=" + AppTierManager.isInitialized() + " lockdown=yes overlay=none");
                 overlays.hideBlockOverlay();
                 overlays.hideDoomscrollOverlay();
                 overlays.hideFloatingBubble();
                 return;
             }
 
-            DebugLog.add("CHECK package=" + pkg + " tier=" + item.getTier().name() + " lockdown=yes");
+            DebugLog.add("CHECK package=" + pkg + " tier=" + item.getTier().name() + " saved=" + AppTierManager.isSavedLoaded() + " init=" + AppTierManager.isInitialized() + " lockdown=yes");
             if (item.getTier() == AppItem.Tier.BLACKLIST) {
                 overlays.hideFloatingBubble();
                 overlays.hideDoomscrollOverlay();
@@ -627,10 +657,13 @@ public class AppMonitorService extends AccessibilityService {
             overlays.hideFloatingBubble();
         } finally {
             if (scheduleRawRetry && pendingPkg == null && !rawPkg.equals(closingPkg)) {
+                DebugLog.add("RECHECK rawRetry package=" + rawPkg + " delay=250ms");
                 retriedRawPkg = rawPkg;
                 pendingPkg = rawPkg;
                 handler.removeCallbacks(stabilize);
                 handler.postDelayed(stabilize, 250L);
+            } else if (launchTransition) {
+                DebugLog.add("RECHECK rawRetry_skipped raw=" + rawPkg + " retried=" + retriedRawPkg + " pending=" + pendingPkg + " closing=" + closingPkg);
             }
         }
     }
@@ -821,7 +854,11 @@ public class AppMonitorService extends AccessibilityService {
     private void homeAfterOverlay(String reason, String pkg) {
         long now = SystemClock.elapsedRealtime();
         if (pkg != null && pkg.equals(closingPkg) && now < closingUntilMs) {
+            DebugLog.add("HOME skipped reason=grace package=" + pkg + " remMs=" + (closingUntilMs - now));
             return;
+        }
+        if (pendingPkg != null) {
+            DebugLog.add("PENDING reset reason=home prev=" + pendingPkg + " closing=" + pkg);
         }
         pendingPkg = null;
         retriedRawPkg = null;
@@ -924,6 +961,7 @@ public class AppMonitorService extends AccessibilityService {
             String pkg = s.resolveCurrentRootPackage();
             if (pkg == null || s.isTransient(pkg)) pkg = s.stablePkg;
             if (pkg != null) {
+                DebugLog.add("PENDING set reason=immediate prev=" + s.pendingPkg + " next=" + pkg);
                 s.pendingPkg = pkg;
                 s.onStableForeground();
             }

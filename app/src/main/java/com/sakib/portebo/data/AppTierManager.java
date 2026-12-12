@@ -82,6 +82,10 @@ public final class AppTierManager {
         return initialized;
     }
 
+    public static synchronized boolean isSavedLoaded() {
+        return savedLoaded;
+    }
+
     public static long getDataVersion() {
         return dataVersion;
     }
