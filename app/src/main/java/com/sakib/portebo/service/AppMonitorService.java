@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -23,13 +25,17 @@ import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.overlay.OverlayManager;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
 
 public class AppMonitorService extends AccessibilityService {
     private static final long DOOMSCROLL_YES_COOLDOWN_MS = 15_000L;
     private static final long HOME_EXIT_GRACE_MS = 550L;
+    private static final long STALE_REPLACE_MS = 200L;
     private static final long CHECKPOINT_INTERVAL_MS = 20_000L;
 
     private static final String SESSION_PREFS_NAME = "portebo_greylist_session";
@@ -42,11 +48,13 @@ public class AppMonitorService extends AccessibilityService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
     private final Map<String, Long> nextCheckRemainingMsMap = new HashMap<>();
+    private final Set<String> homePackages = new CopyOnWriteArraySet<>();
 
     private String stablePkg, pendingPkg, activePkg, activeDay;
     private String doomscrollPkg;
     private String closingPkg;
     private String retriedRawPkg;
+    private long pendingSetAtMs;
     private long closingUntilMs;
     private boolean closingReopenSeen;
     private volatile boolean ready;
@@ -202,6 +210,7 @@ public class AppMonitorService extends AccessibilityService {
         new Thread(() -> {
             PrefsManager.init(this);
             AppTierManager.init(this);
+            refreshHomePackages();
             PrefsManager.syncClockAndGetTrustedNow(this);
             recoverPersistedSession();
             handler.post(() -> {
@@ -345,6 +354,7 @@ public class AppMonitorService extends AccessibilityService {
         String targetPkg = (rootPkg != null && !isTransient(rootPkg)) ? rootPkg : stablePkg;
         if (targetPkg != null) {
             DebugLog.add("PENDING set reason=unlock prev=" + pendingPkg + " next=" + targetPkg);
+            pendingSetAtMs = SystemClock.elapsedRealtime();
             pendingPkg = targetPkg;
             handler.postDelayed(stabilize, 200L);
         }
@@ -432,23 +442,73 @@ public class AppMonitorService extends AccessibilityService {
             if (pendingPkg != null && !pkg.equals(pendingPkg) && pkg.equals(rootPkg)) {
                 DebugLog.add("PENDING cleared reason=active prev=" + pendingPkg + " active=" + pkg);
                 pendingPkg = null;
+                pendingSetAtMs = 0L;
                 handler.removeCallbacks(stabilize);
             }
             DebugLog.add("IGNORE reason=active_session package=" + pkg + " pending=" + pendingPkg);
             return;
         }
         if (!pkg.equals(pendingPkg) || type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            if (pendingPkg != null && !pkg.equals(pendingPkg)) {
+                long sinceSetMs = now - pendingSetAtMs;
+                if (sinceSetMs >= 0L && sinceSetMs <= STALE_REPLACE_MS
+                        && !isTransient(pendingPkg)
+                        && !AppTierManager.isProtectedSystemApp(this, pendingPkg)
+                        && !isLauncherOrHomePackage(pendingPkg)
+                        && isLauncherOrHomeOrSystemUiOrTransient(pkg)) {
+                    DebugLog.add("PENDING keep prev=" + pendingPkg + " ignored next=" + pkg + " after " + sinceSetMs + "ms");
+                    return;
+                }
+            }
             if (!pkg.equals(retriedRawPkg)) {
                 retriedRawPkg = null;
             }
             DebugLog.add("PENDING " + (pendingPkg == null ? "set" : (pkg.equals(pendingPkg) ? "reset" : "replace"))
                     + " prev=" + pendingPkg + " next=" + pkg + " type=" + AccessibilityEvent.eventTypeToString(type));
+            if (!pkg.equals(pendingPkg)) {
+                pendingSetAtMs = now;
+            }
             pendingPkg = pkg;
             handler.removeCallbacks(stabilize);
             handler.postDelayed(stabilize, 250L);
         } else {
             DebugLog.add("IGNORE reason=pending package=" + pkg + " type=" + AccessibilityEvent.eventTypeToString(type));
         }
+    }
+
+    private void refreshHomePackages() {
+        try {
+            PackageManager pm = getPackageManager();
+            if (pm == null) return;
+            Intent home = new Intent(Intent.ACTION_MAIN);
+            home.addCategory(Intent.CATEGORY_HOME);
+            Set<String> resolved = new HashSet<>();
+            for (ResolveInfo r : pm.queryIntentActivities(home, 0)) {
+                if (r.activityInfo != null && r.activityInfo.packageName != null) {
+                    resolved.add(r.activityInfo.packageName);
+                }
+            }
+            if (!resolved.isEmpty()) {
+                homePackages.clear();
+                homePackages.addAll(resolved);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private boolean isLauncherOrHomePackage(String p) {
+        if (p == null) return false;
+        if (homePackages.contains(p)) return true;
+        String lower = p.toLowerCase(Locale.ROOT);
+        return lower.contains("launcher")
+                || lower.endsWith(".home")
+                || lower.contains(".home.")
+                || lower.contains("trebuchet")
+                || lower.contains("quickstep")
+                || lower.contains("recents");
+    }
+
+    private boolean isLauncherOrHomeOrSystemUiOrTransient(String p) {
+        return isTransient(p) || isLauncherOrHomePackage(p);
     }
 
     private void onClosingRecheck() {
@@ -467,6 +527,7 @@ public class AppMonitorService extends AccessibilityService {
             onStableForeground();
         } else if (reopenSeen || rootPkg == null || isTransient(rootPkg)) {
             DebugLog.add("RECHECK closing defer root=" + rootPkg + " reopenSeen=" + reopenSeen);
+            pendingSetAtMs = SystemClock.elapsedRealtime();
             pendingPkg = target;
             handler.removeCallbacks(stabilize);
             handler.postDelayed(stabilize, 250L);
@@ -515,6 +576,7 @@ public class AppMonitorService extends AccessibilityService {
 
         String rawPkg = pendingPkg;
         pendingPkg = null;
+        pendingSetAtMs = 0L;
         if (rawPkg == null) {
             DebugLog.add("IGNORE reason=null_pending");
             return;
@@ -659,6 +721,7 @@ public class AppMonitorService extends AccessibilityService {
             if (scheduleRawRetry && pendingPkg == null && !rawPkg.equals(closingPkg)) {
                 DebugLog.add("RECHECK rawRetry package=" + rawPkg + " delay=250ms");
                 retriedRawPkg = rawPkg;
+                pendingSetAtMs = SystemClock.elapsedRealtime();
                 pendingPkg = rawPkg;
                 handler.removeCallbacks(stabilize);
                 handler.postDelayed(stabilize, 250L);
@@ -776,6 +839,7 @@ public class AppMonitorService extends AccessibilityService {
         activePkg = null;
         activeDay = null;
         pendingPkg = null;
+        pendingSetAtMs = 0L;
         stablePkg = null;
 
         OverlayManager overlays = OverlayManager.getInstance(this);
@@ -861,6 +925,7 @@ public class AppMonitorService extends AccessibilityService {
             DebugLog.add("PENDING reset reason=home prev=" + pendingPkg + " closing=" + pkg);
         }
         pendingPkg = null;
+        pendingSetAtMs = 0L;
         retriedRawPkg = null;
         handler.removeCallbacks(stabilize);
         handler.removeCallbacks(closingRecheckRunnable);
