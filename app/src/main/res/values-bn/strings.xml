@@ -90,4 +90,21 @@
     <string name="tiers_reminder_btn_later">পরে</string>
     <string name="routine_deleted_snackbar">মুছে ফেলা হয়েছে</string>
     <string name="routine_undo">ফিরিয়ে আনো</string>
+    <string name="debug_log_title">Debug লগ</string>
+    <string name="debug_log_verbose">বিস্তারিত (Verbose)</string>
+    <string name="debug_log_loading">লগ লোড হচ্ছে…</string>
+    <string name="debug_log_empty">এখনো কোনো Debug লগ নেই।</string>
+    <string name="debug_log_empty_filtered">কোনো মূল লগ নেই (%1$dটি লুকানো)।</string>
+    <string name="debug_log_meta_single">%1$s · %2$s</string>
+    <string name="debug_log_lines_count">%1$s লাইন</string>
+    <string name="debug_log_lines_filtered">%1$s / %2$s লাইন</string>
+    <string name="debug_log_btn_copy">কপি</string>
+    <string name="debug_log_btn_share">শেয়ার</string>
+    <string name="debug_log_btn_clear">মুছো</string>
+    <string name="debug_log_btn_close">বন্ধ</string>
+    <string name="debug_log_toast_copied">লগ কপি হয়েছে।</string>
+    <string name="debug_log_toast_cleared">লগ মুছে ফেলা হয়েছে।</string>
+    <string name="debug_log_toast_no_share_app">শেয়ার করার জন্য কোনো অ্যাপ পাওয়া যায়নি।</string>
+    <string name="debug_log_share_chooser_title">Debug লগ শেয়ার করো</string>
+    <string name="debug_log_share_subject">Porte Bo! Debug লগ</string>
 </resources>

@@ -91,4 +91,21 @@
     <string name="tiers_reminder_btn_later">Later</string>
     <string name="routine_deleted_snackbar">Deleted</string>
     <string name="routine_undo">Undo</string>
+    <string name="debug_log_title">Debug log</string>
+    <string name="debug_log_verbose">Verbose</string>
+    <string name="debug_log_loading">Loading logs…</string>
+    <string name="debug_log_empty">No debug logs yet.</string>
+    <string name="debug_log_empty_filtered">No non-verbose logs in buffer (%1$d hidden).</string>
+    <string name="debug_log_meta_single">%1$s · %2$s</string>
+    <string name="debug_log_lines_count">%1$s lines</string>
+    <string name="debug_log_lines_filtered">%1$s / %2$s lines</string>
+    <string name="debug_log_btn_copy">Copy</string>
+    <string name="debug_log_btn_share">Share</string>
+    <string name="debug_log_btn_clear">Clear</string>
+    <string name="debug_log_btn_close">Close</string>
+    <string name="debug_log_toast_copied">Logs copied.</string>
+    <string name="debug_log_toast_cleared">Logs cleared.</string>
+    <string name="debug_log_toast_no_share_app">No app found to share logs.</string>
+    <string name="debug_log_share_chooser_title">Share debug log</string>
+    <string name="debug_log_share_subject">Porte Bo! Debug Log</string>
 </resources>

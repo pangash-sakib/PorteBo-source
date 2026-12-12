@@ -37,8 +37,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 
 import com.google.android.material.button.MaterialButton;
@@ -55,6 +57,7 @@ import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.CrashLogger;
 import com.sakib.portebo.util.NotificationMuteHelper;
 import java.lang.ref.WeakReference;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -915,6 +918,7 @@ public class SettingsFragment extends Fragment {
         boolean dev = PrefsManager.isDevModeEnabled();
         devToolsCard.setVisibility(dev ? View.VISIBLE : View.GONE);
         if (dev) {
+            DebugLog.loadAsync(requireContext(), null);
             refreshLastCrashSection();
         }
     }
@@ -1164,57 +1168,154 @@ public class SettingsFragment extends Fragment {
     }
 
     private void showDebugLogDialog() {
-        LinearLayout box = new LinearLayout(requireContext());
-        box.setOrientation(LinearLayout.VERTICAL);
-        int p = ThemePaletteManager.dpToPx(requireContext(), 18);
-        box.setPadding(p, ThemePaletteManager.dpToPx(requireContext(), 8), p, p);
+        View view = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_debug_log, null, false);
+        TextView metaTv = view.findViewById(R.id.tvDebugLogMeta);
+        TextView verboseLabel = view.findViewById(R.id.tvDebugVerboseLabel);
+        SwitchCompat verboseSwitch = view.findViewById(R.id.switchDebugVerbose);
+        ScrollView scroll = view.findViewById(R.id.scrollDebugLog);
+        TextView text = view.findViewById(R.id.tvDebugLogContent);
+        MaterialButton copy = view.findViewById(R.id.btnDebugCopy);
+        MaterialButton share = view.findViewById(R.id.btnDebugShare);
+        MaterialButton clear = view.findViewById(R.id.btnDebugClear);
 
-        ScrollView scroll = new ScrollView(requireContext());
-        TextView text = new TextView(requireContext());
-        text.setText(DebugLog.snapshot());
-        text.setTextIsSelectable(true);
-        text.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
-        text.setTextSize(12f);
-        scroll.addView(text);
-        box.addView(scroll, new LinearLayout.LayoutParams(-1, ThemePaletteManager.dpToPx(requireContext(), 300)));
-
-        LinearLayout row = new LinearLayout(requireContext());
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-        rp.topMargin = ThemePaletteManager.dpToPx(requireContext(), 12);
-        MaterialButton copy = new MaterialButton(requireContext());
-        copy.setText(LanguageManager.text(requireContext(), "Copy", "কপি"));
+        verboseLabel.setText(R.string.debug_log_verbose);
+        copy.setText(R.string.debug_log_btn_copy);
+        share.setText(R.string.debug_log_btn_share);
+        clear.setText(R.string.debug_log_btn_clear);
         ThemePaletteManager.applyAccentBackground(copy, 12);
-        MaterialButton clear = new MaterialButton(requireContext());
-        clear.setText(LanguageManager.text(requireContext(), "Clear", "মুছো"));
+        ThemePaletteManager.applyNeutralOutline(share, 12);
         ThemePaletteManager.applyNeutralOutline(clear, 12);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, ThemePaletteManager.dpToPx(requireContext(), 42), 1f);
-        cp.setMarginEnd(ThemePaletteManager.dpToPx(requireContext(), 6));
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ThemePaletteManager.dpToPx(requireContext(), 42), 1f);
-        clp.setMarginStart(ThemePaletteManager.dpToPx(requireContext(), 6));
-        row.addView(copy, cp);
-        row.addView(clear, clp);
-        box.addView(row, rp);
+        AnimUtils.attachPress(copy, share, clear);
+
+        int accent = ThemePaletteManager.resolvePrimaryColor(requireContext());
+        int offThumb = ContextCompat.getColor(requireContext(), R.color.text_secondary);
+        int offTrack = ContextCompat.getColor(requireContext(), R.color.border_card);
+        int onTrack = ColorUtils.setAlphaComponent(accent, 110);
+        verboseSwitch.setChecked(true);
+        AnimUtils.animateSwitchColors(verboseSwitch, true, offThumb, accent, offTrack, onTrack, false);
+
+        final String[] currentText = {""};
+        final boolean[] scrolledToBottom = {false};
+
+        Runnable render = () -> {
+            if (!isAdded()) return;
+            boolean verbose = verboseSwitch.isChecked();
+            List<String> shown = DebugLog.getLines(verbose);
+            int total = DebugLog.totalLineCount();
+            int shownCount = shown.size();
+            boolean hasShown = shownCount > 0;
+            currentText[0] = hasShown ? DebugLog.joinLines(shown) : "";
+
+            setPermEnabled(copy, hasShown);
+            setPermEnabled(share, hasShown);
+            setPermEnabled(clear, total > 0);
+
+            if (!hasShown) {
+                text.setText(total > 0 && !verbose
+                        ? getString(R.string.debug_log_empty_filtered, total)
+                        : (!DebugLog.isDiskLoaded()
+                            ? getString(R.string.debug_log_loading)
+                            : getString(R.string.debug_log_empty)));
+                metaTv.setText(getString(R.string.debug_log_lines_count,
+                        BengaliDateFormat.digits(requireContext(), "0")));
+            } else {
+                text.setText(currentText[0]);
+                String countPart = verbose
+                        ? getString(R.string.debug_log_lines_count,
+                                BengaliDateFormat.digits(requireContext(), String.valueOf(shownCount)))
+                        : getString(R.string.debug_log_lines_filtered,
+                                BengaliDateFormat.digits(requireContext(), String.valueOf(shownCount)),
+                                BengaliDateFormat.digits(requireContext(), String.valueOf(total)));
+                String firstTime = DebugLog.extractDisplayTime(shown.get(0));
+                String lastTime = DebugLog.extractDisplayTime(shown.get(shownCount - 1));
+                if (!firstTime.isEmpty() && !lastTime.isEmpty()) {
+                    String range = firstTime.equals(lastTime) ? firstTime : (firstTime + " – " + lastTime);
+                    metaTv.setText(getString(R.string.debug_log_meta_single, countPart, range));
+                } else {
+                    metaTv.setText(countPart);
+                }
+                if (!scrolledToBottom[0]) {
+                    scrolledToBottom[0] = true;
+                    scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+                }
+            }
+        };
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_PorteBo_Dialog)
-                .setTitle(LanguageManager.text(requireContext(), "Debug log", "Debug লগ"))
-                .setView(box)
-                .setNegativeButton(LanguageManager.text(requireContext(), "Close", "বন্ধ"), null)
+                .setTitle(R.string.debug_log_title)
+                .setView(view)
+                .setNegativeButton(R.string.debug_log_btn_close, null)
                 .create();
-        AnimUtils.attachPress(copy, clear);
+
+        verboseSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            AnimUtils.animateSwitchColors(
+                    verboseSwitch,
+                    isChecked,
+                    offThumb,
+                    accent,
+                    offTrack,
+                    onTrack,
+                    AnimUtils.areAnimationsEnabled(requireContext())
+            );
+            scrolledToBottom[0] = false;
+            render.run();
+        });
+
         copy.setOnClickListener(v -> {
+            if (TextUtils.isEmpty(currentText[0])) return;
             ClipboardManager cm = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("Debug log", DebugLog.snapshot()));
-                Toast.makeText(requireContext(), LanguageManager.text(requireContext(), "Logs copied.", "লগ কপি হয়েছে।"), Toast.LENGTH_SHORT).show();
+            if (cm == null) return;
+            try {
+                cm.setPrimaryClip(ClipData.newPlainText("Debug log", currentText[0]));
+            } catch (RuntimeException ex) {
+                cm.setPrimaryClip(ClipData.newPlainText("Debug log", trimTailToChars(currentText[0], 150_000)));
+            }
+            Toast.makeText(requireContext(), R.string.debug_log_toast_copied, Toast.LENGTH_SHORT).show();
+        });
+
+        share.setOnClickListener(v -> shareDebugLog(currentText[0]));
+
+        clear.setOnClickListener(v -> {
+            DebugLog.clear(requireContext());
+            scrolledToBottom[0] = false;
+            render.run();
+            Toast.makeText(requireContext(), R.string.debug_log_toast_cleared, Toast.LENGTH_SHORT).show();
+        });
+
+        render.run();
+        DebugLog.loadAsync(requireContext(), () -> {
+            if (isAdded() && dialog.isShowing()) {
+                scrolledToBottom[0] = false;
+                render.run();
             }
         });
-        clear.setOnClickListener(v -> {
-            DebugLog.clear();
-            text.setText("");
-        });
+
         ThemePaletteManager.styleDialog(dialog, requireContext());
         dialog.show();
+    }
+
+    private void shareDebugLog(String logText) {
+        if (!isAdded() || TextUtils.isEmpty(logText)) return;
+        String payload = logText.length() > 120_000 ? trimTailToChars(logText, 120_000) : logText;
+        try {
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType("text/plain");
+            shareIntent.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.debug_log_share_subject));
+            shareIntent.putExtra(Intent.EXTRA_TEXT, payload);
+            startActivity(Intent.createChooser(shareIntent, getString(R.string.debug_log_share_chooser_title)));
+        } catch (Exception e) {
+            Toast.makeText(requireContext(), R.string.debug_log_toast_no_share_app, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static String trimTailToChars(String text, int maxChars) {
+        if (text == null || text.length() <= maxChars) return text;
+        int start = Math.max(0, text.length() - maxChars);
+        int nl = text.indexOf('\n', start);
+        if (nl >= 0 && nl + 1 < text.length()) {
+            start = nl + 1;
+        }
+        return text.substring(start);
     }
 
     private void openSettingsIntent(Intent intent) {
@@ -1256,6 +1357,14 @@ public class SettingsFragment extends Fragment {
         refreshPermissionStatus();
         refreshAccess();
         refreshDevVisibility();
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (getContext() != null) {
+            DebugLog.flushAsync(getContext());
+        }
     }
 
     @Override
