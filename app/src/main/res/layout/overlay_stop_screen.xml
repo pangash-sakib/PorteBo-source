@@ -64,6 +64,16 @@
                 android:text="@string/stop_screen_box_desc"
                 android:textColor="#94A3B8"
                 android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvOverlayBlockCountdown"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:textColor="#64748B"
+                android:textSize="12sp"
+                android:visibility="gone" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 

@@ -40,6 +40,7 @@
     <string name="stop_screen_box_title">Lockdown is running</string>
     <string name="stop_screen_box_desc">This app cannot be used during lockdown.</string>
     <string name="stop_screen_btn_close">Close</string>
+    <string name="stop_screen_countdown">Closing in %1$ss</string>
 
     <string name="accessibility_desc">Accessibility Service detects app changes and runs lockdown.</string>
     <string name="update_check_failed_rate_limit">Couldn\'t check for updates: GitHub is limiting requests, try again later.</string>

@@ -36,6 +36,7 @@ public class AppMonitorService extends AccessibilityService {
     private static final long DOOMSCROLL_YES_COOLDOWN_MS = 15_000L;
     private static final long HOME_EXIT_GRACE_MS = 550L;
     private static final long STALE_REPLACE_MS = 200L;
+    private static final long REOPEN_GUARD_MS = 600L;
     private static final long CHECKPOINT_INTERVAL_MS = 20_000L;
 
     private static final String SESSION_PREFS_NAME = "portebo_greylist_session";
@@ -54,8 +55,10 @@ public class AppMonitorService extends AccessibilityService {
     private String doomscrollPkg;
     private String closingPkg;
     private String retriedRawPkg;
+    private volatile String lastWindowEventPkg;
     private long pendingSetAtMs;
     private long closingUntilMs;
+    private long reopenGuardUntilMs;
     private boolean closingReopenSeen;
     private volatile boolean ready;
     private volatile boolean screenInteractive = true;
@@ -341,7 +344,7 @@ public class AppMonitorService extends AccessibilityService {
         pauseActiveGreylistSession(true);
         OverlayManager overlays = OverlayManager.getInstance(this);
         overlays.hideDoomscrollOverlay();
-        overlays.hideBlockOverlay();
+        overlays.forceHideBlockOverlayImmediate("screen_off");
     }
 
     private void onScreenUnlockedResume() {
@@ -412,6 +415,15 @@ public class AppMonitorService extends AccessibilityService {
                 return;
             }
             pkg = rootPkg;
+        }
+
+        lastWindowEventPkg = pkg;
+
+        if (now < reopenGuardUntilMs && isBlockedPackage(pkg)) {
+            DebugLog.add("IGNORE reason=reopen_guard package=" + pkg
+                    + " type=" + AccessibilityEvent.eventTypeToString(type)
+                    + " remMs=" + (reopenGuardUntilMs - now));
+            return;
         }
 
         if (closingPkg != null) {
@@ -653,7 +665,11 @@ public class AppMonitorService extends AccessibilityService {
                 DebugLog.add("CHECK package=" + pkg + " tier="
                         + (AppTierManager.isProtectedSystemApp(this, pkg) ? "PROTECTED" : "none")
                         + " lockdown=" + (locked ? "yes" : "no") + " overlay=none");
-                overlays.hideBlockOverlay();
+                if (!locked) {
+                    overlays.forceHideBlockOverlay("lockdown_ended");
+                } else {
+                    overlays.hideBlockOverlay();
+                }
                 overlays.hideDoomscrollOverlay();
                 overlays.hideFloatingBubble();
                 return;
@@ -670,10 +686,14 @@ public class AppMonitorService extends AccessibilityService {
 
             DebugLog.add("CHECK package=" + pkg + " tier=" + item.getTier().name() + " saved=" + AppTierManager.isSavedLoaded() + " init=" + AppTierManager.isInitialized() + " lockdown=yes");
             if (item.getTier() == AppItem.Tier.BLACKLIST) {
+                if (!overlays.isBlockOverlayAttached() && SystemClock.elapsedRealtime() < reopenGuardUntilMs) {
+                    DebugLog.add("IGNORE reason=reopen_guard_stable package=" + pkg);
+                    return;
+                }
                 overlays.hideFloatingBubble();
                 overlays.hideDoomscrollOverlay();
-                overlays.showBlacklistOverlay(item.getName(), PrefsManager.getBlacklistWarning(),
-                        () -> homeAfterOverlay("blacklist", pkg));
+                overlays.showBlacklistOverlay(pkg, item.getName(), PrefsManager.getBlacklistWarning(),
+                        () -> homeAfterOverlay("blacklist", pkg), this::onBlockOverlayDismissed);
                 return;
             }
 
@@ -682,11 +702,15 @@ public class AppMonitorService extends AccessibilityService {
                 int used = PrefsManager.getGreylistUsedSeconds(pkg);
                 item.setUsedSeconds(Math.min(item.getQuotaSeconds(), used));
                 if (used >= item.getQuotaSeconds()) {
+                    if (!overlays.isBlockOverlayAttached() && SystemClock.elapsedRealtime() < reopenGuardUntilMs) {
+                        DebugLog.add("IGNORE reason=reopen_guard_stable package=" + pkg);
+                        return;
+                    }
                     DebugLog.add("QUOTA already exhausted package=" + pkg + " tier=GREYLIST lockdown=yes");
                     overlays.hideFloatingBubble();
                     overlays.hideDoomscrollOverlay();
-                    overlays.showGreylistExpiredOverlay(item.getName(), PrefsManager.getGreylistWarning(),
-                            () -> homeAfterOverlay("quota", pkg));
+                    overlays.showGreylistExpiredOverlay(pkg, item.getName(), PrefsManager.getGreylistWarning(),
+                            () -> homeAfterOverlay("quota", pkg), this::onBlockOverlayDismissed);
                     return;
                 }
 
@@ -744,10 +768,14 @@ public class AppMonitorService extends AccessibilityService {
 
         if (remainingQuotaMs <= 0L) {
             OverlayManager overlays = OverlayManager.getInstance(this);
+            if (!overlays.isBlockOverlayAttached() && SystemClock.elapsedRealtime() < reopenGuardUntilMs) {
+                DebugLog.add("IGNORE reason=reopen_guard_quota package=" + pkg);
+                return;
+            }
             overlays.hideFloatingBubble();
             overlays.hideDoomscrollOverlay();
-            overlays.showGreylistExpiredOverlay(item.getName(), PrefsManager.getGreylistWarning(),
-                    () -> homeAfterOverlay("quota", pkg));
+            overlays.showGreylistExpiredOverlay(pkg, item.getName(), PrefsManager.getGreylistWarning(),
+                    () -> homeAfterOverlay("quota", pkg), this::onBlockOverlayDismissed);
             return;
         }
 
@@ -796,8 +824,8 @@ public class AppMonitorService extends AccessibilityService {
         OverlayManager overlays = OverlayManager.getInstance(this);
         overlays.hideFloatingBubble();
         overlays.hideDoomscrollOverlay();
-        overlays.showGreylistExpiredOverlay(name, PrefsManager.getGreylistWarning(),
-                () -> homeAfterOverlay("quota", pkg));
+        overlays.showGreylistExpiredOverlay(pkg, name, PrefsManager.getGreylistWarning(),
+                () -> homeAfterOverlay("quota", pkg), this::onBlockOverlayDismissed);
     }
 
     private void triggerDoomscrollOverlay(final String pkg, AppItem item, boolean fromCooldown, int cooldownSec) {
@@ -976,11 +1004,55 @@ public class AppMonitorService extends AccessibilityService {
         }
     }
 
+    public String getLastWindowEventPackage() {
+        return lastWindowEventPkg;
+    }
+
+    private boolean isBlockedPackage(String pkg) {
+        if (pkg == null || !LockdownManager.isLockdownActive(this) || AppTierManager.isProtectedSystemApp(this, pkg)) {
+            return false;
+        }
+        AppItem item = AppTierManager.getApp(pkg);
+        if (item == null) return false;
+        if (item.getTier() == AppItem.Tier.BLACKLIST) return true;
+        if (item.getTier() == AppItem.Tier.GREYLIST) {
+            return PrefsManager.getGreylistUsedSeconds(pkg) >= item.getQuotaSeconds();
+        }
+        return false;
+    }
+
+    private void onBlockOverlayDismissed(String reason) {
+        long now = SystemClock.elapsedRealtime();
+        if ("close".equals(reason) || "expired".equals(reason) || "failsafe".equals(reason)) {
+            reopenGuardUntilMs = now + REOPEN_GUARD_MS;
+        }
+        pendingPkg = null;
+        pendingSetAtMs = 0L;
+        retriedRawPkg = null;
+        closingPkg = null;
+        closingUntilMs = 0L;
+        closingReopenSeen = false;
+        handler.removeCallbacks(stabilize);
+        handler.removeCallbacks(closingRecheckRunnable);
+        DebugLog.add("OVERLAY dismissed reason=" + reason + " reopenGuardUntilMs=" + reopenGuardUntilMs);
+    }
+
     public static void onQuotaChanged(Context c, String pkg) {
         AppMonitorService s = instance;
         if (s == null || pkg == null) return;
         s.handler.post(() -> {
+            OverlayManager overlays = OverlayManager.getInstance(s);
             AppItem updated = AppTierManager.getApp(pkg);
+            if (pkg.equals(overlays.getHeldPackage())) {
+                boolean stillBlocked = LockdownManager.isLockdownActive(s)
+                        && updated != null
+                        && (updated.getTier() == AppItem.Tier.BLACKLIST
+                                || (updated.getTier() == AppItem.Tier.GREYLIST
+                                        && PrefsManager.getGreylistUsedSeconds(pkg) >= updated.getQuotaSeconds()));
+                if (!stillBlocked) {
+                    overlays.forceHideBlockOverlay("tier_or_quota_changed");
+                }
+            }
             if (updated != null) {
                 s.scheduleNextCheckMs(pkg, updated.getQuotaSeconds());
             }
@@ -1004,7 +1076,7 @@ public class AppMonitorService extends AccessibilityService {
                 s.pauseActiveGreylistSession(true);
                 s.clearDoomscrollPause();
                 OverlayManager overlays = OverlayManager.getInstance(s);
-                overlays.hideBlockOverlay();
+                overlays.forceHideBlockOverlay("lockdown_ended");
                 overlays.hideDoomscrollOverlay();
                 overlays.hideFloatingBubble();
                 return;
@@ -1015,7 +1087,20 @@ public class AppMonitorService extends AccessibilityService {
 
     public static void checkImmediateForegroundLock(Context c) {
         AppMonitorService s = instance;
-        if (s == null || !LockdownManager.isLockdownActive(c)) return;
+        if (s == null) return;
+        if (!LockdownManager.isLockdownActive(c)) {
+            s.handler.post(() -> {
+                if (!LockdownManager.isLockdownActive(s)) {
+                    s.pauseActiveGreylistSession(true);
+                    s.clearDoomscrollPause();
+                    OverlayManager overlays = OverlayManager.getInstance(s);
+                    overlays.forceHideBlockOverlay("lockdown_ended");
+                    overlays.hideDoomscrollOverlay();
+                    overlays.hideFloatingBubble();
+                }
+            });
+            return;
+        }
         s.handler.post(() -> {
             if (!s.isScreenOnAndUnlocked()) {
                 s.screenInteractive = false;
@@ -1035,8 +1120,19 @@ public class AppMonitorService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
+        handler.removeCallbacks(closingRecheckRunnable);
         pauseActiveGreylistSession(true);
         clearDoomscrollPause();
+        OverlayManager.getInstance(this).forceHideBlockOverlayImmediate("interrupt");
+    }
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        handler.removeCallbacks(closingRecheckRunnable);
+        pauseActiveGreylistSession(true);
+        clearDoomscrollPause();
+        OverlayManager.getInstance(this).cleanupImmediate();
+        return super.onUnbind(intent);
     }
 
     @Override
@@ -1050,7 +1146,7 @@ public class AppMonitorService extends AccessibilityService {
             } catch (Exception ignored) { }
             screenReceiverRegistered = false;
         }
-        OverlayManager.getInstance(this).cleanup();
+        OverlayManager.getInstance(this).cleanupImmediate();
         instance = null;
         super.onDestroy();
     }

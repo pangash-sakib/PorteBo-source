@@ -8,6 +8,7 @@ import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -24,10 +25,19 @@ import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.service.AppMonitorService;
 import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.ui.ThemePaletteManager;
+import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import java.util.Locale;
 
 public final class OverlayManager {
+    public interface BlockDismissListener {
+        void onDismissed(String reason);
+    }
+
+    private static final long BLOCK_HOLD_MS = 5_000L;
+    private static final long BLOCK_FAILSAFE_MS = 6_000L;
+    private static final long BLOCK_FADE_MS = 150L;
+
     private static OverlayManager instance;
     private final Context appContext;
     private final AccessibilityService service;
@@ -36,13 +46,38 @@ public final class OverlayManager {
     private WindowManager blockWm, bubbleWm, doomscrollWm;
     private WindowManager.LayoutParams bubbleParams;
     private boolean blockAttached;
+    private boolean blockFadingOut;
     private boolean doomscrollAttached;
     private int blockGen = 0;
     private int doomscrollGen = 0;
     private int bubbleGen = 0;
-    private Runnable delayedBlockHide;
+    private String heldPkg;
+    private long holdStartMs;
+    private TextView fallbackTitleTv;
+    private TextView fallbackCountdownTv;
+    private BlockDismissListener blockDismissListener;
     private Runnable pendingBlockAttached;
     private Runnable cooldownTicker;
+
+    private final Runnable blockHoldRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if ((!blockAttached && fallbackView == null) || blockFadingOut) return;
+            long elapsed = SystemClock.elapsedRealtime() - holdStartMs;
+            long remaining = BLOCK_HOLD_MS - elapsed;
+            if (remaining <= 0L) {
+                forceHideBlockOverlay("expired");
+                return;
+            }
+            int secLeft = (int) Math.min(5L, Math.max(1L, (remaining + 999L) / 1000L));
+            updateBlockCountdownText(secLeft);
+            long nextBoundaryMs = (secLeft - 1L) * 1000L;
+            long delay = Math.max(50L, remaining - nextBoundaryMs);
+            main.postDelayed(this, Math.min(remaining, delay));
+        }
+    };
+
+    private final Runnable blockFailsafeRunnable = () -> forceHideBlockOverlayImmediate("failsafe");
 
     private OverlayManager(Context context) {
         appContext = context.getApplicationContext();
@@ -82,7 +117,15 @@ public final class OverlayManager {
         return p;
     }
 
-    public void showBlacklistOverlay(String name, String warning, Runnable attached) {
+    public boolean isBlockOverlayAttached() {
+        return blockAttached || fallbackView != null;
+    }
+
+    public String getHeldPackage() {
+        return isBlockOverlayAttached() && !blockFadingOut ? heldPkg : null;
+    }
+
+    public void showBlacklistOverlay(String pkg, String name, String warning, Runnable attached, BlockDismissListener onDismissed) {
         final int dGen = ++doomscrollGen;
         final int bGen = ++blockGen;
         main.post(() -> {
@@ -90,17 +133,40 @@ public final class OverlayManager {
                 hideDoomscrollInternal();
             }
             if (bGen == blockGen) {
-                showBlockOnMain(name, warning, attached);
+                showBlockOnMain(pkg, name, warning, attached, onDismissed);
             } else {
                 DebugLog.add("OVERLAY skipped reason=stale_gen package=" + name);
             }
         });
     }
 
-    private void showBlockOnMain(String name, String warning, Runnable attached) {
-        cancelDelayedBlockHide();
+    private void showBlockOnMain(String pkg, String name, String warning, Runnable attached, BlockDismissListener onDismissed) {
         cancelPendingBlockAttached();
+        if (blockFadingOut) {
+            DebugLog.add("OVERLAY skipped reason=fading_out package=" + name);
+            return;
+        }
         try {
+            if (blockAttached || fallbackView != null) {
+                heldPkg = pkg;
+                if (onDismissed != null) {
+                    blockDismissListener = onDismissed;
+                }
+                if (fallbackView != null) {
+                    if (fallbackTitleTv != null) {
+                        String body = warning != null && !warning.trim().isEmpty()
+                                ? warning
+                                : LanguageManager.text(appContext, "This app cannot be used during lockdown.", "Lockdown চলাকালীন এই App ওপেন করা যাবে না।");
+                        fallbackTitleTv.setText(LanguageManager.text(appContext, "Blocked: " + name, name + " এখন Block করা") + "\n\n" + body);
+                    }
+                } else if (blockView != null) {
+                    setBlockText(blockView, name, warning);
+                }
+                updateBlockCountdownText(computeRemainingSeconds());
+                DebugLog.add("OVERLAY reopen during hold pkg=" + pkg + " name=" + name);
+                postBlockAttached(attached);
+                return;
+            }
             if (blockView == null) {
                 ContextThemeWrapper themed = new ContextThemeWrapper(
                         service != null ? service : appContext,
@@ -108,20 +174,17 @@ public final class OverlayManager {
                 );
                 blockView = LayoutInflater.from(themed).inflate(R.layout.overlay_stop_screen, null);
             }
+            blockView.animate().cancel();
+            blockView.setAlpha(1f);
             blockView.setClickable(true);
             blockView.setFocusable(false);
             setBlockText(blockView, name, warning);
-            if (blockAttached) {
-                DebugLog.add("OVERLAY skipped reason=already_attached package=" + name);
-                postBlockAttached(attached);
-                return;
-            }
             WindowManager swm = serviceWm();
             if (swm != null) {
                 try {
                     swm.addView(blockView, overlayWindowParams(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY));
                     blockWm = swm;
-                    markAttached(name, attached);
+                    markAttached(pkg, name, attached, onDismissed);
                     return;
                 } catch (WindowManager.BadTokenException | SecurityException | IllegalStateException ex) {
                     DebugLog.add("OVERLAY accessibility add failed package=" + name
@@ -133,18 +196,18 @@ public final class OverlayManager {
                 WindowManager awm = appWm();
                 awm.addView(blockView, overlayWindowParams(appWindowType()));
                 blockWm = awm;
-                markAttached(name, attached);
+                markAttached(pkg, name, attached, onDismissed);
                 return;
             } catch (WindowManager.BadTokenException | SecurityException | IllegalStateException ex) {
                 DebugLog.add("OVERLAY app-window add failed package=" + name
                         + " lockdown=" + (LockdownManager.isLockdownActive(appContext) ? "yes" : "no")
                         + " exception=" + ex.getClass().getSimpleName() + ": " + ex.getMessage());
             }
-            showProgrammaticFallback(name, warning, attached);
+            showProgrammaticFallback(pkg, name, warning, attached, onDismissed);
         } catch (Exception ex) {
             DebugLog.add("OVERLAY inflate/setup failed package=" + name
                     + " exception=" + ex.getClass().getSimpleName() + ": " + ex.getMessage());
-            showProgrammaticFallback(name, warning, attached);
+            showProgrammaticFallback(pkg, name, warning, attached, onDismissed);
         }
     }
 
@@ -173,11 +236,59 @@ public final class OverlayManager {
         }
     }
 
-    private void markAttached(String name, Runnable attached) {
+    private void markAttached(String pkg, String name, Runnable attached, BlockDismissListener onDismissed) {
         blockAttached = true;
-        DebugLog.add("OVERLAY attached package=" + name
+        blockFadingOut = false;
+        heldPkg = pkg;
+        blockDismissListener = onDismissed;
+        holdStartMs = SystemClock.elapsedRealtime();
+        updateBlockCountdownText(5);
+        fadeInBlockView(blockView);
+        startHoldAndFailsafeTimers();
+        DebugLog.add("OVERLAY attached package=" + name + " pkg=" + pkg
                 + " lockdown=" + (LockdownManager.isLockdownActive(appContext) ? "yes" : "no"));
         postBlockAttached(attached);
+    }
+
+    private void fadeInBlockView(View v) {
+        if (v == null) return;
+        v.animate().cancel();
+        if (AnimUtils.areAnimationsEnabled(appContext)) {
+            v.setAlpha(0f);
+            v.animate().alpha(1f).setDuration(BLOCK_FADE_MS).start();
+        } else {
+            v.setAlpha(1f);
+        }
+    }
+
+    private void startHoldAndFailsafeTimers() {
+        main.removeCallbacks(blockHoldRunnable);
+        main.removeCallbacks(blockFailsafeRunnable);
+        main.postDelayed(blockHoldRunnable, 1000L);
+        main.postDelayed(blockFailsafeRunnable, BLOCK_FAILSAFE_MS);
+    }
+
+    private int computeRemainingSeconds() {
+        long elapsed = SystemClock.elapsedRealtime() - holdStartMs;
+        long remaining = Math.max(0L, BLOCK_HOLD_MS - elapsed);
+        return (int) Math.min(5L, Math.max(1L, (remaining + 999L) / 1000L));
+    }
+
+    private void updateBlockCountdownText(int secLeft) {
+        String digits = LanguageManager.isBangla(appContext)
+                ? BengaliDateFormat.digits(appContext, String.valueOf(secLeft))
+                : String.valueOf(secLeft);
+        String text = LanguageManager.wrap(appContext).getString(R.string.stop_screen_countdown, digits);
+        if (fallbackView != null && fallbackCountdownTv != null) {
+            fallbackCountdownTv.setText(text);
+            fallbackCountdownTv.setVisibility(View.VISIBLE);
+        } else if (blockView != null) {
+            TextView countdown = blockView.findViewById(R.id.tvOverlayBlockCountdown);
+            if (countdown != null) {
+                countdown.setText(text);
+                countdown.setVisibility(View.VISIBLE);
+            }
+        }
     }
 
     private void postBlockAttached(Runnable attached) {
@@ -197,7 +308,7 @@ public final class OverlayManager {
         }
     }
 
-    private void showProgrammaticFallback(String name, String warning, Runnable attached) {
+    private void showProgrammaticFallback(String pkg, String name, String warning, Runnable attached, BlockDismissListener onDismissed) {
         try {
             ContextThemeWrapper themed = new ContextThemeWrapper(appContext, ThemePaletteManager.getSelectedThemeStyle(appContext));
             LinearLayout root = new LinearLayout(themed);
@@ -210,11 +321,22 @@ public final class OverlayManager {
             root.setPadding(pad, pad, pad, pad);
 
             TextView title = new TextView(themed);
-            title.setText(LanguageManager.text(appContext, "Blocked: " + name, name + " এখন Block করা") + "\n\n" + warning);
+            String body = warning != null && !warning.trim().isEmpty()
+                    ? warning
+                    : LanguageManager.text(appContext, "This app cannot be used during lockdown.", "Lockdown চলাকালীন এই App ওপেন করা যাবে না।");
+            title.setText(LanguageManager.text(appContext, "Blocked: " + name, name + " এখন Block করা") + "\n\n" + body);
             title.setTextColor(0xFFFFFFFF);
             title.setTextSize(19f);
             title.setGravity(Gravity.CENTER);
             root.addView(title);
+
+            TextView countdown = new TextView(themed);
+            countdown.setTextColor(0xFF94A3B8);
+            countdown.setTextSize(12f);
+            countdown.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
+            clp.topMargin = ThemePaletteManager.dpToPx(appContext, 12);
+            root.addView(countdown, clp);
 
             MaterialButton close = new MaterialButton(themed);
             close.setText(LanguageManager.text(appContext, "Close", "বন্ধ করো"));
@@ -228,9 +350,18 @@ public final class OverlayManager {
             WindowManager wm = appWm();
             wm.addView(root, overlayWindowParams(appWindowType()));
             fallbackView = root;
+            fallbackTitleTv = title;
+            fallbackCountdownTv = countdown;
             blockWm = wm;
             blockAttached = true;
-            DebugLog.add("OVERLAY programmatic fallback attached package=" + name
+            blockFadingOut = false;
+            heldPkg = pkg;
+            blockDismissListener = onDismissed;
+            holdStartMs = SystemClock.elapsedRealtime();
+            updateBlockCountdownText(5);
+            fadeInBlockView(root);
+            startHoldAndFailsafeTimers();
+            DebugLog.add("OVERLAY programmatic fallback attached package=" + name + " pkg=" + pkg
                     + " lockdown=" + (LockdownManager.isLockdownActive(appContext) ? "yes" : "no"));
             postBlockAttached(attached);
         } catch (Exception ex) {
@@ -239,9 +370,9 @@ public final class OverlayManager {
         }
     }
 
-    public void showGreylistExpiredOverlay(String name, String warning, Runnable attached) {
+    public void showGreylistExpiredOverlay(String pkg, String name, String warning, Runnable attached, BlockDismissListener onDismissed) {
         String label = LanguageManager.text(appContext, name + " (Time up)", name + " (টাইম শেষ)");
-        showBlacklistOverlay(label, warning, attached);
+        showBlacklistOverlay(pkg, label, warning, attached, onDismissed);
     }
 
     public void showDoomscrollOverlay(
@@ -603,77 +734,164 @@ public final class OverlayManager {
     }
 
     public void hideBlockOverlay() {
+        main.post(() -> hideBlockInternal(false, "soft"));
+    }
+
+    public void forceHideBlockOverlay(String reason) {
         final int gen = ++blockGen;
-        cancelDelayedBlockHide();
         cancelPendingBlockAttached();
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            hideBlockInternal(true, reason);
+            return;
+        }
         main.post(() -> {
             if (gen == blockGen) {
-                hideBlockInternal();
+                hideBlockInternal(true, reason);
             }
         });
     }
 
-    private void hideBlockInternal() {
+    public void forceHideBlockOverlayImmediate(String reason) {
+        ++blockGen;
         cancelPendingBlockAttached();
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            hideBlockInternalImmediate(reason);
+            return;
+        }
+        main.post(() -> hideBlockInternalImmediate(reason));
+    }
+
+    private boolean isHoldActive() {
+        return (blockAttached || fallbackView != null)
+                && !blockFadingOut
+                && holdStartMs > 0L
+                && (SystemClock.elapsedRealtime() - holdStartMs) < BLOCK_HOLD_MS;
+    }
+
+    private void hideBlockInternal(boolean force, String reason) {
+        if (!blockAttached && fallbackView == null) {
+            return;
+        }
+        if (!force && isHoldActive()) {
+            long rem = Math.max(0L, BLOCK_HOLD_MS - (SystemClock.elapsedRealtime() - holdStartMs));
+            DebugLog.add("OVERLAY soft_hide ignored reason=" + reason + " holdRemMs=" + rem + " pkg=" + heldPkg);
+            return;
+        }
+        cancelPendingBlockAttached();
+        main.removeCallbacks(blockHoldRunnable);
+        if (blockFadingOut) {
+            return;
+        }
+        BlockDismissListener listener = blockDismissListener;
+        if (listener != null) {
+            listener.onDismissed(reason);
+        }
+        View activeView = fallbackView != null ? fallbackView : blockView;
+        if (activeView != null && AnimUtils.areAnimationsEnabled(appContext)) {
+            blockFadingOut = true;
+            final int gen = blockGen;
+            activeView.animate().cancel();
+            activeView.animate()
+                    .alpha(0f)
+                    .setDuration(BLOCK_FADE_MS)
+                    .withEndAction(() -> {
+                        if (gen == blockGen || blockFadingOut) {
+                            removeBlockViewsNow(reason);
+                        }
+                    })
+                    .start();
+            DebugLog.add("OVERLAY hiding fade reason=" + reason + " pkg=" + heldPkg);
+        } else {
+            removeBlockViewsNow(reason);
+        }
+    }
+
+    private void hideBlockInternalImmediate(String reason) {
+        cancelPendingBlockAttached();
+        if (!blockAttached && fallbackView == null) {
+            main.removeCallbacks(blockHoldRunnable);
+            main.removeCallbacks(blockFailsafeRunnable);
+            return;
+        }
+        removeBlockViewsNow(reason);
+    }
+
+    private void removeBlockViewsNow(String reason) {
+        main.removeCallbacks(blockHoldRunnable);
+        main.removeCallbacks(blockFailsafeRunnable);
         if (fallbackView != null) {
+            fallbackView.animate().cancel();
             try {
                 if (blockWm != null) blockWm.removeViewImmediate(fallbackView);
             } catch (Exception ignored) { }
             fallbackView = null;
-            DebugLog.add("OVERLAY hidden source=fallback");
+            fallbackTitleTv = null;
+            fallbackCountdownTv = null;
+            DebugLog.add("OVERLAY hidden source=fallback reason=" + reason);
         }
         if (blockAttached && blockView != null) {
+            blockView.animate().cancel();
+            blockView.setAlpha(1f);
             try {
                 if (blockWm != null) blockWm.removeViewImmediate(blockView);
             } catch (Exception ignored) { }
             blockAttached = false;
-            DebugLog.add("OVERLAY hidden source=block");
+            DebugLog.add("OVERLAY hidden source=block reason=" + reason);
         }
+        blockAttached = false;
+        blockFadingOut = false;
         blockWm = null;
-    }
-
-    private void cancelDelayedBlockHide() {
-        if (delayedBlockHide != null) {
-            main.removeCallbacks(delayedBlockHide);
-            delayedBlockHide = null;
+        heldPkg = null;
+        holdStartMs = 0L;
+        BlockDismissListener listener = blockDismissListener;
+        blockDismissListener = null;
+        if (listener != null) {
+            listener.onDismissed(reason);
         }
     }
 
     public void cleanup() {
-        hideBlockOverlay();
+        cleanupImmediate();
+    }
+
+    public void cleanupImmediate() {
+        ++blockGen;
+        cancelPendingBlockAttached();
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            hideBlockInternalImmediate("cleanup");
+        } else {
+            main.post(() -> hideBlockInternalImmediate("cleanup"));
+        }
         hideDoomscrollOverlay();
         hideFloatingBubble();
     }
 
     private void closeBlockedApp() {
-        if (!blockAttached || delayedBlockHide != null) return;
-        boolean moved = false;
-        try {
-            if (service != null) moved = service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
-        } catch (Exception ignored) { }
-        if (!moved) {
+        if ((!blockAttached && fallbackView == null) || blockFadingOut) return;
+        AppMonitorService svc = AppMonitorService.getInstance();
+        String recentPkg = svc != null ? svc.getLastWindowEventPackage() : null;
+        boolean shouldGoHome = heldPkg != null && heldPkg.equals(recentPkg);
+        if (shouldGoHome) {
+            boolean moved = false;
+            AccessibilityService s = service != null ? service : svc;
             try {
-                Intent home = new Intent(Intent.ACTION_MAIN);
-                home.addCategory(Intent.CATEGORY_HOME);
-                home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                appContext.startActivity(home);
-                moved = true;
-            } catch (Exception ex) {
-                DebugLog.add("OVERLAY close-to-home failed exception=" + ex.getClass().getSimpleName());
-            }
-        }
-        if (moved) {
-            DebugLog.add("OVERLAY close requested; moved to launcher");
-            cancelDelayedBlockHide();
-            final int gen = blockGen;
-            delayedBlockHide = () -> {
-                if (gen == blockGen) {
-                    hideBlockInternal();
+                if (s != null) moved = s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
+            } catch (Exception ignored) { }
+            if (!moved) {
+                try {
+                    Intent home = new Intent(Intent.ACTION_MAIN);
+                    home.addCategory(Intent.CATEGORY_HOME);
+                    home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    appContext.startActivity(home);
+                    moved = true;
+                } catch (Exception ex) {
+                    DebugLog.add("OVERLAY close-to-home failed exception=" + ex.getClass().getSimpleName());
                 }
-            };
-            main.postDelayed(delayedBlockHide, 350L);
+            }
+            DebugLog.add("OVERLAY close requested recent=" + recentPkg + " home=" + moved);
         } else {
-            DebugLog.add("OVERLAY close could not open launcher");
+            DebugLog.add("OVERLAY close requested recent=" + recentPkg + " held=" + heldPkg + " home=skipped");
         }
+        forceHideBlockOverlay("close");
     }
 }

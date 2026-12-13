@@ -10,6 +10,7 @@ import android.os.Looper;
 
 import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.security.ParentControlManager;
+import com.sakib.portebo.service.AppMonitorService;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -195,6 +196,9 @@ public final class AppTierManager {
         dataVersion++;
         saveTiersDebounced(c);
         notifyListeners();
+        if (changed && c != null) {
+            AppMonitorService.onQuotaChanged(c, pkg);
+        }
     }
 
     public static synchronized void addApp(Context c, String pkg, String name) {

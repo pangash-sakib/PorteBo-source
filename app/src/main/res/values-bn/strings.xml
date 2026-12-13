@@ -39,6 +39,7 @@
     <string name="stop_screen_box_title">Lockdown চলছে</string>
     <string name="stop_screen_box_desc">Lockdown চলাকালীন এই App ব্যবহার করা যাবে না।</string>
     <string name="stop_screen_btn_close">বন্ধ করো</string>
+    <string name="stop_screen_countdown">%1$s সেকেন্ডে বন্ধ হবে</string>
 
     <string name="accessibility_desc">App বদলালে শনাক্ত করে Lockdown চালাতে Accessibility Service</string>
     <string name="update_check_failed_rate_limit">আপডেট চেক করা যায়নি: GitHub এখন রিকোয়েস্ট সীমিত করেছে, পরে আবার চেষ্টা করো।</string>
