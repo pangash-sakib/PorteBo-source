@@ -21,12 +21,12 @@
     <!-- Text Colors -->
     <color name="text_primary">#0F172A</color>
     <color name="text_secondary">#475569</color>
-    <color name="text_muted">#94A3B8</color>
+    <color name="text_muted">#5B6B82</color>
 
     <!-- Tier Indicators -->
-    <color name="tier_whitelist">#10B981</color>
-    <color name="tier_greylist">#F59E0B</color>
-    <color name="tier_blacklist">#EF4444</color>
+    <color name="tier_whitelist">#047857</color>
+    <color name="tier_greylist">#A84A09</color>
+    <color name="tier_blacklist">#C81E1E</color>
 
     <!-- AMOLED Pure Black -->
     <color name="bg_pure_black">#000000</color>
