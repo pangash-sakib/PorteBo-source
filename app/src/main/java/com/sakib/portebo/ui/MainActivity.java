@@ -539,28 +539,12 @@ public class MainActivity extends PaletteActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
 
-        LinearLayout headerRow = new LinearLayout(this);
-        headerRow.setOrientation(LinearLayout.HORIZONTAL);
-        headerRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        SuccessTickView tickView = new SuccessTickView(this);
-        int tickSize = ThemePaletteManager.dpToPx(this, 24);
-        LinearLayout.LayoutParams tickLp = new LinearLayout.LayoutParams(tickSize, tickSize);
-        tickLp.setMarginEnd(ThemePaletteManager.dpToPx(this, 10));
-        headerRow.addView(tickView, tickLp);
-
         TextView title = new TextView(this);
         title.setText(getString(R.string.whats_new_title, BengaliDateFormat.digits(this, cleanVersion)));
         title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         title.setTextSize(18f);
         title.setTypeface(null, Typeface.BOLD);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-        );
-        headerRow.addView(title, titleLp);
-        root.addView(headerRow);
+        root.addView(title);
 
         final int maxNotesHeightPx = ThemePaletteManager.dpToPx(this, 240);
         ScrollView notesScroll = new ScrollView(this) {
@@ -650,7 +634,6 @@ public class MainActivity extends PaletteActivity {
 
         ThemePaletteManager.styleDialog(dialog, this);
         dialog.show();
-        tickView.post(tickView::play);
         whatsNewDialog = dialog;
     }
 

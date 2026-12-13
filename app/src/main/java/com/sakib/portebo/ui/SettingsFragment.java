@@ -56,6 +56,7 @@ import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.CrashLogger;
 import com.sakib.portebo.util.NotificationMuteHelper;
+import com.sakib.portebo.util.SuccessSnackbar;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -415,15 +416,15 @@ public class SettingsFragment extends Fragment {
         }
         crashCopyBtn.setOnClickListener(v -> {
             String lastCrash = CrashLogger.getLastCrash(requireContext());
-            if (!TextUtils.isEmpty(lastCrash)) {
-                copyToClipboard("Last crash", lastCrash, getString(R.string.crash_toast_copied));
+            if (!TextUtils.isEmpty(lastCrash) && copyToClipboardSilent("Last crash", lastCrash)) {
+                AnimUtils.showButtonSuccess(crashCopyBtn, R.string.btn_copied);
             }
         });
         crashShareBtn.setOnClickListener(v -> shareLastCrash());
         crashClearBtn.setOnClickListener(v -> {
             CrashLogger.clear(requireContext());
             refreshLastCrashSection();
-            Toast.makeText(requireContext(), getString(R.string.crash_toast_cleared), Toast.LENGTH_SHORT).show();
+            AnimUtils.showButtonSuccess(crashClearBtn, R.string.btn_cleared);
         });
         devSimulateCrashBtn.setOnClickListener(v -> showSimulateCrashConfirmation());
         devLogoutBtn.setOnClickListener(v -> {
@@ -538,11 +539,17 @@ public class SettingsFragment extends Fragment {
                                 : getString(R.string.update_check_failed_connection);
                         Toast.makeText(requireContext(), failureMessage, Toast.LENGTH_LONG).show();
                     } else {
-                        Toast.makeText(
+                        String upToDateMsg = LanguageManager.text(
                                 requireContext(),
-                                LanguageManager.text(requireContext(), "You already have the latest version.", "তুমি লেটেস্ট Version ব্যবহার করছো।"),
-                                Toast.LENGTH_SHORT
-                        ).show();
+                                "You already have the latest version.",
+                                "তুমি লেটেস্ট Version ব্যবহার করছো।"
+                        );
+                        View anchor = getView();
+                        if (anchor != null) {
+                            SuccessSnackbar.show(anchor, upToDateMsg);
+                        } else {
+                            Toast.makeText(requireContext(), upToDateMsg, Toast.LENGTH_SHORT).show();
+                        }
                     }
                 }
             });
@@ -996,14 +1003,21 @@ public class SettingsFragment extends Fragment {
         copyToClipboard("Email", AppConfig.FEEDBACK_EMAIL, AppConfig.FEEDBACK_EMAIL + " copied.");
     }
 
-    private void copyToClipboard(String label, String value, String toastText) {
+    private boolean copyToClipboardSilent(String label, String value) {
         try {
             ClipboardManager c = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
             if (c != null) {
                 c.setPrimaryClip(ClipData.newPlainText(label, value));
-                Toast.makeText(requireContext(), toastText, Toast.LENGTH_SHORT).show();
+                return true;
             }
         } catch (Exception ignored) { }
+        return false;
+    }
+
+    private void copyToClipboard(String label, String value, String toastText) {
+        if (copyToClipboardSilent(label, value)) {
+            Toast.makeText(requireContext(), toastText, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void tapVersion() {
@@ -1270,7 +1284,7 @@ public class SettingsFragment extends Fragment {
             } catch (RuntimeException ex) {
                 cm.setPrimaryClip(ClipData.newPlainText("Debug log", trimTailToChars(currentText[0], 150_000)));
             }
-            Toast.makeText(requireContext(), R.string.debug_log_toast_copied, Toast.LENGTH_SHORT).show();
+            AnimUtils.showButtonSuccess(copy, R.string.btn_copied);
         });
 
         share.setOnClickListener(v -> shareDebugLog(currentText[0]));
@@ -1279,7 +1293,7 @@ public class SettingsFragment extends Fragment {
             DebugLog.clear(requireContext());
             scrolledToBottom[0] = false;
             render.run();
-            Toast.makeText(requireContext(), R.string.debug_log_toast_cleared, Toast.LENGTH_SHORT).show();
+            AnimUtils.showButtonSuccess(clear, R.string.btn_cleared);
         });
 
         render.run();

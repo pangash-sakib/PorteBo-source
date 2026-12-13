@@ -47,7 +47,7 @@ import com.sakib.portebo.ui.adapter.DailyRoutineAdapter;
 import com.sakib.portebo.ui.adapter.ExamAdapter;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
-import com.sakib.portebo.util.SuccessTickView;
+import com.sakib.portebo.util.SuccessSnackbar;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -116,9 +116,6 @@ public class RoutineFragment extends Fragment {
     private final RectF swipeBgRect = new RectF();
     private TextView noCancelTitle, noCancelDesc, dailyTitle, dailyDesc, quickTitle, quickDesc, examTitle, examDesc;
     private MaterialButton saveRoutineBtn, lock1hBtn, lock2hBtn, lock4hBtn, addExamBtn;
-    private SuccessTickView dailySaveTick, examSaveTick;
-    private final Runnable hideDailyTickRunnable = () -> hideSaveTick(dailySaveTick);
-    private final Runnable hideExamTickRunnable = () -> hideSaveTick(examSaveTick);
 
     @Nullable
     @Override
@@ -137,8 +134,6 @@ public class RoutineFragment extends Fragment {
         examTitle = rootView.findViewById(R.id.tvExamRoutineTitle);
         examDesc = rootView.findViewById(R.id.tvExamRoutineDesc);
         saveRoutineBtn = rootView.findViewById(R.id.btnSaveRoutine);
-        dailySaveTick = rootView.findViewById(R.id.viewDailySaveTick);
-        examSaveTick = rootView.findViewById(R.id.viewExamSaveTick);
         lock1hBtn = rootView.findViewById(R.id.btnLock1Hour);
         lock2hBtn = rootView.findViewById(R.id.btnLock2Hour);
         lock4hBtn = rootView.findViewById(R.id.btnLock4Hour);
@@ -305,15 +300,7 @@ public class RoutineFragment extends Fragment {
             } else {
                 snackText = LanguageManager.text(requireContext(), "Daily routine saved.", "Routine Save হয়েছে।");
             }
-            Snackbar snackbar = Snackbar.make(rootView, snackText, Snackbar.LENGTH_LONG);
-            if (getActivity() != null) {
-                View nav = getActivity().findViewById(R.id.floatingNavContainer);
-                if (nav != null) {
-                    snackbar.setAnchorView(nav);
-                }
-            }
-            snackbar.show();
-            showBriefSaveTick(dailySaveTick, hideDailyTickRunnable);
+            SuccessSnackbar.show(rootView, snackText);
         });
         addExamBtn.setOnClickListener(v -> showAdd());
         AnimUtils.attachPress(saveRoutineBtn, lock1hBtn, lock2hBtn, lock4hBtn, addExamBtn, start, end);
@@ -1074,7 +1061,7 @@ public class RoutineFragment extends Fragment {
             ExamItem created = new ExamItem(UUID.randomUUID().toString(), name, sDate, sTime, eDate, eTime, cbExamMode.isChecked(), tzId);
             applyExamListChange(ExamChangeType.SINGLE_ADD, created, exams.size(), null);
             dialog.dismiss();
-            showBriefSaveTick(examSaveTick, hideExamTickRunnable);
+            SuccessSnackbar.show(rootView, getString(R.string.scheduled_lockdown_saved));
         });
         ThemePaletteManager.styleDialog(dialog, requireContext());
         dialog.show();
@@ -1263,51 +1250,10 @@ public class RoutineFragment extends Fragment {
         super.onPause();
     }
 
-    private void showBriefSaveTick(@Nullable SuccessTickView tickView, Runnable hideRunnable) {
-        if (!isAdded() || tickView == null) return;
-        mainHandler.removeCallbacks(hideRunnable);
-        tickView.animate().cancel();
-        tickView.setAlpha(1f);
-        tickView.setVisibility(View.VISIBLE);
-        tickView.play();
-        mainHandler.postDelayed(hideRunnable, 1300L);
-    }
-
-    private void hideSaveTick(@Nullable SuccessTickView tickView) {
-        if (!isAdded() || tickView == null) return;
-        tickView.animate().cancel();
-        if (AnimUtils.areAnimationsEnabled(requireContext()) && tickView.isAttachedToWindow()) {
-            tickView.animate()
-                    .alpha(0f)
-                    .setDuration(180L)
-                    .setInterpolator(AnimUtils.DECELERATE)
-                    .withEndAction(() -> {
-                        tickView.setVisibility(View.GONE);
-                        tickView.setAlpha(1f);
-                        tickView.reset();
-                    })
-                    .start();
-        } else {
-            tickView.setVisibility(View.GONE);
-            tickView.setAlpha(1f);
-            tickView.reset();
-        }
-    }
-
     @Override
     public void onDestroyView() {
         dismissDeleteSnackbar();
         mainHandler.removeCallbacks(saveExamsRunnable);
-        mainHandler.removeCallbacks(hideDailyTickRunnable);
-        mainHandler.removeCallbacks(hideExamTickRunnable);
-        if (dailySaveTick != null) {
-            dailySaveTick.animate().cancel();
-            dailySaveTick.reset();
-        }
-        if (examSaveTick != null) {
-            examSaveTick.animate().cancel();
-            examSaveTick.reset();
-        }
         cancelScheduledExamRefresh();
         if (dailyAdapter != null) {
             dailyAdapter.endRunningAnimations();

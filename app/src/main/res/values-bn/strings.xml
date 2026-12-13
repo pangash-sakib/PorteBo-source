@@ -112,4 +112,9 @@
     <string name="setup_complete_message">App Tiers-এ গিয়ে কোন App-গুলো সীমিত করবে তা বেছে নাও</string>
     <string name="setup_complete_btn_open_tiers">App Tiers খোলো</string>
     <string name="setup_complete_btn_later">পরে</string>
+    <string name="btn_copied">কপি হয়েছে</string>
+    <string name="btn_cleared">মুছে গেছে</string>
+    <string name="scheduled_lockdown_saved">Scheduled Lockdown সেভ হয়েছে।</string>
+    <string name="tiers_picker_done_snackbar">App তালিকা আপডেট হয়েছে।</string>
+    <string name="a11y_success_tick_done">%1$s, সম্পন্ন</string>
 </resources>

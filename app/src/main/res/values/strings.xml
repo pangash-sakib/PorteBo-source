@@ -113,4 +113,9 @@
     <string name="setup_complete_message">Choose which apps to limit in App Tiers</string>
     <string name="setup_complete_btn_open_tiers">Open App Tiers</string>
     <string name="setup_complete_btn_later">Later</string>
+    <string name="btn_copied">Copied</string>
+    <string name="btn_cleared">Cleared</string>
+    <string name="scheduled_lockdown_saved">Scheduled lockdown saved.</string>
+    <string name="tiers_picker_done_snackbar">Apps updated.</string>
+    <string name="a11y_success_tick_done">%1$s, done</string>
 </resources>

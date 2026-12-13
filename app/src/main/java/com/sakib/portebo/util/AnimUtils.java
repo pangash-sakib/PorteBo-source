@@ -7,9 +7,16 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.transition.ChangeBounds;
+import android.transition.Fade;
+import android.transition.TransitionManager;
+import android.transition.TransitionSet;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -26,9 +33,12 @@ import android.view.animation.PathInterpolator;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.graphics.ColorUtils;
+import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
+import java.lang.ref.WeakReference;
 import java.util.WeakHashMap;
 
 public class AnimUtils {
@@ -43,6 +53,12 @@ public class AnimUtils {
     private static final WeakHashMap<ProgressBar, ObjectAnimator> PROGRESS_ANIMATORS = new WeakHashMap<>();
     private static final WeakHashMap<View, ObjectAnimator> SHAKE_ANIMATORS = new WeakHashMap<>();
     private static final WeakHashMap<View, ValueAnimator> SECTION_ANIMATORS = new WeakHashMap<>();
+    private static final WeakHashMap<MaterialButton, ButtonSuccessState> BUTTON_SUCCESS_STATES = new WeakHashMap<>();
+    private static final Handler BUTTON_SUCCESS_HANDLER = new Handler(Looper.getMainLooper());
+    private static final long BUTTON_SUCCESS_HOLD_MS = 400L;
+    private static final long BUTTON_SUCCESS_FADE_MS = 150L;
+    private static final long BUTTON_SUCCESS_STATIC_MS = 600L;
+    private static final long BUTTON_SUCCESS_TRANSITION_MS = 150L;
     private static final float PRESS_SCALE = 0.95f;
     private static final float DIALOG_ENTER_SCALE = 0.92f;
     private static final long PRESS_DOWN_MS = 100L;
@@ -658,6 +674,246 @@ public class AnimUtils {
         });
         SECTION_ANIMATORS.put(section, animator);
         animator.start();
+    }
+
+    public static void showButtonSuccess(@Nullable MaterialButton button, @StringRes int pressedLabel /* 0 keeps the label */) {
+        if (button == null) return;
+        Context context = button.getContext();
+        if (context == null) return;
+
+        ButtonSuccessState state = BUTTON_SUCCESS_STATES.get(button);
+        if (state == null) {
+            state = new ButtonSuccessState(button);
+            BUTTON_SUCCESS_STATES.put(button, state);
+        }
+
+        if (!state.active) {
+            state.originalIcon = button.getIcon();
+            state.originalIconGravity = button.getIconGravity();
+            state.originalIconTint = button.getIconTint();
+            state.originalIconSize = button.getIconSize();
+            state.originalIconPadding = button.getIconPadding();
+            state.originalText = button.getText();
+            state.originalContentDescription = button.getContentDescription();
+            state.active = true;
+            if (state.attachListener == null) {
+                final WeakReference<MaterialButton> ref = new WeakReference<>(button);
+                state.attachListener = new View.OnAttachStateChangeListener() {
+                    @Override
+                    public void onViewAttachedToWindow(View v) {}
+
+                    @Override
+                    public void onViewDetachedFromWindow(View v) {
+                        MaterialButton b = ref.get();
+                        if (b != null) {
+                            cancelButtonSuccess(b);
+                        }
+                    }
+                };
+                button.addOnAttachStateChangeListener(state.attachListener);
+            }
+        } else {
+            clearButtonSuccessTimers(state);
+        }
+
+        float density = button.getResources().getDisplayMetrics().density;
+        int iconSizePx = Math.round(16f * density);
+        int iconPaddingPx = Math.round(6f * density);
+        SuccessTickView.TickDrawable tick = new SuccessTickView.TickDrawable(context, iconSizePx);
+        state.tickDrawable = tick;
+
+        ColorStateList textTint = button.getTextColors();
+        if (textTint == null) {
+            textTint = ColorStateList.valueOf(button.getCurrentTextColor());
+        }
+        tick.setTintList(textTint);
+        tick.setAlpha(255);
+
+        CharSequence a11yText;
+        if (pressedLabel != 0) {
+            a11yText = context.getString(pressedLabel);
+        } else {
+            CharSequence base = state.originalText;
+            a11yText = TextUtils.isEmpty(base)
+                    ? context.getString(R.string.a11y_success_tick_done, "")
+                    : context.getString(R.string.a11y_success_tick_done, base);
+        }
+        button.setContentDescription(a11yText);
+        if (!TextUtils.isEmpty(a11yText)) {
+            button.announceForAccessibility(a11yText);
+        }
+
+        boolean canAnimate = areAnimationsEnabled(context) && button.isAttachedToWindow();
+        if (canAnimate) {
+            beginButtonLayoutTransition(button);
+        }
+
+        button.setIconSize(iconSizePx);
+        button.setIconPadding(iconPaddingPx);
+        button.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_END);
+        button.setIconTint(textTint);
+        button.setIcon(tick);
+        if (pressedLabel != 0) {
+            button.setText(pressedLabel);
+        }
+
+        final ButtonSuccessState activeState = state;
+        if (!areAnimationsEnabled(context)) {
+            tick.showCompleted();
+            Runnable restore = () -> {
+                MaterialButton b = activeState.buttonRef.get();
+                if (b != null && b.isAttachedToWindow() && activeState.active && activeState.tickDrawable == tick) {
+                    restoreButtonSuccess(b, activeState, false);
+                }
+            };
+            activeState.pendingRunnable = restore;
+            BUTTON_SUCCESS_HANDLER.postDelayed(restore, BUTTON_SUCCESS_STATIC_MS);
+            return;
+        }
+
+        tick.play(context, () -> {
+            MaterialButton b = activeState.buttonRef.get();
+            if (b == null || !b.isAttachedToWindow() || !activeState.active || activeState.tickDrawable != tick) {
+                return;
+            }
+            Runnable fadeOut = () -> {
+                MaterialButton target = activeState.buttonRef.get();
+                if (target == null || !target.isAttachedToWindow()
+                        || !activeState.active || activeState.tickDrawable != tick) {
+                    return;
+                }
+                ValueAnimator fade = ValueAnimator.ofInt(255, 0);
+                fade.setDuration(BUTTON_SUCCESS_FADE_MS);
+                fade.setInterpolator(DECELERATE);
+                fade.addUpdateListener(anim -> {
+                    MaterialButton btn = activeState.buttonRef.get();
+                    if (btn == null || !btn.isAttachedToWindow()
+                            || !activeState.active || activeState.tickDrawable != tick) {
+                        anim.cancel();
+                        return;
+                    }
+                    tick.setAlpha((int) anim.getAnimatedValue());
+                    btn.invalidate();
+                });
+                fade.addListener(new AnimatorListenerAdapter() {
+                    private boolean canceled = false;
+
+                    @Override
+                    public void onAnimationCancel(Animator animation) {
+                        canceled = true;
+                    }
+
+                    @Override
+                    public void onAnimationEnd(Animator animation) {
+                        if (activeState.fadeAnimator == animation) {
+                            activeState.fadeAnimator = null;
+                        }
+                        if (canceled) return;
+                        MaterialButton btn = activeState.buttonRef.get();
+                        if (btn != null && btn.isAttachedToWindow()
+                                && activeState.active && activeState.tickDrawable == tick) {
+                            restoreButtonSuccess(btn, activeState, areAnimationsEnabled(btn.getContext()));
+                        }
+                    }
+                });
+                activeState.fadeAnimator = fade;
+                fade.start();
+            };
+            activeState.pendingRunnable = fadeOut;
+            BUTTON_SUCCESS_HANDLER.postDelayed(fadeOut, BUTTON_SUCCESS_HOLD_MS);
+        });
+    }
+
+    private static void beginButtonLayoutTransition(MaterialButton button) {
+        if (!(button.getParent() instanceof ViewGroup) || !button.isLaidOut()) return;
+        ViewGroup parent = (ViewGroup) button.getParent();
+        TransitionManager.endTransitions(parent);
+        TransitionSet transition = new TransitionSet()
+                .setOrdering(TransitionSet.ORDERING_TOGETHER)
+                .addTransition(new ChangeBounds())
+                .addTransition(new Fade())
+                .setDuration(BUTTON_SUCCESS_TRANSITION_MS)
+                .setInterpolator(FAST_OUT_SLOW_IN);
+        TransitionManager.beginDelayedTransition(parent, transition);
+    }
+
+    private static void restoreButtonSuccess(MaterialButton button, ButtonSuccessState state, boolean animate) {
+        clearButtonSuccessTimers(state);
+        if (animate && button.isAttachedToWindow()) {
+            beginButtonLayoutTransition(button);
+        }
+        button.setIcon(state.originalIcon);
+        button.setIconGravity(state.originalIconGravity);
+        button.setIconTint(state.originalIconTint);
+        button.setIconSize(state.originalIconSize);
+        button.setIconPadding(state.originalIconPadding);
+        button.setText(state.originalText);
+        button.setContentDescription(state.originalContentDescription);
+        cleanupButtonSuccessState(button, state);
+    }
+
+    private static void cancelButtonSuccess(MaterialButton button) {
+        ButtonSuccessState state = BUTTON_SUCCESS_STATES.get(button);
+        if (state == null) return;
+        clearButtonSuccessTimers(state);
+        if (state.active) {
+            button.setIcon(state.originalIcon);
+            button.setIconGravity(state.originalIconGravity);
+            button.setIconTint(state.originalIconTint);
+            button.setIconSize(state.originalIconSize);
+            button.setIconPadding(state.originalIconPadding);
+            button.setText(state.originalText);
+            button.setContentDescription(state.originalContentDescription);
+        }
+        cleanupButtonSuccessState(button, state);
+    }
+
+    private static void clearButtonSuccessTimers(ButtonSuccessState state) {
+        if (state.pendingRunnable != null) {
+            BUTTON_SUCCESS_HANDLER.removeCallbacks(state.pendingRunnable);
+            state.pendingRunnable = null;
+        }
+        if (state.tickDrawable != null) {
+            state.tickDrawable.cancel();
+            state.tickDrawable = null;
+        }
+        if (state.fadeAnimator != null) {
+            state.fadeAnimator.cancel();
+            state.fadeAnimator = null;
+        }
+    }
+
+    private static void cleanupButtonSuccessState(MaterialButton button, ButtonSuccessState state) {
+        state.active = false;
+        if (state.attachListener != null) {
+            button.removeOnAttachStateChangeListener(state.attachListener);
+            state.attachListener = null;
+        }
+        state.originalIcon = null;
+        state.originalIconTint = null;
+        state.originalText = null;
+        state.originalContentDescription = null;
+        BUTTON_SUCCESS_STATES.remove(button);
+    }
+
+    private static final class ButtonSuccessState {
+        final WeakReference<MaterialButton> buttonRef;
+        @Nullable Drawable originalIcon;
+        int originalIconGravity;
+        @Nullable ColorStateList originalIconTint;
+        int originalIconSize;
+        int originalIconPadding;
+        @Nullable CharSequence originalText;
+        @Nullable CharSequence originalContentDescription;
+        boolean active = false;
+        @Nullable SuccessTickView.TickDrawable tickDrawable;
+        @Nullable ValueAnimator fadeAnimator;
+        @Nullable Runnable pendingRunnable;
+        @Nullable View.OnAttachStateChangeListener attachListener;
+
+        ButtonSuccessState(MaterialButton button) {
+            this.buttonRef = new WeakReference<>(button);
+        }
     }
 
     private static long clampDuration(long ms) {

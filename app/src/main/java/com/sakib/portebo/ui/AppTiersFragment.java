@@ -33,6 +33,7 @@ import com.sakib.portebo.ui.adapter.AppTierAdapter;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.IconCache;
+import com.sakib.portebo.util.SuccessSnackbar;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -338,10 +339,12 @@ public class AppTiersFragment extends Fragment {
         doneBtn.setText(LanguageManager.text(requireContext(), "Done", "হয়ে গেছে"));
         ThemePaletteManager.applyAccentBackground(doneBtn, 14);
 
+        final boolean[] addedAny = {false};
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
         AppPickerAdapter a = new AppPickerAdapter(requireContext(), (p, n) -> {
             if (!ParentControlManager.requireEditAccess(requireContext())) return;
             AppTierManager.addApp(requireContext(), p, n);
+            addedAny[0] = true;
             appliedDataVersion = AppTierManager.getDataVersion();
             adapter.updateData(AppTierManager.getAllApps());
             count();
@@ -363,7 +366,12 @@ public class AppTiersFragment extends Fragment {
 
         AlertDialog d = new AlertDialog.Builder(requireContext()).setView(v).create();
         AnimUtils.attachPress(doneBtn);
-        doneBtn.setOnClickListener(x -> d.dismiss());
+        doneBtn.setOnClickListener(x -> {
+            d.dismiss();
+            if (addedAny[0] && isAdded() && getView() != null) {
+                SuccessSnackbar.show(getView(), getString(R.string.tiers_picker_done_snackbar));
+            }
+        });
         ThemePaletteManager.styleDialog(d, requireContext());
         d.show();
     }
