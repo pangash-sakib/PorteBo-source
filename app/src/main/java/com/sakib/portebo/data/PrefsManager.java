@@ -303,4 +303,16 @@ public final class PrefsManager {
                     .apply();
         }
     }
+
+    public static boolean isSetupCompleteShown(Context context) {
+        init(context);
+        return prefs != null && prefs.getBoolean("setup_complete_shown", false);
+    }
+
+    public static void markSetupCompleteShown(Context context) {
+        init(context);
+        if (prefs != null && !prefs.getBoolean("setup_complete_shown", false)) {
+            prefs.edit().putBoolean("setup_complete_shown", true).apply();
+        }
+    }
 }

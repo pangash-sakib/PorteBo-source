@@ -109,4 +109,8 @@
     <string name="debug_log_toast_no_share_app">No app found to share logs.</string>
     <string name="debug_log_share_chooser_title">Share debug log</string>
     <string name="debug_log_share_subject">Porte Bo! Debug Log</string>
+    <string name="setup_complete_title">You\'re all set!</string>
+    <string name="setup_complete_message">Choose which apps to limit in App Tiers</string>
+    <string name="setup_complete_btn_open_tiers">Open App Tiers</string>
+    <string name="setup_complete_btn_later">Later</string>
 </resources>

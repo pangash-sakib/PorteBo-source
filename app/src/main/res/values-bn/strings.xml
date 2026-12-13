@@ -108,4 +108,8 @@
     <string name="debug_log_toast_no_share_app">শেয়ার করার জন্য কোনো অ্যাপ পাওয়া যায়নি।</string>
     <string name="debug_log_share_chooser_title">Debug লগ শেয়ার করো</string>
     <string name="debug_log_share_subject">Porte Bo! Debug লগ</string>
+    <string name="setup_complete_title">সব সেটআপ সম্পন্ন!</string>
+    <string name="setup_complete_message">App Tiers-এ গিয়ে কোন App-গুলো সীমিত করবে তা বেছে নাও</string>
+    <string name="setup_complete_btn_open_tiers">App Tiers খোলো</string>
+    <string name="setup_complete_btn_later">পরে</string>
 </resources>

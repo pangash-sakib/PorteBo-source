@@ -19,6 +19,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
@@ -52,6 +54,8 @@ import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
+import com.sakib.portebo.util.NotificationMuteHelper;
+import com.sakib.portebo.util.SuccessTickView;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -89,6 +93,8 @@ public class MainActivity extends PaletteActivity {
     private AlertDialog pendingInstallDialog;
     private AlertDialog whatsNewDialog;
     private AlertDialog tiersReminderDialog;
+    private AlertDialog setupCompleteDialog;
+    private boolean checkingSetupComplete = false;
 
     private final Handler badgeHandler = new Handler(Looper.getMainLooper());
     private final Handler guardianHandler = new Handler(Looper.getMainLooper());
@@ -467,7 +473,8 @@ public class MainActivity extends PaletteActivity {
         return (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing())
                 || (pendingInstallDialog != null && pendingInstallDialog.isShowing())
                 || (whatsNewDialog != null && whatsNewDialog.isShowing())
-                || (tiersReminderDialog != null && tiersReminderDialog.isShowing());
+                || (tiersReminderDialog != null && tiersReminderDialog.isShowing())
+                || (setupCompleteDialog != null && setupCompleteDialog.isShowing());
     }
 
     private void maybeShowStartupModals() {
@@ -480,6 +487,10 @@ public class MainActivity extends PaletteActivity {
         }
         startupModalsChecked = true;
         if (maybeShowWhatsNewModal()) {
+            return;
+        }
+        if (!PrefsManager.isSetupCompleteShown(this)) {
+            maybeCheckSetupCompleteDialog(true);
             return;
         }
         maybeCheckTiersReminder();
@@ -528,12 +539,28 @@ public class MainActivity extends PaletteActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
 
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        SuccessTickView tickView = new SuccessTickView(this);
+        int tickSize = ThemePaletteManager.dpToPx(this, 24);
+        LinearLayout.LayoutParams tickLp = new LinearLayout.LayoutParams(tickSize, tickSize);
+        tickLp.setMarginEnd(ThemePaletteManager.dpToPx(this, 10));
+        headerRow.addView(tickView, tickLp);
+
         TextView title = new TextView(this);
         title.setText(getString(R.string.whats_new_title, BengaliDateFormat.digits(this, cleanVersion)));
         title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         title.setTextSize(18f);
         title.setTypeface(null, Typeface.BOLD);
-        root.addView(title);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+        );
+        headerRow.addView(title, titleLp);
+        root.addView(headerRow);
 
         final int maxNotesHeightPx = ThemePaletteManager.dpToPx(this, 240);
         ScrollView notesScroll = new ScrollView(this) {
@@ -595,6 +622,7 @@ public class MainActivity extends PaletteActivity {
         gotItBtn.setOnClickListener(v -> {
             dialog.dismiss();
             whatsNewDialog = null;
+            maybeCheckSetupCompleteDialog(false);
         });
 
         seeAllBtn.setOnClickListener(v -> {
@@ -610,7 +638,10 @@ public class MainActivity extends PaletteActivity {
             }
         });
 
-        dialog.setOnCancelListener(d -> whatsNewDialog = null);
+        dialog.setOnCancelListener(d -> {
+            whatsNewDialog = null;
+            maybeCheckSetupCompleteDialog(false);
+        });
         dialog.setOnDismissListener(d -> {
             if (whatsNewDialog == dialog) {
                 whatsNewDialog = null;
@@ -619,7 +650,131 @@ public class MainActivity extends PaletteActivity {
 
         ThemePaletteManager.styleDialog(dialog, this);
         dialog.show();
+        tickView.post(tickView::play);
         whatsNewDialog = dialog;
+    }
+
+    private void maybeCheckSetupCompleteDialog(boolean fallbackToTiersReminder) {
+        if (checkingSetupComplete || isFinishing() || isDestroyed()
+                || awaitingNotificationPermission || isAnyStartupDialogShowing()
+                || PrefsManager.isSetupCompleteShown(this)) {
+            return;
+        }
+        if (getSupportFragmentManager().isStateSaved()) {
+            return;
+        }
+        checkingSetupComplete = true;
+        final Context appCtx = getApplicationContext();
+        IO_EXEC.execute(() -> {
+            boolean allEnabled = SettingsFragment.isAccessibilityEnabled(appCtx)
+                    && Settings.canDrawOverlays(appCtx)
+                    && NotificationMuteHelper.isNotificationAccessGranted(appCtx);
+            badgeHandler.post(() -> {
+                checkingSetupComplete = false;
+                if (isFinishing() || isDestroyed() || awaitingNotificationPermission
+                        || isAnyStartupDialogShowing() || getSupportFragmentManager().isStateSaved()
+                        || PrefsManager.isSetupCompleteShown(MainActivity.this)) {
+                    return;
+                }
+                if (allEnabled) {
+                    showSetupCompleteDialog();
+                } else if (fallbackToTiersReminder) {
+                    maybeCheckTiersReminder();
+                }
+            });
+        });
+    }
+
+    private void showSetupCompleteDialog() {
+        if (isFinishing() || isDestroyed() || isAnyStartupDialogShowing()
+                || PrefsManager.isSetupCompleteShown(this)) {
+            return;
+        }
+
+        int pad = ThemePaletteManager.dpToPx(this, 20);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(pad, pad, pad, pad);
+
+        SuccessTickView tickView = new SuccessTickView(this);
+        int tickSize = ThemePaletteManager.dpToPx(this, 48);
+        LinearLayout.LayoutParams tickLp = new LinearLayout.LayoutParams(tickSize, tickSize);
+        tickLp.bottomMargin = ThemePaletteManager.dpToPx(this, 14);
+        root.addView(tickView, tickLp);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.setup_complete_title);
+        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        title.setTextSize(18f);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title);
+
+        TextView message = new TextView(this);
+        message.setText(R.string.setup_complete_message);
+        message.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        message.setTextSize(13f);
+        message.setLineSpacing(0f, 1.25f);
+        message.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        msgLp.topMargin = ThemePaletteManager.dpToPx(this, 8);
+        root.addView(message, msgLp);
+
+        MaterialButton openTiersBtn = new MaterialButton(this);
+        openTiersBtn.setAllCaps(false);
+        openTiersBtn.setText(R.string.setup_complete_btn_open_tiers);
+        openTiersBtn.setTextColor(Color.WHITE);
+        ThemePaletteManager.applyAccentBackground(openTiersBtn, 14);
+        LinearLayout.LayoutParams openLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(this, 44)
+        );
+        openLp.topMargin = ThemePaletteManager.dpToPx(this, 18);
+        root.addView(openTiersBtn, openLp);
+
+        MaterialButton laterBtn = new MaterialButton(this);
+        laterBtn.setAllCaps(false);
+        laterBtn.setText(R.string.setup_complete_btn_later);
+        ThemePaletteManager.applyNeutralOutline(laterBtn, 14);
+        AnimUtils.attachPress(openTiersBtn, laterBtn);
+        LinearLayout.LayoutParams laterLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(this, 42)
+        );
+        laterLp.topMargin = ThemePaletteManager.dpToPx(this, 10);
+        root.addView(laterBtn, laterLp);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setView(root)
+                .create();
+
+        openTiersBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            setupCompleteDialog = null;
+            switchFragment(1);
+        });
+
+        laterBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            setupCompleteDialog = null;
+        });
+
+        dialog.setOnCancelListener(d -> setupCompleteDialog = null);
+        dialog.setOnDismissListener(d -> {
+            if (setupCompleteDialog == dialog) {
+                setupCompleteDialog = null;
+            }
+        });
+
+        ThemePaletteManager.styleDialog(dialog, this);
+        PrefsManager.markSetupCompleteShown(this);
+        dialog.show();
+        tickView.post(tickView::play);
+        setupCompleteDialog = dialog;
     }
 
     private void maybeCheckTiersReminder() {
@@ -1192,6 +1347,7 @@ public class MainActivity extends PaletteActivity {
         }
         refreshGuardianGates();
         checkPendingUpdateInstall();
+        maybeCheckSetupCompleteDialog(false);
     }
 
     @Override
@@ -1241,6 +1397,10 @@ public class MainActivity extends PaletteActivity {
             tiersReminderDialog.dismiss();
         }
         tiersReminderDialog = null;
+        if (setupCompleteDialog != null && setupCompleteDialog.isShowing()) {
+            setupCompleteDialog.dismiss();
+        }
+        setupCompleteDialog = null;
         if (navItemsView != null && pendingIndicatorRunnable != null) {
             navItemsView.removeCallbacks(pendingIndicatorRunnable);
             pendingIndicatorRunnable = null;
