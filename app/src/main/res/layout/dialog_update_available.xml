@@ -18,7 +18,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="New version available"
+            android:text="@string/update_dialog_title"
             android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />
@@ -29,7 +29,7 @@
             android:layout_height="wrap_content"
             android:paddingHorizontal="10dp"
             android:paddingVertical="4dp"
-            android:text="v1.8.0"
+            android:text="@string/update_version_placeholder"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -39,7 +39,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Current version: 1.7.1"
+        android:text="@string/update_current_version_placeholder"
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 
@@ -60,7 +60,7 @@
                 android:id="@+id/tvUpdateNotesLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Release notes"
+                android:text="@string/update_release_notes_label"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -110,7 +110,7 @@
             android:layout_weight="1"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:text="Later"
+            android:text="@string/tiers_reminder_btn_later"
             android:textAllCaps="false"
             android:textColor="@color/text_primary"
             android:textStyle="bold"
@@ -125,7 +125,7 @@
             android:layout_weight="1.3"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:text="Download &amp; install"
+            android:text="@string/update_btn_download_install"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textStyle="bold"

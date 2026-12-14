@@ -205,4 +205,37 @@
     <string name="quota_editor_hint">Set app daily quota between 1 and 180 minutes.</string>
     <!-- FIX25 -->
     <string name="quota_editor_daily_quota_hint">Daily quota</string>
+
+    <!-- FIX25 -->
+    <string name="time_picker_title">Select time</string>
+    <!-- FIX25 -->
+    <string name="time_picker_type">Type</string>
+    <!-- FIX25 -->
+    <string name="time_picker_minute_hint">MM</string>
+    <!-- FIX25 -->
+    <string name="btn_ok">OK</string>
+    <!-- FIX25 -->
+    <string name="update_dialog_title">New version available</string>
+    <!-- FIX25 -->
+    <string name="update_version_placeholder">v1.8.0</string>
+    <!-- FIX25 -->
+    <string name="update_current_version_placeholder">Current version: 1.7.1</string>
+    <!-- FIX25 -->
+    <string name="update_release_notes_label">Release notes</string>
+    <!-- FIX25 -->
+    <string name="update_btn_download_install">Download &amp; install</string>
+    <!-- FIX25 -->
+    <string name="app_tiers_title">Manage app rules</string>
+    <!-- FIX25 -->
+    <string name="tier_filter_all">All</string>
+    <!-- FIX25 -->
+    <string name="tier_filter_open">Open</string>
+    <!-- FIX25 -->
+    <string name="tier_filter_timer">Timer</string>
+    <!-- FIX25 -->
+    <string name="tier_filter_block">Block</string>
+    <!-- FIX25 -->
+    <string name="app_tiers_search_hint">Search apps</string>
+    <!-- FIX25 -->
+    <string name="app_tiers_add_app">Add app</string>
 </resources>
