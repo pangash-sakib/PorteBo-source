@@ -14,7 +14,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="12dp"
-        android:text="Set app daily quota between 1 and 180 minutes."
+        android:text="@string/quota_editor_hint"
         android:textColor="@color/text_secondary"
         android:textSize="13sp" />
 
@@ -22,7 +22,7 @@
         android:id="@+id/tilQuotaMinutes"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="Daily quota"
+        android:hint="@string/quota_editor_daily_quota_hint"
         app:boxBackgroundColor="@color/bg_input"
         app:boxBackgroundMode="outline"
         app:boxCornerRadiusBottomEnd="14dp"

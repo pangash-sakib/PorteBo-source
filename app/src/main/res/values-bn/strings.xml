@@ -188,4 +188,21 @@
     <string name="exam_preset_7d">৭ দিন</string>
     <!-- FIX25 -->
     <string name="btn_save_scheduled_lockdown">Scheduled Lockdown Save করো</string>
+
+    <!-- FIX25 -->
+    <string name="feedback_dialog_subtitle">Developer-এর সাথে কীভাবে যোগাযোগ করতে চাও তা বেছে নাও।</string>
+    <!-- FIX25 -->
+    <string name="feedback_method_messenger">মেসেঞ্জার (Messenger)</string>
+    <!-- FIX25 -->
+    <string name="feedback_method_instagram">ইনস্টাগ্রাম (Instagram)</string>
+    <!-- FIX25 -->
+    <string name="feedback_method_email">ইমেইল (Email)</string>
+    <!-- FIX25 -->
+    <string name="guardian_change_pin">PIN বদলাও</string>
+    <!-- FIX25 -->
+    <string name="guardian_lock_now">এখনই লক করো</string>
+    <!-- FIX25 -->
+    <string name="quota_editor_hint">১ থেকে ১৮০ মিনিটের মধ্যে অ্যাপের কোটা ঠিক করো।</string>
+    <!-- FIX25 -->
+    <string name="quota_editor_daily_quota_hint">ডেইলি কোটা</string>
 </resources>

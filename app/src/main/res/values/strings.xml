@@ -189,4 +189,20 @@
     <string name="exam_preset_7d">7d</string>
     <!-- FIX25 -->
     <string name="btn_save_scheduled_lockdown">Save scheduled lockdown</string>
+    <!-- FIX25 -->
+    <string name="feedback_dialog_subtitle">Choose how you would like to reach the developer.</string>
+    <!-- FIX25 -->
+    <string name="feedback_method_messenger">Messenger</string>
+    <!-- FIX25 -->
+    <string name="feedback_method_instagram">Instagram</string>
+    <!-- FIX25 -->
+    <string name="feedback_method_email">Email</string>
+    <!-- FIX25 -->
+    <string name="guardian_change_pin">Change PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_lock_now">Lock now</string>
+    <!-- FIX25 -->
+    <string name="quota_editor_hint">Set app daily quota between 1 and 180 minutes.</string>
+    <!-- FIX25 -->
+    <string name="quota_editor_daily_quota_hint">Daily quota</string>
 </resources>
