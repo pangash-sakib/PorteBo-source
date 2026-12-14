@@ -118,4 +118,75 @@
     <string name="scheduled_lockdown_saved">Scheduled lockdown saved.</string>
     <string name="tiers_picker_done_snackbar">Apps updated.</string>
     <string name="a11y_success_tick_done">%1$s, done</string>
+
+    <!-- FIX25 -->
+    <string name="picker_title">Choose app (add to Greylist)</string>
+    <!-- FIX25 -->
+    <string name="picker_search_hint">Search installed apps…</string>
+    <!-- FIX25 -->
+    <string name="btn_done">Done</string>
+    <!-- FIX25 -->
+    <string name="color_picker_title">Choose app color</string>
+    <!-- FIX25 -->
+    <string name="color_picker_subtitle">Pick any custom single color or gradient style</string>
+    <!-- FIX25 -->
+    <string name="color_picker_preview_label">Color Preview</string>
+    <!-- FIX25 -->
+    <string name="color_picker_hex_placeholder">#E50914</string>
+    <!-- FIX25 -->
+    <string name="color_picker_tab_single">Single Color</string>
+    <!-- FIX25 -->
+    <string name="color_picker_tab_gradient">Gradient</string>
+    <!-- FIX25 -->
+    <string name="color_picker_build_gradient">Build custom gradient</string>
+    <!-- FIX25 -->
+    <string name="color_picker_swap_gradient">⇄ Swap</string>
+    <!-- FIX25 -->
+    <string name="color_picker_stop_start">Color 1 (Start)</string>
+    <!-- FIX25 -->
+    <string name="color_picker_stop_end">Color 2 (End)</string>
+    <!-- FIX25 -->
+    <string name="color_picker_dir_diagonal">↘ Diagonal</string>
+    <!-- FIX25 -->
+    <string name="color_picker_dir_horizontal">→ Horizontal</string>
+    <!-- FIX25 -->
+    <string name="color_picker_dir_vertical">↓ Vertical</string>
+    <!-- FIX25 -->
+    <string name="color_picker_quick_presets">Quick presets:</string>
+    <!-- FIX25 -->
+    <string name="color_picker_custom_mixer">Custom color mixer</string>
+    <!-- FIX25 -->
+    <string name="color_picker_hue">Hue</string>
+    <!-- FIX25 -->
+    <string name="color_picker_sat">Sat</string>
+    <!-- FIX25 -->
+    <string name="color_picker_bri">Bri</string>
+    <!-- FIX25 -->
+    <string name="btn_apply">Apply</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_subtitle">Set exact start and end date &amp; time.</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_title_hint">Title (e.g. Deep Work or Physics Exam)</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_starts">Starts</string>
+    <!-- FIX25 -->
+    <string name="date_format_placeholder">YYYY-MM-DD</string>
+    <!-- FIX25 -->
+    <string name="time_hint_6pm">6:00 PM</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_ends">Ends</string>
+    <!-- FIX25 -->
+    <string name="time_hint_10pm">10:00 PM</string>
+    <!-- FIX25 -->
+    <string name="exam_mode_label">Exam Mode</string>
+    <!-- FIX25 -->
+    <string name="exam_mode_desc">Auto-fills End Date to an exam countdown</string>
+    <!-- FIX25 -->
+    <string name="exam_preset_1d">1d</string>
+    <!-- FIX25 -->
+    <string name="exam_preset_3d">3d</string>
+    <!-- FIX25 -->
+    <string name="exam_preset_7d">7d</string>
+    <!-- FIX25 -->
+    <string name="btn_save_scheduled_lockdown">Save scheduled lockdown</string>
 </resources>

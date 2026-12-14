@@ -117,4 +117,75 @@
     <string name="scheduled_lockdown_saved">Scheduled Lockdown সেভ হয়েছে।</string>
     <string name="tiers_picker_done_snackbar">App তালিকা আপডেট হয়েছে।</string>
     <string name="a11y_success_tick_done">%1$s, সম্পন্ন</string>
+
+    <!-- FIX25 -->
+    <string name="picker_title">অ্যাপ বেছে নাও (Greylist-এ যোগ)</string>
+    <!-- FIX25 -->
+    <string name="picker_search_hint">অ্যাপ খুঁজো…</string>
+    <!-- FIX25 -->
+    <string name="btn_done">হয়ে গেছে</string>
+    <!-- FIX25 -->
+    <string name="color_picker_title">App-এর Color বেছে নাও</string>
+    <!-- FIX25 -->
+    <string name="color_picker_subtitle">একটা Color অথবা Gradient সিলেক্ট করো</string>
+    <!-- FIX25 -->
+    <string name="color_picker_preview_label">Color প্রিভিউ</string>
+    <!-- FIX25 -->
+    <string name="color_picker_hex_placeholder">#E50914</string>
+    <!-- FIX25 -->
+    <string name="color_picker_tab_single">Single Color</string>
+    <!-- FIX25 -->
+    <string name="color_picker_tab_gradient">Gradient</string>
+    <!-- FIX25 -->
+    <string name="color_picker_build_gradient">নিজের Gradient বানাও</string>
+    <!-- FIX25 -->
+    <string name="color_picker_swap_gradient">⇄ বদলাও</string>
+    <!-- FIX25 -->
+    <string name="color_picker_stop_start">Color 1 (শুরু)</string>
+    <!-- FIX25 -->
+    <string name="color_picker_stop_end">Color 2 (শেষ)</string>
+    <!-- FIX25 -->
+    <string name="color_picker_dir_diagonal">↘ কোণাকুণি</string>
+    <!-- FIX25 -->
+    <string name="color_picker_dir_horizontal">→ পাশাপাশি</string>
+    <!-- FIX25 -->
+    <string name="color_picker_dir_vertical">↓ লম্বালম্বি</string>
+    <!-- FIX25 -->
+    <string name="color_picker_quick_presets">Preset কালার:</string>
+    <!-- FIX25 -->
+    <string name="color_picker_custom_mixer">নিজের মতো Color বানাও</string>
+    <!-- FIX25 -->
+    <string name="color_picker_hue">রঙ</string>
+    <!-- FIX25 -->
+    <string name="color_picker_sat">গাঢ়</string>
+    <!-- FIX25 -->
+    <string name="color_picker_bri">আলো</string>
+    <!-- FIX25 -->
+    <string name="btn_apply">Apply করো</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_subtitle">Start ও End তারিখ এবং সময় সেট করো।</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_title_hint">নাম দাও (যেমন: Deep Work বা Physics Exam)</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_starts">শুরু (Start Date &amp; Time)</string>
+    <!-- FIX25 -->
+    <string name="date_format_placeholder">YYYY-MM-DD</string>
+    <!-- FIX25 -->
+    <string name="time_hint_6pm">৬:০০ PM</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_ends">শেষ (End Date &amp; Time)</string>
+    <!-- FIX25 -->
+    <string name="time_hint_10pm">১০:০০ PM</string>
+    <!-- FIX25 -->
+    <string name="exam_mode_label">Exam Mode</string>
+    <!-- FIX25 -->
+    <string name="exam_mode_desc">End Date স্বয়ংক্রিয়ভাবে Exam কাউন্টডাউনে সেট হবে</string>
+    <!-- FIX25 -->
+    <string name="exam_preset_1d">১ দিন</string>
+    <!-- FIX25 -->
+    <string name="exam_preset_3d">৩ দিন</string>
+    <!-- FIX25 -->
+    <string name="exam_preset_7d">৭ দিন</string>
+    <!-- FIX25 -->
+    <string name="btn_save_scheduled_lockdown">Scheduled Lockdown Save করো</string>
 </resources>
