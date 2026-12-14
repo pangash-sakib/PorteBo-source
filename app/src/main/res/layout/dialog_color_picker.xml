@@ -9,7 +9,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="18dp">
+        android:padding="@dimen/padding_dialog_18">
 
         <TextView
             android:id="@+id/tvColorPickerTitle"
@@ -69,7 +69,7 @@
             android:layout_marginTop="12dp"
             android:background="@drawable/bg_pill_toggle"
             android:orientation="horizontal"
-            android:padding="4dp">
+            android:padding="@dimen/padding_pill_4">
 
             <TextView
                 android:id="@+id/tabSingleColor"
@@ -119,7 +119,7 @@
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_pill_toggle"
                 android:orientation="vertical"
-                android:padding="12dp">
+                android:padding="@dimen/padding_pill_12">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -141,7 +141,7 @@
                         android:id="@+id/btnSwapGradient"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_card_surface"
+                        android:background="@drawable/bg_pill_inner_surface"
                         android:clickable="true"
                         android:focusable="true"
                         android:paddingLeft="10dp"
@@ -318,7 +318,7 @@
             android:layout_marginTop="10dp"
             android:background="@drawable/bg_pill_toggle"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:padding="@dimen/padding_pill_12">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -340,7 +340,7 @@
                     android:id="@+id/etCustomHex"
                     android:layout_width="96dp"
                     android:layout_height="34dp"
-                    android:background="@drawable/bg_card_surface"
+                    android:background="@drawable/bg_pill_inner_surface"
                     android:fontFamily="monospace"
                     android:gravity="center"
                     android:hint="#E50914"
@@ -526,7 +526,7 @@
                 android:textColor="@color/text_primary"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                app:cornerRadius="14dp"
+                app:cornerRadius="@dimen/radius_dialog_inner_18"
                 app:strokeColor="@color/border_card"
                 app:strokeWidth="1dp" />
 
@@ -545,7 +545,7 @@
                 android:textSize="13sp"
                 android:textStyle="bold"
                 app:backgroundTint="@null"
-                app:cornerRadius="14dp" />
+                app:cornerRadius="@dimen/radius_dialog_inner_18" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

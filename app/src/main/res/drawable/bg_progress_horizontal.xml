@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/radius_progress_outer" />
+            <solid android:color="@color/border_card" />
+        </shape>
+    </item>
+    <item
+        android:id="@android:id/progress"
+        android:bottom="@dimen/padding_progress_track"
+        android:left="@dimen/padding_progress_track"
+        android:right="@dimen/padding_progress_track"
+        android:top="@dimen/padding_progress_track">
+        <scale android:scaleWidth="100%">
+            <shape android:shape="rectangle">
+                <corners android:radius="@dimen/radius_progress_inner" />
+                <solid android:color="@android:color/white" />
+            </shape>
+        </scale>
+    </item>
+</layer-list>

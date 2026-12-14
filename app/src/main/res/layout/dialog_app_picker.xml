@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_dialog_rounded"
     android:orientation="vertical"
-    android:padding="18dp">
+    android:padding="@dimen/padding_dialog_18">
 
     <TextView
         android:id="@+id/tvPickerTitle"
@@ -52,5 +52,5 @@
         android:textSize="13sp"
         android:textStyle="bold"
         app:backgroundTint="@null"
-        app:cornerRadius="14dp" />
+        app:cornerRadius="@dimen/radius_dialog_inner_18" />
 </LinearLayout>

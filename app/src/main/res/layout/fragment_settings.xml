@@ -139,7 +139,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             app:cardBackgroundColor="@color/bg_card"
-            app:cardCornerRadius="20dp"
+            app:cardCornerRadius="@dimen/radius_card"
             app:cardElevation="0dp"
             app:strokeColor="@color/border_card"
             app:strokeWidth="1dp">
@@ -148,7 +148,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="@dimen/padding_card_16">
 
                 <TextView
                     android:id="@+id/tvSettingsLanguageTitle"
@@ -188,7 +188,7 @@
                         android:textSize="13sp"
                         android:textStyle="bold"
                         app:backgroundTint="@null"
-                        app:cornerRadius="14dp" />
+                        app:cornerRadius="@dimen/radius_card_inner_16" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnLanguageBangla"
@@ -204,7 +204,7 @@
                         android:textSize="13sp"
                         android:textStyle="bold"
                         app:backgroundTint="@null"
-                        app:cornerRadius="14dp" />
+                        app:cornerRadius="@dimen/radius_card_inner_16" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -215,7 +215,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             app:cardBackgroundColor="@color/bg_card"
-            app:cardCornerRadius="20dp"
+            app:cardCornerRadius="@dimen/radius_card"
             app:cardElevation="0dp"
             app:strokeColor="@color/border_card"
             app:strokeWidth="1dp">
@@ -224,7 +224,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="@dimen/padding_card_16">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -277,7 +277,7 @@
                     android:textAllCaps="false"
                     android:textSize="13sp"
                     android:textStyle="bold"
-                    app:cornerRadius="14dp"
+                    app:cornerRadius="@dimen/radius_card_inner_16"
                     app:strokeWidth="1dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -343,7 +343,7 @@
                     android:background="@drawable/bg_pill_toggle"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="12dp">
+                    android:padding="@dimen/padding_pill_12">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -385,7 +385,7 @@
                         android:textSize="11sp"
                         android:textStyle="bold"
                         app:backgroundTint="@null"
-                        app:cornerRadius="10dp" />
+                        app:cornerRadius="@dimen/radius_pill_inner_12" />
                 </LinearLayout>
 
                 <!-- Row 2: Overlay -->
@@ -396,7 +396,7 @@
                     android:background="@drawable/bg_pill_toggle"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="12dp">
+                    android:padding="@dimen/padding_pill_12">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -438,7 +438,7 @@
                         android:textSize="11sp"
                         android:textStyle="bold"
                         app:backgroundTint="@null"
-                        app:cornerRadius="10dp" />
+                        app:cornerRadius="@dimen/radius_pill_inner_12" />
                 </LinearLayout>
 
                 <!-- Row 3: Mute notifications -->
@@ -449,7 +449,7 @@
                     android:background="@drawable/bg_pill_toggle"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="12dp">
+                    android:padding="@dimen/padding_pill_12">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -492,7 +492,7 @@
                         android:textSize="11sp"
                         android:textStyle="bold"
                         app:backgroundTint="@null"
-                        app:cornerRadius="10dp" />
+                        app:cornerRadius="@dimen/radius_pill_inner_12" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -503,7 +503,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             app:cardBackgroundColor="@color/bg_card"
-            app:cardCornerRadius="20dp"
+            app:cardCornerRadius="@dimen/radius_card"
             app:cardElevation="0dp"
             app:strokeColor="@color/border_card"
             app:strokeWidth="1dp">
@@ -585,9 +585,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:paddingLeft="16dp"
-                    android:paddingRight="16dp"
-                    android:paddingBottom="16dp"
+                    android:paddingLeft="@dimen/padding_card_16"
+                    android:paddingRight="@dimen/padding_card_16"
+                    android:paddingBottom="@dimen/padding_card_16"
                     android:visibility="gone">
 
                     <View
@@ -681,7 +681,7 @@
                         android:textSize="12sp"
                         android:textStyle="bold"
                         app:backgroundTint="@null"
-                        app:cornerRadius="12dp" />
+                        app:cornerRadius="@dimen/radius_card_inner_16" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -694,7 +694,7 @@
             android:layout_marginTop="14dp"
             android:visibility="gone"
             app:cardBackgroundColor="@color/bg_card"
-            app:cardCornerRadius="20dp"
+            app:cardCornerRadius="@dimen/radius_card"
             app:cardElevation="0dp"
             app:strokeColor="@color/border_card"
             app:strokeWidth="1dp">
@@ -703,7 +703,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="@dimen/padding_card_16">
 
                 <TextView
                     android:id="@+id/tvDevToolsTitle"
@@ -727,7 +727,7 @@
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold"
-                    app:cornerRadius="14dp"
+                    app:cornerRadius="@dimen/radius_card_inner_16"
                     app:strokeColor="@color/border_card"
                     app:strokeWidth="1dp" />
 
@@ -746,7 +746,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     app:cardBackgroundColor="@color/bg_card_subtle"
-                    app:cardCornerRadius="14dp"
+                    app:cardCornerRadius="@dimen/radius_card_inner_16"
                     app:cardElevation="0dp"
                     app:strokeColor="@color/border_card"
                     app:strokeWidth="1dp">
@@ -797,7 +797,7 @@
                         android:textSize="12sp"
                         android:textStyle="bold"
                         app:backgroundTint="@null"
-                        app:cornerRadius="12dp" />
+                        app:cornerRadius="@dimen/radius_card_inner_16" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCrashShare"
@@ -818,7 +818,7 @@
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         android:textStyle="bold"
-                        app:cornerRadius="12dp"
+                        app:cornerRadius="@dimen/radius_card_inner_16"
                         app:strokeColor="@color/border_card"
                         app:strokeWidth="1dp" />
 
@@ -840,7 +840,7 @@
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         android:textStyle="bold"
-                        app:cornerRadius="12dp"
+                        app:cornerRadius="@dimen/radius_card_inner_16"
                         app:strokeColor="@color/border_card"
                         app:strokeWidth="1dp" />
                 </LinearLayout>
@@ -858,7 +858,7 @@
                     android:textColor="#EF4444"
                     android:textSize="13sp"
                     android:textStyle="bold"
-                    app:cornerRadius="14dp"
+                    app:cornerRadius="@dimen/radius_card_inner_16"
                     app:strokeColor="#99EF4444"
                     app:strokeWidth="1dp" />
 
@@ -875,7 +875,7 @@
                     android:textColor="#EF4444"
                     android:textSize="13sp"
                     android:textStyle="bold"
-                    app:cornerRadius="14dp"
+                    app:cornerRadius="@dimen/radius_card_inner_16"
                     app:strokeColor="#99EF4444"
                     app:strokeWidth="1dp" />
             </LinearLayout>
@@ -887,7 +887,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             app:cardBackgroundColor="@color/bg_card"
-            app:cardCornerRadius="20dp"
+            app:cardCornerRadius="@dimen/radius_card"
             app:cardElevation="0dp"
             app:strokeColor="@color/border_card"
             app:strokeWidth="1dp">
@@ -951,9 +951,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:paddingLeft="16dp"
-                    android:paddingRight="16dp"
-                    android:paddingBottom="16dp"
+                    android:paddingLeft="@dimen/padding_card_16"
+                    android:paddingRight="@dimen/padding_card_16"
+                    android:paddingBottom="@dimen/padding_card_16"
                     android:visibility="gone">
 
                     <View
@@ -999,7 +999,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:background="@drawable/bg_pill_toggle"
+                        android:background="@drawable/bg_card_inner_surface"
                         android:orientation="vertical"
                         android:padding="14dp">
 
@@ -1086,7 +1086,7 @@
                         android:textSize="13sp"
                         android:textStyle="bold"
                         app:backgroundTint="@null"
-                        app:cornerRadius="12dp" />
+                        app:cornerRadius="@dimen/radius_card_inner_16" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCollapseAbout"
@@ -1101,7 +1101,7 @@
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         android:textStyle="bold"
-                        app:cornerRadius="12dp"
+                        app:cornerRadius="@dimen/radius_card_inner_16"
                         app:strokeColor="@color/border_card"
                         app:strokeWidth="1dp" />
                 </LinearLayout>

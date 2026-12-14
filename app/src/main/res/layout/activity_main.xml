@@ -116,8 +116,8 @@
         android:clipChildren="true"
         android:clipToPadding="true"
         android:elevation="12dp"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp"
+        android:paddingStart="@dimen/padding_floating_nav_horizontal"
+        android:paddingEnd="@dimen/padding_floating_nav_horizontal"
         app:layout_constraintBottom_toBottomOf="parent">
 
         <View

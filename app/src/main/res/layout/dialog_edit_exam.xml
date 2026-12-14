@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_dialog_rounded"
     android:orientation="vertical"
-    android:padding="20dp">
+    android:padding="@dimen/padding_dialog_20">
 
     <TextView
         android:id="@+id/tvAddExamTitle"
@@ -146,7 +146,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         app:cardBackgroundColor="@color/bg_card_subtle"
-        app:cardCornerRadius="14dp"
+        app:cardCornerRadius="@dimen/radius_dialog_inner_20"
         app:cardElevation="0dp"
         app:strokeColor="@color/border_card"
         app:strokeWidth="1dp">
@@ -155,7 +155,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:padding="@dimen/padding_pill_12">
 
             <LinearLayout
                 android:id="@+id/rowExamModeToggle"
@@ -223,7 +223,7 @@
                         android:textAllCaps="false"
                         android:textSize="11sp"
                         android:textStyle="bold"
-                        app:cornerRadius="10dp" />
+                        app:cornerRadius="@dimen/radius_card_exam_preset_inner" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnExamPreset3d"
@@ -239,7 +239,7 @@
                         android:textAllCaps="false"
                         android:textSize="11sp"
                         android:textStyle="bold"
-                        app:cornerRadius="10dp" />
+                        app:cornerRadius="@dimen/radius_card_exam_preset_inner" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnExamPreset7d"
@@ -254,7 +254,7 @@
                         android:textAllCaps="false"
                         android:textSize="11sp"
                         android:textStyle="bold"
-                        app:cornerRadius="10dp" />
+                        app:cornerRadius="@dimen/radius_card_exam_preset_inner" />
                 </LinearLayout>
 
                 <TextView
@@ -283,5 +283,5 @@
         android:textSize="13sp"
         android:textStyle="bold"
         app:backgroundTint="@null"
-        app:cornerRadius="14dp" />
+        app:cornerRadius="@dimen/radius_dialog_inner_20" />
 </LinearLayout>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Outer container corner radii -->
+    <dimen name="radius_card">20dp</dimen>
+    <dimen name="radius_card_status">22dp</dimen>
+    <dimen name="radius_card_compact">18dp</dimen>
+    <dimen name="radius_card_doomscroll">24dp</dimen>
+    <dimen name="radius_dialog">22dp</dimen>
+    <dimen name="radius_pill">16dp</dimen>
+    <dimen name="radius_floating_nav">29dp</dimen>
+    <dimen name="radius_progress_outer">4dp</dimen>
+
+    <!-- Container paddings between outer and inner rounded children -->
+    <dimen name="padding_card_14">14dp</dimen>
+    <dimen name="padding_card_16">16dp</dimen>
+    <dimen name="padding_card_status">18dp</dimen>
+    <dimen name="padding_card_doomscroll">22dp</dimen>
+    <dimen name="padding_dialog_18">18dp</dimen>
+    <dimen name="padding_dialog_20">20dp</dimen>
+    <dimen name="padding_pill_3">3dp</dimen>
+    <dimen name="padding_pill_4">4dp</dimen>
+    <dimen name="padding_pill_6">6dp</dimen>
+    <dimen name="padding_pill_12">12dp</dimen>
+    <dimen name="padding_floating_nav_horizontal">4dp</dimen>
+    <dimen name="padding_progress_track">1dp</dimen>
+
+    <!-- Derived inner corner radii (outer radius - padding between them) -->
+    <!-- Card inner radii -->
+    <dimen name="radius_card_inner_16">4dp</dimen>              <!-- 20dp - 16dp -->
+    <dimen name="radius_card_status_inner">4dp</dimen>           <!-- 22dp - 18dp -->
+    <dimen name="radius_card_compact_inner_14">4dp</dimen>       <!-- 18dp - 14dp -->
+    <dimen name="radius_card_doomscroll_inner_22">2dp</dimen>    <!-- 24dp - 22dp -->
+
+    <!-- Dialog inner radii -->
+    <dimen name="radius_dialog_inner_18">4dp</dimen>            <!-- 22dp - 18dp -->
+    <dimen name="radius_dialog_inner_20">2dp</dimen>            <!-- 22dp - 20dp -->
+    <dimen name="radius_card_exam_preset_inner">0dp</dimen>      <!-- max(0dp, 2dp - 12dp) -->
+
+    <!-- Pill / floating nav inner radii -->
+    <dimen name="radius_pill_inner_3">13dp</dimen>             <!-- 16dp - 3dp -->
+    <dimen name="radius_pill_inner_4">12dp</dimen>             <!-- 16dp - 4dp -->
+    <dimen name="radius_pill_inner_6">10dp</dimen>             <!-- 16dp - 6dp -->
+    <dimen name="radius_pill_inner_12">4dp</dimen>             <!-- 16dp - 12dp -->
+    <dimen name="radius_nav_indicator">22dp</dimen>            <!-- 29dp - 7dp -->
+
+    <!-- Progress bar inner radius -->
+    <dimen name="radius_progress_inner">3dp</dimen>            <!-- 4dp - 1dp -->
+</resources>

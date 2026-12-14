@@ -24,7 +24,7 @@
         android:layout_marginTop="10dp"
         android:background="@drawable/bg_pill_toggle"
         android:orientation="horizontal"
-        android:padding="4dp">
+        android:padding="@dimen/padding_pill_4">
 
         <TextView
             android:id="@+id/tvCountAll"
