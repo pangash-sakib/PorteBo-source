@@ -50,8 +50,8 @@ public final class ThemedTimePickerDialog {
         MaterialButton btnOk = view.findViewById(R.id.btnTimeOk);
 
         tvTitle.setText(title);
-        btnCancel.setText(LanguageManager.text(context, "Cancel", "বাতিল"));
-        btnOk.setText(LanguageManager.text(context, "OK", "ঠিক আছে"));
+        btnCancel.setText(R.string.crash_simulate_dialog_cancel);
+        btnOk.setText(R.string.btn_ok);
         ThemePaletteManager.applyNeutralOutline(btnCancel, 14);
         btnOk.setBackground(activeAccentDrawable(context, 14));
         styleNeutralPill(context, btnToggleManual, 12);
@@ -112,8 +112,8 @@ public final class ThemedTimePickerDialog {
                 layoutAmPm.post(syncAmPmIndicator);
             }
             btnToggleManual.setText(manualMode[0]
-                    ? LanguageManager.text(context, "Clock", "ঘড়ি")
-                    : LanguageManager.text(context, "Type", "লিখো"));
+                    ? R.string.time_picker_clock
+                    : R.string.time_picker_type);
         };
 
         dial.setTime(current[0], current[1]);

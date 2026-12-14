@@ -61,15 +61,13 @@ public final class UpdateNotificationManager {
         } catch (Exception ignored) {
         }
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(context));
+            Context localized = localizedContext(context);
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID,
-                    bn ? "App Update প্রোগ্রেস" : "App Updates",
+                    localized.getString(R.string.update_progress_channel_name),
                     NotificationManager.IMPORTANCE_DEFAULT
             );
-            channel.setDescription(bn
-                    ? "App Update ডাউনলোড ও ইনস্টল প্রোগ্রেস দেখায়"
-                    : "Shows update download and installation progress");
+            channel.setDescription(localized.getString(R.string.update_progress_channel_desc));
             channel.setSound(null, null);
             channel.enableVibration(false);
             channel.setShowBadge(false);
@@ -114,7 +112,7 @@ public final class UpdateNotificationManager {
     public static void showProgress(Context context, int progress, int max, String stage, String eta) {
         if (context == null || !areNotificationsEnabled(context)) return;
         createChannel(context);
-        boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(context));
+        Context localized = localizedContext(context);
         Intent intent = new Intent(context, MainActivity.class);
         PendingIntent pendingIntent = PendingIntent.getActivity(
                 context,
@@ -126,7 +124,7 @@ public final class UpdateNotificationManager {
         int accent = ThemePaletteManager.resolvePrimaryColor(context);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_logo_porte_glyph)
-                .setContentTitle(bn ? "Porte Bo! আপডেট" : "Porte Bo! Update")
+                .setContentTitle(localized.getString(R.string.update_progress_notif_title))
                 .setContentText(stage)
                 .setColor(accent)
                 .setProgress(max, progress, max <= 0)
@@ -149,7 +147,7 @@ public final class UpdateNotificationManager {
     public static void showInstallReady(Context context, Intent installIntent) {
         if (context == null || installIntent == null || !areNotificationsEnabled(context)) return;
         createChannel(context);
-        boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(context));
+        Context localized = localizedContext(context);
         PendingIntent pendingIntent = PendingIntent.getActivity(
                 context,
                 INSTALL_PENDING_REQUEST_CODE,
@@ -160,8 +158,8 @@ public final class UpdateNotificationManager {
         int accent = ThemePaletteManager.resolvePrimaryColor(context);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_logo_porte_glyph)
-                .setContentTitle(bn ? "Update ইনস্টলের জন্য প্রস্তুত" : "Update ready to install")
-                .setContentText(bn ? "ইনস্টলার খুলতে এখানে ট্যাপ করো" : "Tap to open the installer")
+                .setContentTitle(localized.getString(R.string.update_install_ready_notif_title))
+                .setContentText(localized.getString(R.string.update_install_ready_notif_body))
                 .setColor(accent)
                 .setProgress(0, 0, false)
                 .setOngoing(false)
@@ -178,11 +176,11 @@ public final class UpdateNotificationManager {
     public static void showError(Context context, String error) {
         if (context == null || !areNotificationsEnabled(context)) return;
         createChannel(context);
-        boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(context));
+        Context localized = localizedContext(context);
         int redColor = ContextCompat.getColor(context, R.color.tier_blacklist);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_logo_porte_glyph)
-                .setContentTitle(bn ? "Update হয়নি" : "Update Failed")
+                .setContentTitle(localized.getString(R.string.update_failed_notif_title))
                 .setContentText(error)
                 .setColor(redColor)
                 .setProgress(0, 0, false)
@@ -200,12 +198,12 @@ public final class UpdateNotificationManager {
     public static void showInstalling(Context context) {
         if (context == null || !areNotificationsEnabled(context)) return;
         createChannel(context);
-        boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(context));
+        Context localized = localizedContext(context);
         int greenColor = ContextCompat.getColor(context, R.color.tier_whitelist);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_logo_porte_glyph)
-                .setContentTitle(bn ? "Update ইনস্টল হচ্ছে" : "Installing Update")
-                .setContentText(bn ? "Installer ওপেন হয়েছে…" : "Installer opened…")
+                .setContentTitle(localized.getString(R.string.update_installing_notif_title))
+                .setContentText(localized.getString(R.string.update_installing_notif_body))
                 .setColor(greenColor)
                 .setProgress(100, 100, false)
                 .setOngoing(false)

@@ -13,6 +13,7 @@ import androidx.appcompat.widget.AppCompatImageButton;
 import androidx.dynamicanimation.animation.FloatPropertyCompat;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
+import com.sakib.portebo.R;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -68,7 +69,7 @@ public class AnimatedThemeToggleView extends AppCompatImageButton {
 
     private void init() {
         setScaleType(ScaleType.CENTER);
-        setContentDescription(LanguageManager.text(getContext(), "Switch to dark theme", "ডার্ক থিমে যাও"));
+        setContentDescription(getContext().getString(R.string.a11y_switch_to_dark_theme));
     }
 
     public void setDarkMode(boolean dark) {
@@ -78,9 +79,8 @@ public class AnimatedThemeToggleView extends AppCompatImageButton {
         maskY = dark ? 0f : 4f;
         rayAlpha = dark ? 1f : 0f;
         iconRotation = dark ? 90f : 40f;
-        setContentDescription(dark
-                ? LanguageManager.text(getContext(), "Switch to light theme", "লাইট থিমে যাও")
-                : LanguageManager.text(getContext(), "Switch to dark theme", "ডার্ক থিমে যাও"));
+        setContentDescription(getContext().getString(
+                dark ? R.string.a11y_switch_to_light_theme : R.string.a11y_switch_to_dark_theme));
         invalidate();
     }
 
@@ -92,9 +92,8 @@ public class AnimatedThemeToggleView extends AppCompatImageButton {
         animationsRemaining = 5;
         runningAnimations.clear();
         setClickable(false);
-        setContentDescription(dark
-                ? LanguageManager.text(getContext(), "Switch to light theme", "লাইট থিমে যাও")
-                : LanguageManager.text(getContext(), "Switch to dark theme", "ডার্ক থিমে যাও"));
+        setContentDescription(getContext().getString(
+                dark ? R.string.a11y_switch_to_light_theme : R.string.a11y_switch_to_dark_theme));
         timeoutRunnable = this::finishTransition;
         mainHandler.postDelayed(timeoutRunnable, MAX_THEME_APPLY_DELAY_MS);
         animateProperty(RADIUS, dark ? 5f : 9f, 4f, 10f);

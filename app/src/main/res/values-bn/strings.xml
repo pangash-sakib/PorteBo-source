@@ -576,4 +576,27 @@
     <string name="btn_update">Update করো</string>
     <!-- FIX25 -->
     <string name="notif_updated_badge">আপডেট করা ✓</string>
+
+    <!-- FIX25 -->
+    <string name="time_picker_clock">ঘড়ি</string>
+    <!-- FIX25 -->
+    <string name="a11y_switch_to_dark_theme">ডার্ক থিমে যাও</string>
+    <!-- FIX25 -->
+    <string name="a11y_switch_to_light_theme">লাইট থিমে যাও</string>
+    <!-- FIX25 -->
+    <string name="update_progress_channel_name">App Update প্রোগ্রেস</string>
+    <!-- FIX25 -->
+    <string name="update_progress_channel_desc">App Update ডাউনলোড ও ইনস্টল প্রোগ্রেস দেখায়</string>
+    <!-- FIX25 -->
+    <string name="update_progress_notif_title">Porte Bo! আপডেট</string>
+    <!-- FIX25 -->
+    <string name="update_install_ready_notif_title">Update ইনস্টলের জন্য প্রস্তুত</string>
+    <!-- FIX25 -->
+    <string name="update_install_ready_notif_body">ইনস্টলার খুলতে এখানে ট্যাপ করো</string>
+    <!-- FIX25 -->
+    <string name="update_failed_notif_title">Update হয়নি</string>
+    <!-- FIX25 -->
+    <string name="update_installing_notif_title">Update ইনস্টল হচ্ছে</string>
+    <!-- FIX25 -->
+    <string name="update_installing_notif_body">Installer ওপেন হয়েছে…</string>
 </resources>
