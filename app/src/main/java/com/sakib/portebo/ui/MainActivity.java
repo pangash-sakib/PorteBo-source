@@ -391,21 +391,17 @@ public class MainActivity extends PaletteActivity {
         root.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText(LanguageManager.text(this, "Update ready - Install", "Update প্রস্তুত - Install করো"));
+        title.setText(R.string.update_ready_install_title);
         title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         title.setTextSize(18f);
         title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
 
         TextView message = new TextView(this);
-        String verLabel = pending.versionName.isEmpty()
-                ? ""
-                : " (v" + BengaliDateFormat.digits(this, pending.versionName) + ")";
-        message.setText(LanguageManager.text(
-                this,
-                "The new Porte Bo! update" + verLabel + " is downloaded and ready to install.",
-                "নতুন Porte Bo! আপডেট" + verLabel + " ডাউনলোড হয়েছে এবং ইনস্টল করার জন্য প্রস্তুত।"
-        ));
+        message.setText(pending.versionName.isEmpty()
+                ? getString(R.string.update_ready_install_message)
+                : getString(R.string.update_ready_install_message_version,
+                        BengaliDateFormat.digits(this, pending.versionName)));
         message.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         message.setTextSize(13f);
         message.setLineSpacing(0f, 1.25f);
@@ -418,7 +414,7 @@ public class MainActivity extends PaletteActivity {
 
         MaterialButton installBtn = new MaterialButton(this);
         installBtn.setAllCaps(false);
-        installBtn.setText(LanguageManager.text(this, "Install", "Install করো"));
+        installBtn.setText(R.string.btn_install);
         installBtn.setTextColor(Color.WHITE);
         ThemePaletteManager.applyAccentBackground(installBtn, 14);
         LinearLayout.LayoutParams installLp = new LinearLayout.LayoutParams(
@@ -430,7 +426,7 @@ public class MainActivity extends PaletteActivity {
 
         MaterialButton dismissBtn = new MaterialButton(this);
         dismissBtn.setAllCaps(false);
-        dismissBtn.setText(LanguageManager.text(this, "Dismiss", "বাদ দাও"));
+        dismissBtn.setText(R.string.btn_dismiss);
         ThemePaletteManager.applyNeutralOutline(dismissBtn, 14);
         AnimUtils.attachPress(installBtn, dismissBtn);
         LinearLayout.LayoutParams dismissLp = new LinearLayout.LayoutParams(
@@ -892,10 +888,10 @@ public class MainActivity extends PaletteActivity {
             ThemePaletteManager.applyAccentBackground(badge, 8);
         }
 
-        if (navLabels[0] != null) navLabels[0].setText(LanguageManager.text(this, "Home", "হোম"));
-        if (navLabels[1] != null) navLabels[1].setText(LanguageManager.text(this, "App list", "App লিস্ট"));
-        if (navLabels[2] != null) navLabels[2].setText(LanguageManager.text(this, "Routine", "রুটিন"));
-        if (navLabels[3] != null) navLabels[3].setText(LanguageManager.text(this, "Settings", "সেটিংস"));
+        if (navLabels[0] != null) navLabels[0].setText(R.string.nav_home);
+        if (navLabels[1] != null) navLabels[1].setText(R.string.nav_app_tiers);
+        if (navLabels[2] != null) navLabels[2].setText(R.string.nav_routine);
+        if (navLabels[3] != null) navLabels[3].setText(R.string.nav_settings);
 
         if (indicator != null) {
             int primary = ThemePaletteManager.resolvePrimaryColor(this);
@@ -1294,7 +1290,9 @@ public class MainActivity extends PaletteActivity {
         int count = MessageManager.getUnreadCount(this);
         badge.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
         if (count > 0) {
-            badge.setText(count > 99 ? "99+" : BengaliDateFormat.digits(this, String.valueOf(count)));
+            badge.setText(count > 99
+                    ? getString(R.string.badge_max_count)
+                    : BengaliDateFormat.digits(this, String.valueOf(count)));
         }
         maybeSwingBellForHome();
     }

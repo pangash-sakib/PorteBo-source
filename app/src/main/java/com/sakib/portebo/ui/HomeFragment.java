@@ -193,17 +193,13 @@ public class HomeFragment extends Fragment {
         ThemePaletteManager.applyAccentText(goToTiers, greySeeMore);
         ThemePaletteManager.applyNeutralOutline(seeMore, 14);
 
-        appsHeader.setText(LanguageManager.text(requireContext(), "Installed apps", "ফোনের সব App"));
-        goToTiers.setText(LanguageManager.text(requireContext(), "Change app rules", "Rule চেঞ্জ করো"));
-        stopTitle.setText(LanguageManager.text(requireContext(), "Stop screen test", "Block স্ক্রিন টেস্ট"));
-        stopSubtitle.setText(LanguageManager.text(requireContext(), "Preview the app block screen", "App ব্লক স্ক্রিন কেমন দেখায় চেক করো"));
-        previewStopButton.setText(LanguageManager.text(requireContext(), "Preview stop screen", "Block স্ক্রিন দেখো"));
-        greyTitle.setText(LanguageManager.text(requireContext(), "Greylist timers", "Greylist টাইমার"));
-        greyDesc.setText(LanguageManager.text(
-                requireContext(),
-                "Only the currently open app timer runs. Other app timers remain paused.",
-                "যে App এখন খোলা থাকবে, শুধু সেটার Timer চলবে। বাকিগুলো Pause থাকবে।"
-        ));
+        appsHeader.setText(R.string.home_installed_apps);
+        goToTiers.setText(R.string.btn_edit_tiers);
+        stopTitle.setText(R.string.home_stop_screen_test_title);
+        stopSubtitle.setText(R.string.home_stop_screen_test_subtitle);
+        previewStopButton.setText(R.string.preview_stop_screen);
+        greyTitle.setText(R.string.greylist_trackers_title);
+        greyDesc.setText(R.string.greylist_trackers_desc);
     }
 
     private void refreshApps() {
@@ -235,9 +231,7 @@ public class HomeFragment extends Fragment {
                     greyApps = newGreyApps;
                     showGreyApps();
                     seeMore.setVisibility(totalSize > APPS_COLLAPSED_COUNT ? View.VISIBLE : View.GONE);
-                    seeMore.setText(expanded
-                            ? LanguageManager.text(requireContext(), "See less", "কম দেখো")
-                            : LanguageManager.text(requireContext(), "See more", "আরও দেখো"));
+                    seeMore.setText(expanded ? R.string.btn_see_less : R.string.btn_see_more);
                 });
             });
         });
@@ -250,9 +244,7 @@ public class HomeFragment extends Fragment {
                 : new ArrayList<>(greyApps);
         grey.updateData(visible);
         greySeeMore.setVisibility(greyApps.size() > GREY_COLLAPSED_COUNT ? View.VISIBLE : View.GONE);
-        greySeeMore.setText(greyExpanded
-                ? LanguageManager.text(requireContext(), "See less", "কম দেখো")
-                : LanguageManager.text(requireContext(), "See more", "আরও দেখো"));
+        greySeeMore.setText(greyExpanded ? R.string.btn_see_less : R.string.btn_see_more);
     }
 
     private void updateStatus() {
@@ -263,22 +255,10 @@ public class HomeFragment extends Fragment {
 
         if (active) {
             updateLockdownTimerText();
-            toggleLockdown.setText(LanguageManager.text(
-                    requireContext(),
-                    "Study lockdown active",
-                    "Lockdown অন আছে"
-            ));
+            toggleLockdown.setText(R.string.home_study_lockdown_active);
         } else {
-            AnimUtils.setTextSmooth(status, LanguageManager.text(
-                    requireContext(),
-                    "Put the phone aside and focus on your studies.",
-                    "Lockdown এখন বন্ধ। পড়তে বসলে অন করো।"
-            ));
-            toggleLockdown.setText(LanguageManager.text(
-                    requireContext(),
-                    "Turn on study lockdown",
-                    "পড়ার জন্য Lockdown অন করো"
-            ));
+            AnimUtils.setTextSmooth(status, getString(R.string.home_lockdown_off_status));
+            toggleLockdown.setText(R.string.lockdown_active_banner);
         }
 
         final Context appCtx = requireContext().getApplicationContext();
@@ -294,11 +274,9 @@ public class HomeFragment extends Fragment {
                     updateNextLockdown(now, nextAt);
                 }
                 diagnostic.setTextColor(overlayOn ? COLOR_ACTIVE_GREEN : COLOR_OFF_RED);
-                diagnostic.setText(LanguageManager.text(
-                        requireContext(),
-                        "Overlay permission: " + (overlayOn ? "Active" : "Off"),
-                        "Overlay পারমিশন: " + (overlayOn ? "অন আছে" : "অফ আছে")
-                ));
+                diagnostic.setText(overlayOn
+                        ? R.string.home_overlay_permission_active
+                        : R.string.home_overlay_permission_off);
             });
         });
     }
@@ -306,20 +284,15 @@ public class HomeFragment extends Fragment {
     private void updateLockdownTimerText() {
         long sec = LockdownManager.getRemainingSeconds(requireContext());
         String clock = String.format(Locale.US, "%02d:%02d", sec / 60L, sec % 60L);
-        AnimUtils.setTextSmooth(status, LanguageManager.text(
-                requireContext(),
-                "Lockdown running · " + clock,
-                "Lockdown চলছে · বাকি " + BengaliDateFormat.toBengaliDigits(clock)
+        AnimUtils.setTextSmooth(status, getString(
+                R.string.home_lockdown_running_timer,
+                BengaliDateFormat.digits(requireContext(), clock)
         ));
     }
 
     private void updateNextLockdown(long now, long at) {
         if (at <= 0L) {
-            AnimUtils.setTextSmooth(nextLockdown, LanguageManager.text(
-                    requireContext(),
-                    "No lockdown scheduled. Save a routine.",
-                    "কোনো Lockdown সেট করা নেই। Routine সেভ করো।"
-            ));
+            AnimUtils.setTextSmooth(nextLockdown, getString(R.string.home_no_lockdown_scheduled));
             return;
         }
         Calendar target = Calendar.getInstance();
@@ -340,22 +313,23 @@ public class HomeFragment extends Fragment {
         long hrs = mins / 60L;
         long remMins = mins % 60L;
 
-        if (!LanguageManager.isBangla(requireContext())) {
-            String day = isToday ? "Today" : (isTomorrow ? "Tomorrow" : BengaliDateFormat.formatDateOnly(requireContext(), at));
-            String clock = BengaliDateFormat.formatTime(requireContext(), hour, minute);
-            String wait = mins < 60L
-                    ? mins + " min later"
-                    : hrs + " hr" + (remMins == 0 ? "" : " " + remMins + " min") + " later";
-            AnimUtils.setTextSmooth(nextLockdown, "Next lockdown: " + day + " at " + clock + " (" + wait + ")");
-            return;
+        String day = isToday
+                ? getString(R.string.label_today)
+                : (isTomorrow ? getString(R.string.label_tomorrow) : BengaliDateFormat.formatDateOnly(requireContext(), at));
+        String clock = BengaliDateFormat.formatTime(requireContext(), hour, minute);
+        String wait;
+        if (mins < 60L) {
+            wait = getString(R.string.home_wait_minutes,
+                    BengaliDateFormat.digits(requireContext(), String.valueOf(mins)));
+        } else if (remMins == 0L) {
+            wait = getString(R.string.home_wait_hours,
+                    BengaliDateFormat.digits(requireContext(), String.valueOf(hrs)));
+        } else {
+            wait = getString(R.string.home_wait_hours_minutes,
+                    BengaliDateFormat.digits(requireContext(), String.valueOf(hrs)),
+                    BengaliDateFormat.digits(requireContext(), String.valueOf(remMins)));
         }
-
-        String dayBn = isToday ? "আজ" : (isTomorrow ? "আগামীকাল" : BengaliDateFormat.formatDateOnly(requireContext(), at));
-        String clockBn = BengaliDateFormat.formatTime(requireContext(), hour, minute);
-        String waitBn = mins < 60L
-                ? BengaliDateFormat.toBengaliDigits(mins + " মিনিট পরে")
-                : BengaliDateFormat.toBengaliDigits(hrs + " ঘণ্টা" + (remMins == 0 ? "" : " " + remMins + " মিনিট") + " পরে");
-        AnimUtils.setTextSmooth(nextLockdown, "নেক্সট Lockdown: " + dayBn + " " + clockBn + " (" + waitBn + ")");
+        AnimUtils.setTextSmooth(nextLockdown, getString(R.string.home_next_lockdown_format, day, clock, wait));
     }
 
     public void refreshAccess() {

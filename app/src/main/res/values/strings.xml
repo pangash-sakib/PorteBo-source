@@ -471,4 +471,93 @@
     <string name="sched_lockdown_missing_fields">Enter title, start, and end dates.</string>
     <!-- FIX25 -->
     <string name="sched_lockdown_end_before_start">End time must be after start time.</string>
+
+    <!-- FIX25 -->
+    <string name="btn_see_less">See less</string>
+    <!-- FIX25 -->
+    <string name="home_study_lockdown_active">Study lockdown active</string>
+    <!-- FIX25 -->
+    <string name="home_lockdown_off_status">Put the phone aside and focus on your studies.</string>
+    <!-- FIX25 -->
+    <string name="home_overlay_permission_active">Overlay permission: Active</string>
+    <!-- FIX25 -->
+    <string name="home_overlay_permission_off">Overlay permission: Off</string>
+    <!-- FIX25 -->
+    <string name="home_lockdown_running_timer">Lockdown running · %1$s</string>
+    <!-- FIX25 -->
+    <string name="home_no_lockdown_scheduled">No lockdown scheduled. Save a routine.</string>
+    <!-- FIX25 -->
+    <string name="label_today">Today</string>
+    <!-- FIX25 -->
+    <string name="label_tomorrow">Tomorrow</string>
+    <!-- FIX25 -->
+    <string name="home_wait_minutes">%1$s min later</string>
+    <!-- FIX25 -->
+    <string name="home_wait_hours">%1$s hr later</string>
+    <!-- FIX25 -->
+    <string name="home_wait_hours_minutes">%1$s hr %2$s min later</string>
+    <!-- FIX25 -->
+    <string name="home_next_lockdown_format">Next lockdown: %1$s at %2$s (%3$s)</string>
+    <!-- FIX25 -->
+    <string name="update_ready_install_title">Update ready - Install</string>
+    <!-- FIX25 -->
+    <string name="update_ready_install_message_version">The new Porte Bo! update (v%1$s) is downloaded and ready to install.</string>
+    <!-- FIX25 -->
+    <string name="update_ready_install_message">The new Porte Bo! update is downloaded and ready to install.</string>
+    <!-- FIX25 -->
+    <string name="btn_install">Install</string>
+    <!-- FIX25 -->
+    <string name="btn_dismiss">Dismiss</string>
+    <!-- FIX25 -->
+    <string name="badge_max_count">99+</string>
+    <!-- FIX25 -->
+    <string name="a11y_eye_comfort_on">Eye comfort on</string>
+    <!-- FIX25 -->
+    <string name="a11y_eye_comfort_off">Eye comfort off</string>
+    <!-- FIX25 -->
+    <string name="settings_warnings_saved">Warning messages saved.</string>
+    <!-- FIX25 -->
+    <string name="settings_dev_exited">Exited Developer Mode.</string>
+    <!-- FIX25 -->
+    <string name="update_checking">Checking for updates…</string>
+    <!-- FIX25 -->
+    <string name="update_already_latest">You already have the latest version.</string>
+    <!-- FIX25 -->
+    <string name="settings_version_format">Version %1$s</string>
+    <!-- FIX25 -->
+    <string name="perm_status_granted">Status: Granted</string>
+    <!-- FIX25 -->
+    <string name="perm_btn_manage">Manage</string>
+    <!-- FIX25 -->
+    <string name="restricted_settings_title">Allow Restricted Settings</string>
+    <!-- FIX25 -->
+    <string name="restricted_settings_message">On Android 13+, apps installed outside Google Play require enabling restricted settings before turning on Accessibility Service.\n\n1. Tap \"Open App Info\" below.\n2. Tap the ⋮ menu at top-right and choose \"Allow restricted settings\".\n3. Return and tap \"Open Accessibility Settings\" to enable Porte Bo!.</string>
+    <!-- FIX25 -->
+    <string name="restricted_settings_btn_app_info">1. Open App Info</string>
+    <!-- FIX25 -->
+    <string name="restricted_settings_btn_acc">2. Open Accessibility Settings</string>
+    <!-- FIX25 -->
+    <string name="error_open_settings">Could not open settings.</string>
+    <!-- FIX25 -->
+    <string name="feedback_dialog_chooser_subtitle">Choose how you would like to send feedback to the developer.</string>
+    <!-- FIX25 -->
+    <string name="feedback_email_subject">Porte Bo! Feedback (v%1$s)</string>
+    <!-- FIX25 -->
+    <string name="feedback_send_email_chooser">Send email</string>
+    <!-- FIX25 -->
+    <string name="toast_value_copied">%1$s copied.</string>
+    <!-- FIX25 -->
+    <string name="settings_dev_taps_remaining">%1$s more taps to unlock Developer Tools.</string>
+    <!-- FIX25 -->
+    <string name="settings_dev_unlocked">Developer tools unlocked.</string>
+    <!-- FIX25 -->
+    <string name="update_current_version_format">Current version: %1$s</string>
+    <!-- FIX25 -->
+    <string name="update_release_notes_fallback">Improvements and fixes included in this update.</string>
+    <!-- FIX25 -->
+    <string name="update_downloading">Downloading…</string>
+    <!-- FIX25 -->
+    <string name="update_starting_download">Starting download…</string>
+    <!-- FIX25 -->
+    <string name="btn_try_again">Try again</string>
 </resources>

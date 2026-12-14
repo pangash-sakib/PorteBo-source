@@ -470,4 +470,93 @@
     <string name="sched_lockdown_missing_fields">নাম, Start এবং End তারিখ দাও।</string>
     <!-- FIX25 -->
     <string name="sched_lockdown_end_before_start">End সময় অবশ্যই Start সময়ের পরে হতে হবে।</string>
+
+    <!-- FIX25 -->
+    <string name="btn_see_less">কম দেখো</string>
+    <!-- FIX25 -->
+    <string name="home_study_lockdown_active">Lockdown অন আছে</string>
+    <!-- FIX25 -->
+    <string name="home_lockdown_off_status">Lockdown এখন বন্ধ। পড়তে বসলে অন করো।</string>
+    <!-- FIX25 -->
+    <string name="home_overlay_permission_active">Overlay পারমিশন: অন আছে</string>
+    <!-- FIX25 -->
+    <string name="home_overlay_permission_off">Overlay পারমিশন: অফ আছে</string>
+    <!-- FIX25 -->
+    <string name="home_lockdown_running_timer">Lockdown চলছে · বাকি %1$s</string>
+    <!-- FIX25 -->
+    <string name="home_no_lockdown_scheduled">কোনো Lockdown সেট করা নেই। Routine সেভ করো।</string>
+    <!-- FIX25 -->
+    <string name="label_today">আজ</string>
+    <!-- FIX25 -->
+    <string name="label_tomorrow">আগামীকাল</string>
+    <!-- FIX25 -->
+    <string name="home_wait_minutes">%1$s মিনিট পরে</string>
+    <!-- FIX25 -->
+    <string name="home_wait_hours">%1$s ঘণ্টা পরে</string>
+    <!-- FIX25 -->
+    <string name="home_wait_hours_minutes">%1$s ঘণ্টা %2$s মিনিট পরে</string>
+    <!-- FIX25 -->
+    <string name="home_next_lockdown_format">নেক্সট Lockdown: %1$s %2$s (%3$s)</string>
+    <!-- FIX25 -->
+    <string name="update_ready_install_title">Update প্রস্তুত - Install করো</string>
+    <!-- FIX25 -->
+    <string name="update_ready_install_message_version">নতুন Porte Bo! আপডেট (v%1$s) ডাউনলোড হয়েছে এবং ইনস্টল করার জন্য প্রস্তুত।</string>
+    <!-- FIX25 -->
+    <string name="update_ready_install_message">নতুন Porte Bo! আপডেট ডাউনলোড হয়েছে এবং ইনস্টল করার জন্য প্রস্তুত।</string>
+    <!-- FIX25 -->
+    <string name="btn_install">Install করো</string>
+    <!-- FIX25 -->
+    <string name="btn_dismiss">বাদ দাও</string>
+    <!-- FIX25 -->
+    <string name="badge_max_count">৯৯+</string>
+    <!-- FIX25 -->
+    <string name="a11y_eye_comfort_on">Eye Comfort অন আছে</string>
+    <!-- FIX25 -->
+    <string name="a11y_eye_comfort_off">Eye Comfort অফ আছে</string>
+    <!-- FIX25 -->
+    <string name="settings_warnings_saved">মেসেজ Save হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="settings_dev_exited">Dev মোড বন্ধ হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="update_checking">চেক হচ্ছে…</string>
+    <!-- FIX25 -->
+    <string name="update_already_latest">তুমি লেটেস্ট Version ব্যবহার করছো।</string>
+    <!-- FIX25 -->
+    <string name="settings_version_format">ভার্সন %1$s</string>
+    <!-- FIX25 -->
+    <string name="perm_status_granted">অন আছে (Granted)</string>
+    <!-- FIX25 -->
+    <string name="perm_btn_manage">সেটিংস</string>
+    <!-- FIX25 -->
+    <string name="restricted_settings_title">Restricted Settings চালু করো</string>
+    <!-- FIX25 -->
+    <string name="restricted_settings_message">Android 13 বা তার পরের ভার্সনে Play Store-এর বাইরে থেকে ইনস্টল করা App-এ Accessibility চালু করার আগে Restricted Settings অনুমতি দিতে হয়।\n\n১. নিচের \"App Info খোলো\" বাটনে ট্যাপ করো।\n২. উপরে ডান দিকের ⋮ মেনু থেকে \"Allow restricted settings\" সিলেক্ট করো।\n৩. ফিরে এসে \"Accessibility Settings খোলো\" থেকে Porte Bo! অন করো।</string>
+    <!-- FIX25 -->
+    <string name="restricted_settings_btn_app_info">১. App Info খোলো</string>
+    <!-- FIX25 -->
+    <string name="restricted_settings_btn_acc">২. Accessibility Settings খোলো</string>
+    <!-- FIX25 -->
+    <string name="error_open_settings">সেটিংস খোলা যায়নি।</string>
+    <!-- FIX25 -->
+    <string name="feedback_dialog_chooser_subtitle">Developer-কে Feedback পাঠাতে একটি মাধ্যম বেছে নাও।</string>
+    <!-- FIX25 -->
+    <string name="feedback_email_subject">Porte Bo! Feedback (v%1$s)</string>
+    <!-- FIX25 -->
+    <string name="feedback_send_email_chooser">ইমেইল পাঠাও</string>
+    <!-- FIX25 -->
+    <string name="toast_value_copied">%1$s কপি হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="settings_dev_taps_remaining">Dev টুলস খুলতে আর %1$s বার ট্যাপ করো।</string>
+    <!-- FIX25 -->
+    <string name="settings_dev_unlocked">Developer টুলস চালু হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="update_current_version_format">বর্তমান ভার্সন: %1$s</string>
+    <!-- FIX25 -->
+    <string name="update_release_notes_fallback">এই আপডেটে নতুন উন্নতি যোগ করা হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="update_downloading">ডাউনলোড হচ্ছে…</string>
+    <!-- FIX25 -->
+    <string name="update_starting_download">ডাউনলোড শুরু হচ্ছে…</string>
+    <!-- FIX25 -->
+    <string name="btn_try_again">আবার চেষ্টা করো</string>
 </resources>
