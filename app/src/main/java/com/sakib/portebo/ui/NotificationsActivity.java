@@ -51,7 +51,7 @@ public class NotificationsActivity extends PaletteActivity {
         top.addView(back, new LinearLayout.LayoutParams(dp(40), dp(44)));
 
         TextView title = new TextView(this);
-        title.setText(LanguageManager.text(this, "Notifications", "নোটিফিকেশন"));
+        title.setText(R.string.notifications_title);
         title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         title.setTextSize(19f);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -74,7 +74,7 @@ public class NotificationsActivity extends PaletteActivity {
         List<MessageManager.MessageItem> items = MessageManager.getHistory(this);
         if (items.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText(LanguageManager.text(this, "No notifications yet.", "এখন কোনো নোটিফিকেশন নেই।"));
+            empty.setText(R.string.notifications_empty);
             empty.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
             empty.setGravity(Gravity.CENTER);
             list.addView(empty, new LinearLayout.LayoutParams(-1, dp(220)));
@@ -150,7 +150,7 @@ public class NotificationsActivity extends PaletteActivity {
 
         TextView heading = new TextView(this);
         heading.setText(release
-                ? LanguageManager.text(this, "New version available", "নতুন Version পাওয়া গেছে")
+                ? getString(R.string.update_dialog_title)
                 : item.title);
         heading.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         heading.setTextSize(15f);
@@ -169,14 +169,11 @@ public class NotificationsActivity extends PaletteActivity {
 
             TextView details = new TextView(this);
             details.setVisibility(View.GONE);
-            details.setText(LanguageManager.text(
-                    this,
-                    "Running version: " + UpdateManager.getCurrentVersionName(this)
-                            + "\nNew version: " + version(item.id)
-                            + "\nRelease notes: " + item.content,
-                    "বর্তমান Version: " + UpdateManager.getCurrentVersionName(this)
-                            + "\nনতুন Version: " + version(item.id)
-                            + "\nনতুন কী কী আছে: " + item.content
+            details.setText(getString(
+                    R.string.notif_release_details_format,
+                    UpdateManager.getCurrentVersionName(this),
+                    version(item.id),
+                    item.content
             ));
             details.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
             details.setTextSize(12f);
@@ -218,9 +215,7 @@ public class NotificationsActivity extends PaletteActivity {
             boolean newer = compare(version(item.id), UpdateManager.getCurrentVersionName(this)) > 0;
             action.setAllCaps(false);
             action.setTextSize(12f);
-            action.setText(newer
-                    ? LanguageManager.text(this, "Update", "Update করো")
-                    : LanguageManager.text(this, "Updated ✓", "আপডেট করা ✓"));
+            action.setText(newer ? R.string.btn_update : R.string.notif_updated_badge);
             action.setEnabled(newer);
             if (newer) {
                 ThemePaletteManager.applyAccentBackground(action, 12);
@@ -230,11 +225,10 @@ public class NotificationsActivity extends PaletteActivity {
                 action.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
             }
             action.setOnClickListener(v -> {
-                boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(this));
                 action.setEnabled(false);
-                action.setText(bn ? "ডাউনলোড হচ্ছে…" : "Downloading…");
+                action.setText(R.string.update_downloading);
                 statusText.setVisibility(View.VISIBLE);
-                statusText.setText(bn ? "ডাউনলোড শুরু হচ্ছে…" : "Starting download…");
+                statusText.setText(R.string.update_starting_download);
                 AnimUtils.cancelProgressAnimation(activeProgressBar);
                 activeProgressBar = progressBar;
                 progressBar.setVisibility(View.VISIBLE);
@@ -291,12 +285,12 @@ public class NotificationsActivity extends PaletteActivity {
                                 }
                                 if (btn != null) {
                                     btn.setEnabled(true);
-                                    btn.setText(LanguageManager.text(act, "Update", "Update করো"));
+                                    btn.setText(R.string.btn_update);
                                 }
                             } else {
                                 if (btn != null) {
                                     btn.setEnabled(true);
-                                    btn.setText(bn ? "আবার চেষ্টা করো" : "Try again");
+                                    btn.setText(R.string.btn_try_again);
                                 }
                                 if (bar != null) {
                                     AnimUtils.cancelProgressAnimation(bar);

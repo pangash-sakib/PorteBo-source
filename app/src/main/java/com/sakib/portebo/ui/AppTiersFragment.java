@@ -146,9 +146,9 @@ public class AppTiersFragment extends Fragment {
         if (progressBar != null) {
             progressBar.setIndeterminateTintList(ColorStateList.valueOf(ThemePaletteManager.resolvePrimaryColor(requireContext())));
         }
-        title.setText(LanguageManager.text(requireContext(), "Manage app rules", "App-এর Rule ঠিক করো"));
-        search.setHint(LanguageManager.text(requireContext(), "Search apps", "App সার্চ করো"));
-        addAppButton.setText(LanguageManager.text(requireContext(), "Add app", "App অ্যাড করো"));
+        title.setText(R.string.app_tiers_title);
+        search.setHint(R.string.app_tiers_search_hint);
+        addAppButton.setText(R.string.app_tiers_add_app);
     }
 
     @Override
@@ -320,10 +320,14 @@ public class AppTiersFragment extends Fragment {
     }
 
     private void drawCounts(int total) {
-        all.setText(LanguageManager.text(requireContext(), "All · " + total, "সব · " + BengaliDateFormat.toBengaliDigits(String.valueOf(total))));
-        w.setText(LanguageManager.text(requireContext(), "Open · " + whiteCount, "খোলা · " + BengaliDateFormat.toBengaliDigits(String.valueOf(whiteCount))));
-        g.setText(LanguageManager.text(requireContext(), "Timer · " + greyCount, "Timer · " + BengaliDateFormat.toBengaliDigits(String.valueOf(greyCount))));
-        b.setText(LanguageManager.text(requireContext(), "Block · " + blackCount, "Block · " + BengaliDateFormat.toBengaliDigits(String.valueOf(blackCount))));
+        all.setText(getString(R.string.tier_count_all_format,
+                BengaliDateFormat.digits(requireContext(), String.valueOf(total))));
+        w.setText(getString(R.string.tier_count_open_format,
+                BengaliDateFormat.digits(requireContext(), String.valueOf(whiteCount))));
+        g.setText(getString(R.string.tier_count_timer_format,
+                BengaliDateFormat.digits(requireContext(), String.valueOf(greyCount))));
+        b.setText(getString(R.string.tier_count_block_format,
+                BengaliDateFormat.digits(requireContext(), String.valueOf(blackCount))));
     }
 
     private void showPicker() {
@@ -334,9 +338,9 @@ public class AppTiersFragment extends Fragment {
         RecyclerView rv = v.findViewById(R.id.rvPickerApps);
         MaterialButton doneBtn = v.findViewById(R.id.btnDonePicker);
 
-        pickerTitle.setText(LanguageManager.text(requireContext(), "Choose app (add to Greylist)", "অ্যাপ বেছে নাও (Greylist-এ যোগ)"));
-        pickerSearch.setHint(LanguageManager.text(requireContext(), "Search installed apps…", "অ্যাপ খুঁজো…"));
-        doneBtn.setText(LanguageManager.text(requireContext(), "Done", "হয়ে গেছে"));
+        pickerTitle.setText(R.string.picker_title);
+        pickerSearch.setHint(R.string.picker_search_hint);
+        doneBtn.setText(R.string.btn_done);
         ThemePaletteManager.applyAccentBackground(doneBtn, 14);
 
         final boolean[] addedAny = {false};
