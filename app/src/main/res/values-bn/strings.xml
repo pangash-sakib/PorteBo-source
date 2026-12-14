@@ -599,4 +599,17 @@
     <string name="update_installing_notif_title">Update ইনস্টল হচ্ছে</string>
     <!-- FIX25 -->
     <string name="update_installing_notif_body">Installer ওপেন হয়েছে…</string>
+
+    <!-- FIX25 -->
+    <string name="mute_permission_required">Notification মিউট করতে Porte Bo!-এর Notification Access অন করো।</string>
+    <!-- FIX25 -->
+    <string name="mute_app_muted_toast">এই App-এর Notification মিউট হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="mute_app_unmuted_toast">Notification আবার চালু হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="guardian_only_edit_rules">শুধু Guardian App-এর রুল বদলাতে পারবে।</string>
+    <!-- FIX25 -->
+    <string name="app_role_system">System অ্যাপ · সবসময় খোলা</string>
+    <!-- FIX25 -->
+    <string name="app_role_study">পড়ার সময়ের App</string>
 </resources>

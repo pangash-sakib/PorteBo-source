@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.provider.Settings;
 import android.widget.Toast;
 import androidx.core.app.NotificationManagerCompat;
+import com.sakib.portebo.R;
 import com.sakib.portebo.service.PorteBoNotificationListener;
 import com.sakib.portebo.ui.LanguageManager;
 
@@ -29,7 +30,7 @@ public final class NotificationMuteHelper {
                 context.startActivity(fallback);
             } catch (Exception ignored) {
                 Toast.makeText(context,
-                        LanguageManager.text(context, "Could not open Settings.", "সেটিংস খোলা যায়নি।"),
+                        LanguageManager.wrap(context).getString(R.string.error_open_settings),
                         Toast.LENGTH_SHORT).show();
             }
         }
@@ -37,20 +38,17 @@ public final class NotificationMuteHelper {
 
     public static void setMuted(Context context, String packageName, boolean muted) {
         if (context == null || packageName == null) return;
+        Context localized = LanguageManager.wrap(context);
         if (!isNotificationAccessGranted(context)) {
             Toast.makeText(context,
-                    LanguageManager.text(context,
-                            "Enable Notification Access for Porte Bo! to mute apps automatically.",
-                            "Notification মিউট করতে Porte Bo!-এর Notification Access অন করো।"),
+                    localized.getString(R.string.mute_permission_required),
                     Toast.LENGTH_LONG).show();
             openNotificationAccessSettings(context);
             return;
         }
         if (muted) PorteBoNotificationListener.dismissMutedNow(context, packageName);
         Toast.makeText(context,
-                muted
-                        ? LanguageManager.text(context, "Notifications muted for this app.", "এই App-এর Notification মিউট হয়েছে।")
-                        : LanguageManager.text(context, "Notifications unmuted.", "Notification আবার চালু হয়েছে।"),
+                localized.getString(muted ? R.string.mute_app_muted_toast : R.string.mute_app_unmuted_toast),
                 Toast.LENGTH_SHORT).show();
     }
 }

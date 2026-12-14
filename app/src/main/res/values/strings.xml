@@ -600,4 +600,17 @@
     <string name="update_installing_notif_title">Installing Update</string>
     <!-- FIX25 -->
     <string name="update_installing_notif_body">Installer opened…</string>
+
+    <!-- FIX25 -->
+    <string name="mute_permission_required">Enable Notification Access for Porte Bo! to mute apps automatically.</string>
+    <!-- FIX25 -->
+    <string name="mute_app_muted_toast">Notifications muted for this app.</string>
+    <!-- FIX25 -->
+    <string name="mute_app_unmuted_toast">Notifications unmuted.</string>
+    <!-- FIX25 -->
+    <string name="guardian_only_edit_rules">Only a guardian can change app rules.</string>
+    <!-- FIX25 -->
+    <string name="app_role_system">System app · Always open</string>
+    <!-- FIX25 -->
+    <string name="app_role_study">Study-time app</string>
 </resources>

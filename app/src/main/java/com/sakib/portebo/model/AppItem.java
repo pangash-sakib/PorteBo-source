@@ -1,6 +1,7 @@
 package com.sakib.portebo.model;
 
 import android.content.Context;
+import com.sakib.portebo.R;
 import com.sakib.portebo.ui.LanguageManager;
 
 public class AppItem {
@@ -27,9 +28,9 @@ public class AppItem {
     public String getName() { return name; }
 
     public String getRole(Context context) {
-        return isProtected
-                ? LanguageManager.text(context, "System app · Always open", "System অ্যাপ · সবসময় খোলা")
-                : LanguageManager.text(context, "Study-time app", "পড়ার সময়ের App");
+        if (context == null) return "";
+        return LanguageManager.wrap(context).getString(
+                isProtected ? R.string.app_role_system : R.string.app_role_study);
     }
 
     public Tier getTier() { return tier; }

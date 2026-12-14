@@ -6,6 +6,7 @@ import android.os.SystemClock;
 import android.util.Base64;
 import android.widget.Toast;
 
+import com.sakib.portebo.R;
 import com.sakib.portebo.ui.LanguageManager;
 
 import java.security.MessageDigest;
@@ -156,11 +157,11 @@ public final class ParentControlManager {
             return true;
         }
         if (context != null) {
-            boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(context));
-            String msg = bn
-                    ? "শুধু Guardian App-এর রুল বদলাতে পারবে।"
-                    : "Only a guardian can change app rules.";
-            Toast.makeText(context.getApplicationContext(), msg, Toast.LENGTH_SHORT).show();
+            Context appContext = context.getApplicationContext() != null
+                    ? context.getApplicationContext()
+                    : context;
+            String msg = LanguageManager.wrap(appContext).getString(R.string.guardian_only_edit_rules);
+            Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show();
         }
         return false;
     }
