@@ -357,4 +357,74 @@
     <string name="btn_save">সেভ</string>
     <!-- FIX25 -->
     <string name="quota_editor_range_error">১–১৮০ মিনিটের মধ্যে দাও</string>
+
+    <!-- FIX25 -->
+    <string name="exam_countdown_format">কাউন্টডাউন: %1$s দিন %2$s ঘণ্টা বাকি</string>
+    <!-- FIX25 -->
+    <string name="exam_countdown_completed">সময় শেষ</string>
+
+    <!-- FIX25 -->
+    <string name="guardian_control_title">Guardian Control</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_setup_message">শিক্ষার্থীকে ফোন দেওয়ার আগে নিজে একটা PIN সেট করে নাও। PIN ভুলে গেলে অ্যাপের ডেটা ক্লিয়ার করলে সব সেটিংস মুছে যাবে।</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_digit_hint">৬–১২ ডিজিটের PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_reenter_hint">PIN আবার লিখো</string>
+    <!-- FIX25 -->
+    <string name="guardian_set_pin_title">Guardian PIN সেট করো</string>
+    <!-- FIX25 -->
+    <string name="guardian_btn_set_pin">সেট করো</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_invalid_error">৬–১২ ডিজিটের PIN দাও</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_mismatch_error">দুটো PIN মেলেনি</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_save_error">PIN সেভ হয়নি। আবার চেষ্টা করো।</string>
+    <!-- FIX25 -->
+    <string name="guardian_session_expired_retry">সেশন শেষ। আবার চেষ্টা করো।</string>
+    <!-- FIX25 -->
+    <string name="guardian_enabled_toast">Guardian Control চালু হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_label">Guardian PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_enter_pin_title">Guardian PIN দাও</string>
+    <!-- FIX25 -->
+    <string name="guardian_btn_unlock">খুলো</string>
+    <!-- FIX25 -->
+    <string name="guardian_lockout_wait_error">আর %1$s সেকেন্ড অপেক্ষা করো।</string>
+    <!-- FIX25 -->
+    <string name="guardian_lockout_started_error">৫ বার ভুল হয়েছে। ৩০ সেকেন্ড পরে আবার চেষ্টা করো।</string>
+    <!-- FIX25 -->
+    <string name="guardian_incorrect_pin_error">PIN মেলেনি।</string>
+    <!-- FIX25 -->
+    <string name="guardian_unlocked_toast">Guardian session ১৫ মিনিটের জন্য খোলা হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="guardian_menu_unlocked_message">এখন তুমি অ্যাপের নিয়ম ও রুটিন পরিবর্তন করতে পারবে।</string>
+    <!-- FIX25 -->
+    <string name="guardian_menu_disabled_message">Guardian Control বন্ধ আছে। চালু করলে শিক্ষার্থী নিয়ম বদলাতে পারবে না।</string>
+    <!-- FIX25 -->
+    <string name="guardian_btn_turn_off">Guardian Control বন্ধ করো</string>
+    <!-- FIX25 -->
+    <string name="guardian_btn_turn_on">Guardian Control চালু করো</string>
+    <!-- FIX25 -->
+    <string name="guardian_locked_toast">Guardian session লক হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="guardian_disable_confirm_title">Guardian Control বন্ধ করবে?</string>
+    <!-- FIX25 -->
+    <string name="guardian_disable_confirm_message">বন্ধ করলে PIN ছাড়াই সব নিয়ম ও রুটিন বদলানো যাবে।</string>
+    <!-- FIX25 -->
+    <string name="btn_no">না</string>
+    <!-- FIX25 -->
+    <string name="guardian_btn_turn_off_confirm">বন্ধ করো</string>
+    <!-- FIX25 -->
+    <string name="guardian_disabled_toast">Guardian Control বন্ধ হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="guardian_change_pin_message">নতুন PIN দুবার লিখো।</string>
+    <!-- FIX25 -->
+    <string name="guardian_new_pin_hint">নতুন ৬–১২ ডিজিটের PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_updated_toast">Guardian PIN বদলানো হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="guardian_session_expired_reenter">সেশন শেষ। আবার PIN দাও।</string>
 </resources>

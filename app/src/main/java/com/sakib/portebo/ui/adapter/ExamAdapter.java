@@ -17,7 +17,6 @@ import com.sakib.portebo.R;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.model.ExamItem;
 import com.sakib.portebo.security.ParentControlManager;
-import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.ui.ThemePaletteManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
@@ -267,7 +266,7 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
         }
 
         String heading = item.isExamMode()
-                ? item.getSubject() + "  ·  Exam Mode"
+                ? item.getSubject() + "  ·  " + context.getString(R.string.exam_mode_label)
                 : item.getSubject();
         holder.tvSubject.setText(heading);
 
@@ -281,13 +280,12 @@ public class ExamAdapter extends RecyclerView.Adapter<ExamAdapter.ViewHolder> {
             long diff = Math.max(0L, item.getEndMillis() - trustedNow);
             long days = diff / 86_400_000L;
             long hours = (diff % 86_400_000L) / 3_600_000L;
-            String countdown = diff > 0L
-                    ? LanguageManager.text(
-                            context,
-                            "\nCountdown: " + days + "d " + hours + "h left",
-                            "\nকাউন্টডাউন: " + BengaliDateFormat.toBengaliDigits(String.valueOf(days))
-                                    + " দিন " + BengaliDateFormat.toBengaliDigits(String.valueOf(hours)) + " ঘণ্টা বাকি")
-                    : LanguageManager.text(context, "\nCompleted", "\nসময় শেষ");
+            String countdown = "\n" + (diff > 0L
+                    ? context.getString(
+                            R.string.exam_countdown_format,
+                            BengaliDateFormat.digits(context, String.valueOf(days)),
+                            BengaliDateFormat.digits(context, String.valueOf(hours)))
+                    : context.getString(R.string.exam_countdown_completed));
             subtitle = subtitle + countdown;
         }
 

@@ -358,4 +358,74 @@
     <string name="btn_save">Save</string>
     <!-- FIX25 -->
     <string name="quota_editor_range_error">Enter between 1 and 180 minutes</string>
+
+    <!-- FIX25 -->
+    <string name="exam_countdown_format">Countdown: %1$sd %2$sh left</string>
+    <!-- FIX25 -->
+    <string name="exam_countdown_completed">Completed</string>
+
+    <!-- FIX25 -->
+    <string name="guardian_control_title">Guardian Control</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_setup_message">Set a PIN before handing the phone to a student. If you forget the PIN, clearing app data resets all settings.</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_digit_hint">6–12 digit PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_reenter_hint">Re-enter PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_set_pin_title">Set Guardian PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_btn_set_pin">Set PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_invalid_error">Enter a 6–12 digit PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_mismatch_error">PINs do not match</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_save_error">Could not save PIN. Try again.</string>
+    <!-- FIX25 -->
+    <string name="guardian_session_expired_retry">Session expired. Try again.</string>
+    <!-- FIX25 -->
+    <string name="guardian_enabled_toast">Guardian Control enabled.</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_label">Guardian PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_enter_pin_title">Enter Guardian PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_btn_unlock">Unlock</string>
+    <!-- FIX25 -->
+    <string name="guardian_lockout_wait_error">Wait %1$s seconds before trying again.</string>
+    <!-- FIX25 -->
+    <string name="guardian_lockout_started_error">5 wrong attempts. Try again after 30 seconds.</string>
+    <!-- FIX25 -->
+    <string name="guardian_incorrect_pin_error">Incorrect PIN.</string>
+    <!-- FIX25 -->
+    <string name="guardian_unlocked_toast">Guardian session unlocked for 15 minutes.</string>
+    <!-- FIX25 -->
+    <string name="guardian_menu_unlocked_message">You can now edit app rules, routine, and permissions.</string>
+    <!-- FIX25 -->
+    <string name="guardian_menu_disabled_message">Guardian Control is off. Enable it to lock rules and permissions.</string>
+    <!-- FIX25 -->
+    <string name="guardian_btn_turn_off">Turn off Guardian Control</string>
+    <!-- FIX25 -->
+    <string name="guardian_btn_turn_on">Turn on Guardian Control</string>
+    <!-- FIX25 -->
+    <string name="guardian_locked_toast">Guardian session locked.</string>
+    <!-- FIX25 -->
+    <string name="guardian_disable_confirm_title">Turn off Guardian Control?</string>
+    <!-- FIX25 -->
+    <string name="guardian_disable_confirm_message">Anyone will be able to change app rules and routines without the PIN.</string>
+    <!-- FIX25 -->
+    <string name="btn_no">No</string>
+    <!-- FIX25 -->
+    <string name="guardian_btn_turn_off_confirm">Turn off</string>
+    <!-- FIX25 -->
+    <string name="guardian_disabled_toast">Guardian Control turned off.</string>
+    <!-- FIX25 -->
+    <string name="guardian_change_pin_message">Enter your new PIN twice.</string>
+    <!-- FIX25 -->
+    <string name="guardian_new_pin_hint">New 6–12 digit PIN</string>
+    <!-- FIX25 -->
+    <string name="guardian_pin_updated_toast">Guardian PIN updated.</string>
+    <!-- FIX25 -->
+    <string name="guardian_session_expired_reenter">Session expired. Enter PIN again.</string>
 </resources>

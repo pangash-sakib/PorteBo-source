@@ -170,7 +170,7 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
             resetRowLayout(holder);
         }
 
-        holder.tvTitle.setText(LanguageManager.text(context, "Daily routine", "ডেইলি Routine"));
+        holder.tvTitle.setText(R.string.daily_focus_title);
         String range = BengaliDateFormat.formatTime(context, item.getStartTime())
                 + " → " + BengaliDateFormat.formatTime(context, item.getEndTime());
         holder.tvTime.setText(range);

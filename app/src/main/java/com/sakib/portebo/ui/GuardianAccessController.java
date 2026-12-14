@@ -34,49 +34,45 @@ public final class GuardianAccessController {
     }
 
     private void showPinSetup() {
-        String setupMsg = LanguageManager.text(
-                activity,
-                "Set a PIN before handing the phone to a student. If you forget the PIN, clearing app data resets all settings.",
-                "শিক্ষার্থীকে ফোন দেওয়ার আগে নিজে একটা PIN সেট করে নাও। PIN ভুলে গেলে অ্যাপের ডেটা ক্লিয়ার করলে সব সেটিংস মুছে যাবে।"
-        );
+        String setupMsg = activity.getString(R.string.guardian_pin_setup_message);
         PinDialog views = pinDialog(
                 setupMsg,
-                LanguageManager.text(activity, "6–12 digit PIN", "৬–১২ ডিজিটের PIN"),
-                LanguageManager.text(activity, "Re-enter PIN", "PIN আবার লিখো"),
+                activity.getString(R.string.guardian_pin_digit_hint),
+                activity.getString(R.string.guardian_pin_reenter_hint),
                 true
         );
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_PorteBo_Dialog)
-                .setTitle(LanguageManager.text(activity, "Set Guardian PIN", "Guardian PIN সেট করো"))
+                .setTitle(activity.getString(R.string.guardian_set_pin_title))
                 .setView(views.root, 0, 0, 0, 0)
-                .setNegativeButton(LanguageManager.text(activity, "Cancel", "বাতিল"), null)
-                .setPositiveButton(LanguageManager.text(activity, "Set PIN", "সেট করো"), null)
+                .setNegativeButton(activity.getString(R.string.crash_simulate_dialog_cancel), null)
+                .setPositiveButton(activity.getString(R.string.guardian_btn_set_pin), null)
                 .create();
 
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String first = text(views.pin);
             if (!first.matches("[0-9]{6,12}")) {
-                views.pinLayout.setError(LanguageManager.text(activity, "Enter a 6–12 digit PIN", "৬–১২ ডিজিটের PIN দাও"));
+                views.pinLayout.setError(activity.getString(R.string.guardian_pin_invalid_error));
                 views.pin.requestFocus();
                 return;
             }
             if (!first.equals(text(views.confirm))) {
-                views.confirmLayout.setError(LanguageManager.text(activity, "PINs do not match", "দুটো PIN মেলেনি"));
+                views.confirmLayout.setError(activity.getString(R.string.guardian_pin_mismatch_error));
                 views.confirm.requestFocus();
                 return;
             }
             if (!ParentControlManager.setPin(activity, first)) {
-                views.pinLayout.setError(LanguageManager.text(activity, "Could not save PIN. Try again.", "PIN সেট হয়নি। আবার চেষ্টা করো।"));
+                views.pinLayout.setError(activity.getString(R.string.guardian_pin_save_error));
                 return;
             }
             ParentControlManager.unlock();
             if (!ParentControlManager.setEnabled(activity, true)) {
-                views.pinLayout.setError(LanguageManager.text(activity, "Session expired. Try again.", "সেশন শেষ। আবার চেষ্টা করো।"));
+                views.pinLayout.setError(activity.getString(R.string.guardian_session_expired_retry));
                 return;
             }
             dialog.dismiss();
             Toast.makeText(
                     activity,
-                    LanguageManager.text(activity, "Guardian Control enabled.", "Guardian Control চালু হয়েছে।"),
+                    activity.getString(R.string.guardian_enabled_toast),
                     Toast.LENGTH_LONG
             ).show();
             changed();
@@ -88,25 +84,24 @@ public final class GuardianAccessController {
     private void showPinEntry() {
         PinDialog views = pinDialog(
                 null,
-                LanguageManager.text(activity, "Guardian PIN", "Guardian PIN"),
+                activity.getString(R.string.guardian_pin_label),
                 null,
                 false
         );
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_PorteBo_Dialog)
-                .setTitle(LanguageManager.text(activity, "Enter Guardian PIN", "Guardian PIN দাও"))
+                .setTitle(activity.getString(R.string.guardian_enter_pin_title))
                 .setView(views.root, 0, 0, 0, 0)
-                .setNegativeButton(LanguageManager.text(activity, "Cancel", "বাতিল"), null)
-                .setPositiveButton(LanguageManager.text(activity, "Unlock", "খুলো"), null)
+                .setNegativeButton(activity.getString(R.string.crash_simulate_dialog_cancel), null)
+                .setPositiveButton(activity.getString(R.string.guardian_btn_unlock), null)
                 .create();
 
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             long wait = ParentControlManager.lockoutRemainingMs(activity);
             if (wait > 0L) {
                 long secs = (wait + 999L) / 1000L;
-                views.pinLayout.setError(LanguageManager.text(
-                        activity,
-                        "Wait " + secs + " seconds before trying again.",
-                        "আর " + BengaliDateFormat.toBengaliDigits(String.valueOf(secs)) + " সেকেন্ড অপেক্ষা করো।"
+                views.pinLayout.setError(activity.getString(
+                        R.string.guardian_lockout_wait_error,
+                        BengaliDateFormat.digits(activity, String.valueOf(secs))
                 ));
                 return;
             }
@@ -114,8 +109,8 @@ public final class GuardianAccessController {
                 wait = ParentControlManager.lockoutRemainingMs(activity);
                 views.pin.setText("");
                 views.pinLayout.setError(wait > 0L
-                        ? LanguageManager.text(activity, "5 wrong attempts. Try again after 30 seconds.", "৫ বার ভুল হয়েছে। ৩০ সেকেন্ড পরে আবার চেষ্টা করো।")
-                        : LanguageManager.text(activity, "Incorrect PIN.", "PIN মেলেনি।"));
+                        ? activity.getString(R.string.guardian_lockout_started_error)
+                        : activity.getString(R.string.guardian_incorrect_pin_error));
                 views.pin.requestFocus();
                 AnimUtils.shakeHorizontal(views.pinLayout);
                 return;
@@ -124,11 +119,159 @@ public final class GuardianAccessController {
             dialog.dismiss();
             Toast.makeText(
                     activity,
-                    LanguageManager.text(activity, "Guardian session unlocked for 15 minutes.", "Guardian session ১৫ মিনিটের জন্য খোলা হয়েছে।"),
+                    activity.getString(R.string.guardian_unlocked_toast),
                     Toast.LENGTH_SHORT
             ).show();
             changed();
             showGuardianMenu();
+        }));
+        showGuardianDialog(dialog);
+    }
+
+    private void showGuardianMenu() {
+        boolean enabled = ParentControlManager.isEnabled(activity);
+        View content = LayoutInflater.from(activity).inflate(R.layout.dialog_guardian_menu, null, false);
+        TextView message = content.findViewById(R.id.tvGuardianMenuMessage);
+        MaterialButton changePin = content.findViewById(R.id.btnGuardianChangePin);
+        MaterialButton toggle = content.findViewById(R.id.btnGuardianToggle);
+        MaterialButton lockNow = content.findViewById(R.id.btnGuardianLockNow);
+
+        ThemePaletteManager.applyNeutralOutline(changePin, 14);
+        ThemePaletteManager.applyAccentBackground(toggle, 14);
+        ThemePaletteManager.applyAccentOutline(lockNow, 1, 14);
+
+        changePin.setText(activity.getString(R.string.guardian_change_pin));
+        lockNow.setText(activity.getString(R.string.guardian_lock_now));
+        message.setText(enabled
+                ? activity.getString(R.string.guardian_menu_unlocked_message)
+                : activity.getString(R.string.guardian_menu_disabled_message));
+        toggle.setText(enabled
+                ? activity.getString(R.string.guardian_btn_turn_off)
+                : activity.getString(R.string.guardian_btn_turn_on));
+        lockNow.setVisibility(enabled ? View.VISIBLE : View.GONE);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setTitle(R.string.guardian_control_title)
+                .setView(content, 0, 0, 0, 0)
+                .setNegativeButton(activity.getString(R.string.debug_log_btn_close), null)
+                .create();
+        AnimUtils.attachPress(changePin, toggle, lockNow);
+
+        changePin.setOnClickListener(v -> {
+            if (!requireSessionOrClose(dialog)) return;
+            dialog.dismiss();
+            showChangePin();
+        });
+        toggle.setOnClickListener(v -> {
+            if (!requireSessionOrClose(dialog)) return;
+            if (enabled) {
+                dialog.dismiss();
+                confirmDisable();
+            } else {
+                if (!ParentControlManager.setEnabled(activity, true)) {
+                    requireSessionOrClose(dialog);
+                    return;
+                }
+                ParentControlManager.unlock();
+                changed();
+                dialog.dismiss();
+                Toast.makeText(
+                        activity,
+                        activity.getString(R.string.guardian_enabled_toast),
+                        Toast.LENGTH_SHORT
+                ).show();
+            }
+        });
+        lockNow.setOnClickListener(v -> {
+            if (!requireSessionOrClose(dialog)) return;
+            ParentControlManager.lock();
+            changed();
+            dialog.dismiss();
+            Toast.makeText(
+                    activity,
+                    activity.getString(R.string.guardian_locked_toast),
+                    Toast.LENGTH_SHORT
+            ).show();
+        });
+        showGuardianDialog(dialog);
+    }
+
+    private void showGuardianDialog(AlertDialog dialog) {
+        ThemePaletteManager.styleDialog(dialog, activity);
+        dialog.show();
+        AnimUtils.attachPress(
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE),
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        );
+    }
+
+    private void confirmDisable() {
+        AlertDialog guardianDialog = new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setTitle(activity.getString(R.string.guardian_disable_confirm_title))
+                .setMessage(activity.getString(R.string.guardian_disable_confirm_message))
+                .setNegativeButton(activity.getString(R.string.btn_no), null)
+                .setPositiveButton(activity.getString(R.string.guardian_btn_turn_off_confirm), (dialog, which) -> {
+                    if (!requireSessionOrClose(dialog)) return;
+                    if (!ParentControlManager.setEnabled(activity, false)) {
+                        requireSessionOrClose(dialog);
+                        return;
+                    }
+                    changed();
+                    Toast.makeText(
+                            activity,
+                            activity.getString(R.string.guardian_disabled_toast),
+                            Toast.LENGTH_SHORT
+                    ).show();
+                })
+                .create();
+        showGuardianDialog(guardianDialog);
+    }
+
+    private void showChangePin() {
+        PinDialog views = pinDialog(
+                activity.getString(R.string.guardian_change_pin_message),
+                activity.getString(R.string.guardian_new_pin_hint),
+                activity.getString(R.string.guardian_pin_reenter_hint),
+                true
+        );
+        AlertDialog dialog = new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setTitle(activity.getString(R.string.guardian_change_pin))
+                .setView(views.root, 0, 0, 0, 0)
+                .setNegativeButton(activity.getString(R.string.crash_simulate_dialog_cancel), null)
+                .setPositiveButton(activity.getString(R.string.btn_save), null)
+                .create();
+
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String first = text(views.pin);
+            if (!first.matches("[0-9]{6,12}")) {
+                views.pinLayout.setError(activity.getString(R.string.guardian_pin_invalid_error));
+                return;
+            }
+            if (!first.equals(text(views.confirm))) {
+                views.confirmLayout.setError(activity.getString(R.string.guardian_pin_mismatch_error));
+                return;
+            }
+            if (!ParentControlManager.isGuardianSessionUnlocked()) {
+                requireSessionOrClose(dialog);
+                return;
+            }
+            boolean wasEnabled = ParentControlManager.isEnabled(activity);
+            if (!ParentControlManager.setPin(activity, first)) {
+                views.pinLayout.setError(activity.getString(R.string.guardian_pin_save_error));
+                return;
+            }
+            ParentControlManager.setEnabled(activity, wasEnabled);
+            ParentControlManager.unlock();
+            dialog.dismiss();
+            changed();
+            Toast.makeText(
+                    activity,
+                    activity.getString(R.string.guardian_pin_updated_toast),
+                    Toast.LENGTH_SHORT
+            ).show();
+        }));
+        showGuardianDialog(dialog);
+    }   showGuardianMenu();
         }));
         showGuardianDialog(dialog);
     }
@@ -317,7 +460,7 @@ public final class GuardianAccessController {
         if (ParentControlManager.isGuardianSessionUnlocked()) return true;
         Toast.makeText(
                 activity,
-                LanguageManager.text(activity, "Session expired. Enter PIN again.", "সেশন শেষ। আবার PIN দাও।"),
+                activity.getString(R.string.guardian_session_expired_reenter),
                 Toast.LENGTH_SHORT
         ).show();
         dialog.dismiss();
