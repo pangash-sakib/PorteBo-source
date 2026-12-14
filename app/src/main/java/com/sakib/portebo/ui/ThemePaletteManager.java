@@ -91,11 +91,12 @@ public final class ThemePaletteManager {
     };
 
     public static final class GradientPreset {
-        public final String label, startHex, endHex;
+        public final int labelRes;
+        public final String startHex, endHex;
         public final int angle;
 
-        GradientPreset(String label, String startHex, String endHex, int angle) {
-            this.label = label;
+        GradientPreset(int labelRes, String startHex, String endHex, int angle) {
+            this.labelRes = labelRes;
             this.startHex = startHex;
             this.endHex = endHex;
             this.angle = angle;
@@ -103,12 +104,12 @@ public final class ThemePaletteManager {
     }
 
     public static final GradientPreset[] GRADIENT_PRESETS = {
-            new GradientPreset("Crimson Flame", "#E50914", "#F97316", 135),
-            new GradientPreset("Ocean Pulse", "#2563EB", "#06B6D4", 135),
-            new GradientPreset("Aurora Violet", "#EC4899", "#8B5CF6", 135),
-            new GradientPreset("Emerald Mint", "#10B981", "#3B82F6", 135),
-            new GradientPreset("Sunset Amber", "#F59E0B", "#EF4444", 135),
-            new GradientPreset("Midnight Ink", "#0F172A", "#334155", 135)
+            new GradientPreset(R.string.gradient_preset_crimson_flame, "#E50914", "#F97316", 135),
+            new GradientPreset(R.string.gradient_preset_ocean_pulse, "#2563EB", "#06B6D4", 135),
+            new GradientPreset(R.string.gradient_preset_aurora_violet, "#EC4899", "#8B5CF6", 135),
+            new GradientPreset(R.string.gradient_preset_emerald_mint, "#10B981", "#3B82F6", 135),
+            new GradientPreset(R.string.gradient_preset_sunset_amber, "#F59E0B", "#EF4444", 135),
+            new GradientPreset(R.string.gradient_preset_midnight_ink, "#0F172A", "#334155", 135)
     };
 
     private ThemePaletteManager() { }

@@ -283,22 +283,18 @@ public class RoutineFragment extends Fragment {
                 long hours = totalMins / 60L;
                 long mins = totalMins % 60L;
                 String durationText;
-                if (!LanguageManager.isBangla(requireContext())) {
-                    if (hours > 0L && mins > 0L) durationText = hours + "h " + mins + "m";
-                    else if (hours > 0L) durationText = hours + "h";
-                    else durationText = mins + "m";
+                String hStr = BengaliDateFormat.digits(requireContext(), String.valueOf(hours));
+                String mStr = BengaliDateFormat.digits(requireContext(), String.valueOf(mins));
+                if (hours > 0L && mins > 0L) {
+                    durationText = getString(R.string.duration_hm_short, hStr, mStr);
+                } else if (hours > 0L) {
+                    durationText = getString(R.string.duration_h_short, hStr);
                 } else {
-                    if (hours > 0L && mins > 0L) {
-                        durationText = BengaliDateFormat.toBengaliDigits(hours + " ঘণ্টা " + mins + " মিনিট");
-                    } else if (hours > 0L) {
-                        durationText = BengaliDateFormat.toBengaliDigits(hours + " ঘণ্টা");
-                    } else {
-                        durationText = BengaliDateFormat.toBengaliDigits(mins + " মিনিট");
-                    }
+                    durationText = getString(R.string.duration_m_short, mStr);
                 }
                 snackText = getString(R.string.routine_saved_starts_in, durationText);
             } else {
-                snackText = LanguageManager.text(requireContext(), "Daily routine saved.", "Routine Save হয়েছে।");
+                snackText = getString(R.string.routine_daily_saved);
             }
             SuccessSnackbar.show(rootView, snackText);
         });
@@ -473,35 +469,19 @@ public class RoutineFragment extends Fragment {
         ThemePaletteManager.applyNeutralOutline(lock4hBtn, 14);
         ThemePaletteManager.applyAccentOutline(addExamBtn, 1, 14);
 
-        noCancelTitle.setText(LanguageManager.text(requireContext(), "NO CANCEL rule", "NO CANCEL রুল"));
-        noCancelDesc.setText(LanguageManager.text(
-                requireContext(),
-                "Once lockdown starts, it cannot be stopped until the timer finishes.",
-                "Lockdown একবার শুরু হলে টাইম শেষ না হওয়া পর্যন্ত Cancel করা যাবে না।"
-        ));
-        dailyTitle.setText(LanguageManager.text(requireContext(), "Daily routine", "ডেইলি Routine"));
-        dailyDesc.setText(LanguageManager.text(
-                requireContext(),
-                "Choose a start and end time, then save the routine.",
-                "Start আর End টাইম সিলেক্ট করে Routine Save করো।"
-        ));
-        saveRoutineBtn.setText(LanguageManager.text(requireContext(), "Save routine", "Routine Save করো"));
-        quickTitle.setText(LanguageManager.text(requireContext(), "Quick lockdown", "কুইক Lockdown"));
-        quickDesc.setText(LanguageManager.text(
-                requireContext(),
-                "Choose a duration and start lockdown when you begin studying.",
-                "পড়তে বসলে টাইম বেছে সাথে সাথে Lockdown অন করো।"
-        ));
-        lock1hBtn.setText(LanguageManager.text(requireContext(), "1 hour", BengaliDateFormat.toBengaliDigits("1 ঘণ্টা")));
-        lock2hBtn.setText(LanguageManager.text(requireContext(), "2 hours", BengaliDateFormat.toBengaliDigits("2 ঘণ্টা")));
-        lock4hBtn.setText(LanguageManager.text(requireContext(), "4 hours", BengaliDateFormat.toBengaliDigits("4 ঘণ্টা")));
-        examTitle.setText(LanguageManager.text(requireContext(), "Scheduled Lockdown", "Scheduled Lockdown"));
-        examDesc.setText(LanguageManager.text(
-                requireContext(),
-                "Pick a start and end date & time, or toggle Exam Mode for an exam countdown.",
-                "নির্দিষ্ট Start ও End তারিখ-সময় সেট করো, অথবা Exam Mode অন করে কাউন্টডাউন দাও।"
-        ));
-        addExamBtn.setText(LanguageManager.text(requireContext(), "Add scheduled lockdown", "Scheduled Lockdown যোগ করো"));
+        noCancelTitle.setText(R.string.no_cancel_rule_title);
+        noCancelDesc.setText(R.string.no_cancel_rule_desc);
+        dailyTitle.setText(R.string.daily_focus_title);
+        dailyDesc.setText(R.string.daily_focus_how_it_works);
+        saveRoutineBtn.setText(R.string.btn_save_routine);
+        quickTitle.setText(R.string.quick_lockdown_title);
+        quickDesc.setText(R.string.quick_lockdown_desc);
+        lock1hBtn.setText(R.string.btn_1_hour);
+        lock2hBtn.setText(R.string.btn_2_hour);
+        lock4hBtn.setText(R.string.btn_4_hour);
+        examTitle.setText(R.string.exam_routine_title);
+        examDesc.setText(R.string.exam_routine_desc);
+        addExamBtn.setText(R.string.btn_add_exam_date);
         start.setHint(BengaliDateFormat.formatTime(requireContext(), 18, 0));
         end.setHint(BengaliDateFormat.formatTime(requireContext(), 22, 0));
         start.setText(BengaliDateFormat.formatTime(requireContext(), dailyStart24));
@@ -518,10 +498,7 @@ public class RoutineFragment extends Fragment {
         int[] hm = parseStoredOrNow(stored);
         int hour = hm[0];
         int minute = hm[1];
-        boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(requireContext()));
-        String title = isStart
-                ? (bn ? "Start টাইম সিলেক্ট করো" : "Select start time")
-                : (bn ? "End টাইম সিলেক্ট করো" : "Select end time");
+        String title = getString(isStart ? R.string.routine_select_start_time : R.string.routine_select_end_time);
         ThemedTimePickerDialog.show(requireContext(), title, hour, minute, (h, m) -> {
             String value24 = String.format(Locale.US, "%02d:%02d", h, m);
             if (isStart) {
@@ -576,7 +553,7 @@ public class RoutineFragment extends Fragment {
         LockdownManager.startLockdown(requireContext(), minutes);
         Toast.makeText(
                 requireContext(),
-                LanguageManager.text(requireContext(), "Study lockdown started.", "Lockdown শুরু হয়েছে।"),
+                getString(R.string.routine_lockdown_started),
                 Toast.LENGTH_SHORT
         ).show();
     }
@@ -936,21 +913,20 @@ public class RoutineFragment extends Fragment {
         MaterialButton p7 = form.findViewById(R.id.btnExamPreset7d);
         MaterialButton saveBtn = form.findViewById(R.id.btnSaveExam);
 
-        boolean bn = LanguageManager.BANGLA.equals(LanguageManager.getLanguage(requireContext()));
         int accent = ThemePaletteManager.resolvePrimaryColor(requireContext());
         int offThumb = ContextCompat.getColor(requireContext(), R.color.text_secondary);
         int offTrack = ContextCompat.getColor(requireContext(), R.color.border_card);
         int onTrack = ColorUtils.setAlphaComponent(accent, 110);
         final String tzId = TimeZone.getDefault().getID();
 
-        title.setText("Scheduled Lockdown");
-        subtitle.setText(bn ? "Start ও End তারিখ এবং সময় সেট করো।" : "Set exact start and end date & time.");
-        subject.setHint(bn ? "নাম দাও (যেমন: Deep Work বা Physics Exam)" : "Title (e.g. Deep Work or Physics Exam)");
-        startLabel.setText(bn ? "শুরু (Start Date & Time)" : "Starts");
-        endLabel.setText(bn ? "শেষ (End Date & Time)" : "Ends");
-        examModeLabel.setText(bn ? "Exam Mode (কাউন্টডাউন অটো-ফিল)" : "Exam Mode");
-        examModeDesc.setText(bn ? "End Date স্বয়ংক্রিয়ভাবে Exam কাউন্টডাউনে সেট হবে" : "Auto-fills End Date to an exam countdown");
-        saveBtn.setText(bn ? "Scheduled Lockdown Save করো" : "Save scheduled lockdown");
+        title.setText(R.string.exam_routine_title);
+        subtitle.setText(R.string.sched_lockdown_subtitle);
+        subject.setHint(R.string.sched_lockdown_title_hint);
+        startLabel.setText(R.string.sched_lockdown_starts);
+        endLabel.setText(R.string.sched_lockdown_ends);
+        examModeLabel.setText(R.string.sched_exam_mode_toggle_label);
+        examModeDesc.setText(R.string.exam_mode_desc);
+        saveBtn.setText(R.string.btn_save_scheduled_lockdown);
         ThemePaletteManager.applyAccentBackground(saveBtn, 14);
         AnimUtils.animateSwitchColors(cbExamMode, cbExamMode.isChecked(), offThumb, accent, offTrack, onTrack, false);
         countdownPreview.setTextColor(accent);
@@ -969,18 +945,20 @@ public class RoutineFragment extends Fragment {
 
         final int[] selectedDays = {3};
         Runnable refreshPresetsAndCountdown = () -> {
-            stylePresetButton(p1, selectedDays[0] == 1, bn ? "১ দিন" : "1d");
-            stylePresetButton(p3, selectedDays[0] == 3, bn ? "৩ দিন" : "3d");
-            stylePresetButton(p7, selectedDays[0] == 7, bn ? "৭ দিন" : "7d");
+            stylePresetButton(p1, selectedDays[0] == 1, getString(R.string.exam_preset_1d));
+            stylePresetButton(p3, selectedDays[0] == 3, getString(R.string.exam_preset_3d));
+            stylePresetButton(p7, selectedDays[0] == 7, getString(R.string.exam_preset_7d));
             long startMs = parseDateTimeMs(startDateEt.getText().toString(), schedStart24[0], tzId);
             long endMs = parseDateTimeMs(endDateEt.getText().toString(), schedEnd24[0], tzId);
             long diffMs = Math.max(0L, endMs - startMs);
             long d = diffMs / 86_400_000L;
             long h = (diffMs % 86_400_000L) / 3_600_000L;
-            countdownPreview.setText(bn
-                    ? "Exam কাউন্টডাউন: " + BengaliDateFormat.toBengaliDigits(String.valueOf(d))
-                    + " দিন " + BengaliDateFormat.toBengaliDigits(String.valueOf(h)) + " ঘণ্টা"
-                    : "Exam countdown: " + d + "d " + h + "h until " + endDateEt.getText().toString());
+            countdownPreview.setText(getString(
+                    R.string.sched_exam_countdown_preview,
+                    BengaliDateFormat.digits(requireContext(), String.valueOf(d)),
+                    BengaliDateFormat.digits(requireContext(), String.valueOf(h)),
+                    endDateEt.getText().toString()
+            ));
         };
         Runnable autoFillExamEnd = () -> {
             endDateEt.setText(addDaysIso(startDateEt.getText().toString(), selectedDays[0]));
@@ -997,7 +975,7 @@ public class RoutineFragment extends Fragment {
             if (!canEdit()) return;
             int[] hm = parseStoredOrNow(schedStart24[0]);
             ThemedTimePickerDialog.show(requireContext(),
-                    bn ? "Start টাইম সিলেক্ট করো" : "Select start time",
+                    getString(R.string.routine_select_start_time),
                     hm[0], hm[1],
                     (h, m) -> {
                         schedStart24[0] = String.format(Locale.US, "%02d:%02d", h, m);
@@ -1010,7 +988,7 @@ public class RoutineFragment extends Fragment {
             if (!canEdit()) return;
             int[] hm = parseStoredOrNow(schedEnd24[0]);
             ThemedTimePickerDialog.show(requireContext(),
-                    bn ? "End টাইম সিলেক্ট করো" : "Select end time",
+                    getString(R.string.routine_select_end_time),
                     hm[0], hm[1],
                     (h, m) -> {
                         schedEnd24[0] = String.format(Locale.US, "%02d:%02d", h, m);
@@ -1045,7 +1023,7 @@ public class RoutineFragment extends Fragment {
             if (name.isEmpty() || sDate.isEmpty() || eDate.isEmpty()) {
                 Toast.makeText(
                         requireContext(),
-                        LanguageManager.text(requireContext(), "Enter title, start, and end dates.", "নাম, Start এবং End তারিখ দাও।"),
+                        getString(R.string.sched_lockdown_missing_fields),
                         Toast.LENGTH_SHORT
                 ).show();
                 return;
@@ -1053,7 +1031,7 @@ public class RoutineFragment extends Fragment {
             if (parseDateTimeMs(eDate, eTime, tzId) <= parseDateTimeMs(sDate, sTime, tzId)) {
                 Toast.makeText(
                         requireContext(),
-                        LanguageManager.text(requireContext(), "End time must be after start time.", "End সময় অবশ্যই Start সময়ের পরে হতে হবে।"),
+                        getString(R.string.sched_lockdown_end_before_start),
                         Toast.LENGTH_SHORT
                 ).show();
                 return;

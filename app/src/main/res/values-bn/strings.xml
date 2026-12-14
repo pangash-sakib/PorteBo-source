@@ -427,4 +427,47 @@
     <string name="guardian_pin_updated_toast">Guardian PIN বদলানো হয়েছে।</string>
     <!-- FIX25 -->
     <string name="guardian_session_expired_reenter">সেশন শেষ। আবার PIN দাও।</string>
+
+    <!-- FIX25 -->
+    <string name="gradient_preset_crimson_flame">ক্রিমসন ফ্লেম</string>
+    <!-- FIX25 -->
+    <string name="gradient_preset_ocean_pulse">ওশান পালস</string>
+    <!-- FIX25 -->
+    <string name="gradient_preset_aurora_violet">অরোরা ভায়োলেট</string>
+    <!-- FIX25 -->
+    <string name="gradient_preset_emerald_mint">এমেরাল্ড মিন্ট</string>
+    <!-- FIX25 -->
+    <string name="gradient_preset_sunset_amber">সানসেট অ্যাম্বার</string>
+    <!-- FIX25 -->
+    <string name="gradient_preset_midnight_ink">মিডনাইট ইঙ্ক</string>
+    <!-- FIX25 -->
+    <string name="color_picker_gradient_preview">Gradient প্রিভিউ</string>
+    <!-- FIX25 -->
+    <string name="color_picker_tap_swatch_end">Color 2-এর জন্য নিচ থেকে ট্যাপ করো:</string>
+    <!-- FIX25 -->
+    <string name="color_picker_tap_swatch_start">Color 1-এর জন্য নিচ থেকে ট্যাপ করো:</string>
+    <!-- FIX25 -->
+    <string name="color_picker_preset_colors">Preset কালার:</string>
+    <!-- FIX25 -->
+    <string name="duration_hm_short">%1$s ঘণ্টা %2$s মিনিট</string>
+    <!-- FIX25 -->
+    <string name="duration_h_short">%1$s ঘণ্টা</string>
+    <!-- FIX25 -->
+    <string name="duration_m_short">%1$s মিনিট</string>
+    <!-- FIX25 -->
+    <string name="routine_daily_saved">Routine Save হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="routine_select_start_time">Start টাইম সিলেক্ট করো</string>
+    <!-- FIX25 -->
+    <string name="routine_select_end_time">End টাইম সিলেক্ট করো</string>
+    <!-- FIX25 -->
+    <string name="routine_lockdown_started">Lockdown শুরু হয়েছে।</string>
+    <!-- FIX25 -->
+    <string name="sched_exam_mode_toggle_label">Exam Mode (কাউন্টডাউন অটো-ফিল)</string>
+    <!-- FIX25 -->
+    <string name="sched_exam_countdown_preview">Exam কাউন্টডাউন: %1$s দিন %2$s ঘণ্টা</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_missing_fields">নাম, Start এবং End তারিখ দাও।</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_end_before_start">End সময় অবশ্যই Start সময়ের পরে হতে হবে।</string>
 </resources>

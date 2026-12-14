@@ -428,4 +428,47 @@
     <string name="guardian_pin_updated_toast">Guardian PIN updated.</string>
     <!-- FIX25 -->
     <string name="guardian_session_expired_reenter">Session expired. Enter PIN again.</string>
+
+    <!-- FIX25 -->
+    <string name="gradient_preset_crimson_flame">Crimson Flame</string>
+    <!-- FIX25 -->
+    <string name="gradient_preset_ocean_pulse">Ocean Pulse</string>
+    <!-- FIX25 -->
+    <string name="gradient_preset_aurora_violet">Aurora Violet</string>
+    <!-- FIX25 -->
+    <string name="gradient_preset_emerald_mint">Emerald Mint</string>
+    <!-- FIX25 -->
+    <string name="gradient_preset_sunset_amber">Sunset Amber</string>
+    <!-- FIX25 -->
+    <string name="gradient_preset_midnight_ink">Midnight Ink</string>
+    <!-- FIX25 -->
+    <string name="color_picker_gradient_preview">Gradient Preview</string>
+    <!-- FIX25 -->
+    <string name="color_picker_tap_swatch_end">Tap a swatch for Color 2 (End):</string>
+    <!-- FIX25 -->
+    <string name="color_picker_tap_swatch_start">Tap a swatch for Color 1 (Start):</string>
+    <!-- FIX25 -->
+    <string name="color_picker_preset_colors">Preset colors:</string>
+    <!-- FIX25 -->
+    <string name="duration_hm_short">%1$sh %2$sm</string>
+    <!-- FIX25 -->
+    <string name="duration_h_short">%1$sh</string>
+    <!-- FIX25 -->
+    <string name="duration_m_short">%1$sm</string>
+    <!-- FIX25 -->
+    <string name="routine_daily_saved">Daily routine saved.</string>
+    <!-- FIX25 -->
+    <string name="routine_select_start_time">Select start time</string>
+    <!-- FIX25 -->
+    <string name="routine_select_end_time">Select end time</string>
+    <!-- FIX25 -->
+    <string name="routine_lockdown_started">Study lockdown started.</string>
+    <!-- FIX25 -->
+    <string name="sched_exam_mode_toggle_label">Exam Mode</string>
+    <!-- FIX25 -->
+    <string name="sched_exam_countdown_preview">Exam countdown: %1$sd %2$sh until %3$s</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_missing_fields">Enter title, start, and end dates.</string>
+    <!-- FIX25 -->
+    <string name="sched_lockdown_end_before_start">End time must be after start time.</string>
 </resources>

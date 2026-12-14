@@ -71,15 +71,15 @@ public final class ColorPickerDialog {
         MaterialButton cancelBtn = v.findViewById(R.id.btnColorCancel);
         MaterialButton applyBtn = v.findViewById(R.id.btnColorApply);
 
-        title.setText(LanguageManager.text(context, "Choose app color", "App-এর Color বেছে নাও"));
-        subtitle.setText(LanguageManager.text(context, "Pick any custom single color or gradient style", "একটা Color অথবা Gradient সিলেক্ট করো"));
-        buildGradTitle.setText(LanguageManager.text(context, "Build custom gradient", "নিজের Gradient বানাও"));
-        mixerTitle.setText(LanguageManager.text(context, "Custom color mixer", "নিজের মতো Color বানাও"));
-        hueLabel.setText(LanguageManager.text(context, "Hue", "রঙ"));
-        satLabel.setText(LanguageManager.text(context, "Sat", "গাঢ়"));
-        valLabel.setText(LanguageManager.text(context, "Bri", "আলো"));
-        cancelBtn.setText(LanguageManager.text(context, "Cancel", "বাতিল"));
-        applyBtn.setText(LanguageManager.text(context, "Apply", "Apply করো"));
+        title.setText(R.string.color_picker_title);
+        subtitle.setText(R.string.color_picker_subtitle);
+        buildGradTitle.setText(R.string.color_picker_build_gradient);
+        mixerTitle.setText(R.string.color_picker_custom_mixer);
+        hueLabel.setText(R.string.color_picker_hue);
+        satLabel.setText(R.string.color_picker_sat);
+        valLabel.setText(R.string.color_picker_bri);
+        cancelBtn.setText(R.string.crash_simulate_dialog_cancel);
+        applyBtn.setText(R.string.btn_apply);
         ThemePaletteManager.applyNeutralOutline(cancelBtn, 14);
 
         GradientDrawable rainbow = new GradientDrawable(
@@ -145,7 +145,7 @@ public final class ColorPickerDialog {
                 item.addView(bar, new LinearLayout.LayoutParams(-1, ThemePaletteManager.dpToPx(context, 24)));
 
                 TextView lbl = new TextView(context);
-                lbl.setText(gp.label);
+                lbl.setText(gp.labelRes);
                 lbl.setTextSize(10f);
                 lbl.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
                 lbl.setGravity(Gravity.CENTER);
@@ -170,8 +170,8 @@ public final class ColorPickerDialog {
             applyBtn.setBackground(ThemePaletteManager.createDraftDrawable(
                     context, gradientMode[0], solidHex[0], startHex[0], endHex[0], angle[0], 14));
             previewLabel.setText(gradientMode[0]
-                    ? LanguageManager.text(context, "Gradient Preview", "Gradient প্রিভিউ")
-                    : LanguageManager.text(context, "Color Preview", "Single Color প্রিভিউ"));
+                    ? R.string.color_picker_gradient_preview
+                    : R.string.color_picker_preview_label);
             previewHex.setText(gradientMode[0]
                     ? startHex[0].toUpperCase(Locale.US) + " -> " + endHex[0].toUpperCase(Locale.US)
                     : solidHex[0].toUpperCase(Locale.US));
@@ -184,13 +184,11 @@ public final class ColorPickerDialog {
             gradPanel.setVisibility(gradientMode[0] ? View.VISIBLE : View.GONE);
 
             if (gradientMode[0]) {
-                swatchHint.setText(LanguageManager.text(
-                        context,
-                        editingEnd[0] ? "Tap a swatch for Color 2 (End):" : "Tap a swatch for Color 1 (Start):",
-                        editingEnd[0] ? "Color 2-এর জন্য নিচ থেকে ট্যাপ করো:" : "Color 1-এর জন্য নিচ থেকে ট্যাপ করো:"
-                ));
+                swatchHint.setText(editingEnd[0]
+                        ? R.string.color_picker_tap_swatch_end
+                        : R.string.color_picker_tap_swatch_start);
             } else {
-                swatchHint.setText(LanguageManager.text(context, "Preset colors:", "Preset কালার:"));
+                swatchHint.setText(R.string.color_picker_preset_colors);
             }
 
             for (int i = 0; i < solidSwatchTiles.size() && i < ThemePaletteManager.SOLID_PRESETS.length; i++) {
