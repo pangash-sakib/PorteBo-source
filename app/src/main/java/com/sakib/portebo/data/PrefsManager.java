@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.provider.Settings;
+import com.sakib.portebo.PorteBoApp;
+import com.sakib.portebo.R;
 import com.sakib.portebo.model.DailyRoutine;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.ui.LanguageManager;
@@ -198,8 +200,14 @@ public final class PrefsManager {
     public static int getBubbleX() { return prefs != null ? prefs.getInt("bubble_x", 100) : 100; }
     public static int getBubbleY() { return prefs != null ? prefs.getInt("bubble_y", 300) : 300; }
 
+    private static String localizedDefault(int resId, String fallback) {
+        Context ctx = appContext != null ? appContext : PorteBoApp.getInstance();
+        if (ctx == null) return fallback;
+        return LanguageManager.wrap(ctx).getString(resId);
+    }
+
     public static String getGreylistWarning() {
-        String def = LanguageManager.text(appContext, "Daily quota reached! Back to study.", "আজকের টাইম শেষ! এবার পড়তে বসো।");
+        String def = localizedDefault(R.string.default_greylist_warning, "Daily quota reached! Back to study.");
         if (prefs == null) return def;
         String saved = prefs.getString("warning_greylist", null);
         return (saved == null || saved.trim().isEmpty()) ? def : saved;
@@ -212,7 +220,7 @@ public final class PrefsManager {
     }
 
     public static String getBlacklistWarning() {
-        String def = LanguageManager.text(appContext, "Blocked during study lockdown.", "Lockdown চলাকালীন এই App বন্ধ থাকবে।");
+        String def = localizedDefault(R.string.default_blacklist_warning, "Blocked during study lockdown.");
         if (prefs == null) return def;
         String saved = prefs.getString("warning_blacklist", null);
         return (saved == null || saved.trim().isEmpty()) ? def : saved;
@@ -225,7 +233,7 @@ public final class PrefsManager {
     }
 
     public static String getDoomscrollQuestion() {
-        String def = LanguageManager.text(appContext, "Are you doomscrolling?", "তুমি কি অকারণে Scroll করছো?");
+        String def = localizedDefault(R.string.default_doomscroll_question, "Are you doomscrolling?");
         if (prefs == null) return def;
         String saved = prefs.getString("doomscroll_question", null);
         return (saved == null || saved.trim().isEmpty()) ? def : saved;

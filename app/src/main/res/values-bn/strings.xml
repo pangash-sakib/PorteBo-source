@@ -612,4 +612,37 @@
     <string name="app_role_system">System অ্যাপ · সবসময় খোলা</string>
     <!-- FIX25 -->
     <string name="app_role_study">পড়ার সময়ের App</string>
+
+    <!-- FIX25 -->
+    <string name="default_greylist_warning">আজকের টাইম শেষ! এবার পড়তে বসো।</string>
+    <!-- FIX25 -->
+    <string name="default_blacklist_warning">Lockdown চলাকালীন এই App বন্ধ থাকবে।</string>
+    <!-- FIX25 -->
+    <string name="default_doomscroll_question">তুমি কি অকারণে Scroll করছো?</string>
+    <!-- FIX25 -->
+    <string name="date_unknown_time">সময় জানা যায়নি</string>
+    <!-- FIX25 -->
+    <string name="month_jan">জানুয়ারি</string>
+    <!-- FIX25 -->
+    <string name="month_feb">ফেব্রুয়ারি</string>
+    <!-- FIX25 -->
+    <string name="month_mar">মার্চ</string>
+    <!-- FIX25 -->
+    <string name="month_apr">এপ্রিল</string>
+    <!-- FIX25 -->
+    <string name="month_may">মে</string>
+    <!-- FIX25 -->
+    <string name="month_jun">জুন</string>
+    <!-- FIX25 -->
+    <string name="month_jul">জুলাই</string>
+    <!-- FIX25 -->
+    <string name="month_aug">আগস্ট</string>
+    <!-- FIX25 -->
+    <string name="month_sep">সেপ্টেম্বর</string>
+    <!-- FIX25 -->
+    <string name="month_oct">অক্টোবর</string>
+    <!-- FIX25 -->
+    <string name="month_nov">নভেম্বর</string>
+    <!-- FIX25 -->
+    <string name="month_dec">ডিসেম্বর</string>
 </resources>

@@ -613,4 +613,37 @@
     <string name="app_role_system">System app · Always open</string>
     <!-- FIX25 -->
     <string name="app_role_study">Study-time app</string>
+
+    <!-- FIX25 -->
+    <string name="default_greylist_warning">Daily quota reached! Back to study.</string>
+    <!-- FIX25 -->
+    <string name="default_blacklist_warning">Blocked during study lockdown.</string>
+    <!-- FIX25 -->
+    <string name="default_doomscroll_question">Are you doomscrolling?</string>
+    <!-- FIX25 -->
+    <string name="date_unknown_time">Unknown time</string>
+    <!-- FIX25 -->
+    <string name="month_jan">Jan</string>
+    <!-- FIX25 -->
+    <string name="month_feb">Feb</string>
+    <!-- FIX25 -->
+    <string name="month_mar">Mar</string>
+    <!-- FIX25 -->
+    <string name="month_apr">Apr</string>
+    <!-- FIX25 -->
+    <string name="month_may">May</string>
+    <!-- FIX25 -->
+    <string name="month_jun">Jun</string>
+    <!-- FIX25 -->
+    <string name="month_jul">Jul</string>
+    <!-- FIX25 -->
+    <string name="month_aug">Aug</string>
+    <!-- FIX25 -->
+    <string name="month_sep">Sep</string>
+    <!-- FIX25 -->
+    <string name="month_oct">Oct</string>
+    <!-- FIX25 -->
+    <string name="month_nov">Nov</string>
+    <!-- FIX25 -->
+    <string name="month_dec">Dec</string>
 </resources>

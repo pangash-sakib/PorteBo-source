@@ -2,6 +2,7 @@ package com.sakib.portebo.util;
 
 import android.content.Context;
 import com.sakib.portebo.PorteBoApp;
+import com.sakib.portebo.R;
 import com.sakib.portebo.ui.LanguageManager;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -10,9 +11,10 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 public final class BengaliDateFormat {
-    private static final String[] MONTHS_BN = {
-            "জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন",
-            "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"
+    private static final int[] MONTH_RES = {
+            R.string.month_jan, R.string.month_feb, R.string.month_mar, R.string.month_apr,
+            R.string.month_may, R.string.month_jun, R.string.month_jul, R.string.month_aug,
+            R.string.month_sep, R.string.month_oct, R.string.month_nov, R.string.month_dec
     };
     private static final String[] MONTHS_EN = {
             "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -21,23 +23,39 @@ public final class BengaliDateFormat {
 
     private BengaliDateFormat() { }
 
+    private static Context resolveContext(Context context) {
+        return context != null ? context : PorteBoApp.getInstance();
+    }
+
     private static boolean isBn(Context context) {
-        Context ctx = context != null ? context : PorteBoApp.getInstance();
+        Context ctx = resolveContext(context);
         return ctx != null && LanguageManager.isBangla(ctx);
+    }
+
+    private static Context localizedContext(Context context) {
+        Context ctx = resolveContext(context);
+        return ctx != null ? LanguageManager.wrap(ctx) : null;
     }
 
     public static String format(Context context, String raw) {
         boolean bn = isBn(context);
+        Context localized = localizedContext(context);
         Date d = parse(raw);
-        if (d == null) return bn ? "সময় জানা যায়নি" : "Unknown time";
+        if (d == null) {
+            return localized != null ? localized.getString(R.string.date_unknown_time) : "Unknown time";
+        }
         Calendar c = Calendar.getInstance();
         c.setTime(d);
         int h = c.get(Calendar.HOUR);
         if (h == 0) h = 12;
-        String month = bn ? MONTHS_BN[c.get(Calendar.MONTH)] : MONTHS_EN[c.get(Calendar.MONTH)];
+        int monthIndex = c.get(Calendar.MONTH);
+        String month = localized != null ? localized.getString(MONTH_RES[monthIndex]) : MONTHS_EN[monthIndex];
+        String period = c.get(Calendar.AM_PM) == Calendar.AM
+                ? (localized != null ? localized.getString(R.string.time_period_am) : "AM")
+                : (localized != null ? localized.getString(R.string.time_period_pm) : "PM");
         String out = String.format(Locale.US, "%02d %s %04d, %02d:%02d %s",
                 c.get(Calendar.DAY_OF_MONTH), month, c.get(Calendar.YEAR),
-                h, c.get(Calendar.MINUTE), c.get(Calendar.AM_PM) == Calendar.AM ? "AM" : "PM");
+                h, c.get(Calendar.MINUTE), period);
         return bn ? toBengaliDigits(out) : out;
     }
 
@@ -68,7 +86,11 @@ public final class BengaliDateFormat {
         int clampedMinute = Math.max(0, Math.min(59, minute));
         int h = clampedHour % 12;
         if (h == 0) h = 12;
-        String out = String.format(Locale.US, "%d:%02d %s", h, clampedMinute, clampedHour < 12 ? "AM" : "PM");
+        Context localized = localizedContext(context);
+        String period = clampedHour < 12
+                ? (localized != null ? localized.getString(R.string.time_period_am) : "AM")
+                : (localized != null ? localized.getString(R.string.time_period_pm) : "PM");
+        String out = String.format(Locale.US, "%d:%02d %s", h, clampedMinute, period);
         return isBn(context) ? toBengaliDigits(out) : out;
     }
 
@@ -89,9 +111,11 @@ public final class BengaliDateFormat {
 
     public static String formatDateOnly(Context context, long millis) {
         boolean bn = isBn(context);
+        Context localized = localizedContext(context);
         Calendar c = Calendar.getInstance();
         c.setTimeInMillis(millis);
-        String month = bn ? MONTHS_BN[c.get(Calendar.MONTH)] : MONTHS_EN[c.get(Calendar.MONTH)];
+        int monthIndex = c.get(Calendar.MONTH);
+        String month = localized != null ? localized.getString(MONTH_RES[monthIndex]) : MONTHS_EN[monthIndex];
         String s = String.format(Locale.US, "%02d %s %04d", c.get(Calendar.DAY_OF_MONTH), month, c.get(Calendar.YEAR));
         return bn ? toBengaliDigits(s) : s;
     }
