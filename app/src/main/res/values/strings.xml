@@ -238,4 +238,91 @@
     <string name="app_tiers_search_hint">Search apps</string>
     <!-- FIX25 -->
     <string name="app_tiers_add_app">Add app</string>
+
+    <!-- FIX25 -->
+    <string name="no_cancel_badge">NO CANCEL</string>
+    <!-- FIX25 -->
+    <string name="home_installed_apps">Installed apps</string>
+    <!-- FIX25 -->
+    <string name="home_stop_screen_test_title">Stop screen test</string>
+    <!-- FIX25 -->
+    <string name="home_stop_screen_test_subtitle">Preview the app block screen</string>
+    <!-- FIX25 -->
+    <string name="settings_theme_title">Theme</string>
+    <!-- FIX25 -->
+    <string name="settings_eye_comfort_desc">Eye Comfort filter</string>
+    <!-- FIX25 -->
+    <string name="settings_language_title">Language</string>
+    <!-- FIX25 -->
+    <string name="lang_english">English</string>
+    <!-- FIX25 -->
+    <string name="lang_bangla">Bangla</string>
+    <!-- FIX25 -->
+    <string name="settings_app_color_title">App color</string>
+    <!-- FIX25 -->
+    <string name="settings_app_color_desc">Pick any solid color or gradient</string>
+    <!-- FIX25 -->
+    <string name="settings_permissions_title">Permissions</string>
+    <!-- FIX25 -->
+    <string name="settings_locked_badge">Locked</string>
+    <!-- FIX25 -->
+    <string name="settings_permissions_desc">Enable Accessibility, Display over other apps, and Mute notifications access.</string>
+    <!-- FIX25 -->
+    <string name="perm_accessibility_service">Accessibility Service</string>
+    <!-- FIX25 -->
+    <string name="perm_status_off">Status: Off</string>
+    <!-- FIX25 -->
+    <string name="perm_btn_allow">Allow</string>
+    <!-- FIX25 -->
+    <string name="perm_display_over_apps">Display over other apps</string>
+    <!-- FIX25 -->
+    <string name="perm_mute_notifications">Mute notifications</string>
+    <!-- FIX25 -->
+    <string name="settings_messages_title">Block &amp; warning messages</string>
+    <!-- FIX25 -->
+    <string name="settings_messages_subtitle">Customize time-up, block, and check-in prompts</string>
+    <!-- FIX25 -->
+    <string name="a11y_expand">Expand</string>
+    <!-- FIX25 -->
+    <string name="settings_time_up_message_label">Time-up message</string>
+    <!-- FIX25 -->
+    <string name="settings_block_message_label">Block message</string>
+    <!-- FIX25 -->
+    <string name="settings_checkin_prompt_label">Check-in prompt</string>
+    <!-- FIX25 -->
+    <string name="settings_checkin_prompt_hint">Check-in prompt (e.g., Are you doomscrolling?)</string>
+    <!-- FIX25 -->
+    <string name="settings_btn_save_messages">Save messages</string>
+    <!-- FIX25 -->
+    <string name="settings_dev_tools_title">Developer tools</string>
+    <!-- FIX25 -->
+    <string name="settings_dev_logout">Logout dev mode</string>
+    <!-- FIX25 -->
+    <string name="settings_about_title">About Porte Bo!</string>
+    <!-- FIX25 -->
+    <string name="settings_about_subtitle">App guide, version info, and feedback</string>
+    <!-- FIX25 -->
+    <string name="settings_about_tagline">Porte Bo! · Stay focused</string>
+    <!-- FIX25 -->
+    <string name="settings_version_placeholder">Version 1.9.4</string>
+    <!-- FIX25 -->
+    <string name="guide_whitelist_title">1. Whitelist · Always open</string>
+    <!-- FIX25 -->
+    <string name="guide_whitelist_desc">Study apps like Calculator, PDF reader, and Docs always stay open.</string>
+    <!-- FIX25 -->
+    <string name="guide_greylist_title">2. Greylist · Timed daily quota</string>
+    <!-- FIX25 -->
+    <string name="guide_greylist_desc">Each app gets its own daily timer that pauses when you leave it.</string>
+    <!-- FIX25 -->
+    <string name="guide_blacklist_title">3. Blacklist · Blocked in lockdown</string>
+    <!-- FIX25 -->
+    <string name="guide_blacklist_desc">Opening these apps during lockdown triggers the block screen.</string>
+    <!-- FIX25 -->
+    <string name="settings_btn_send_feedback">Send feedback</string>
+    <!-- FIX25 -->
+    <string name="btn_collapse">Collapse</string>
+    <!-- FIX25 -->
+    <string name="settings_btn_check_updates">Check for updates</string>
+    <!-- FIX25 -->
+    <string name="settings_footer_created_with">"Created with ♥️ · "</string>
 </resources>

@@ -88,7 +88,7 @@
                         android:id="@+id/tvSettingsThemeTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Theme"
+                        android:text="@string/settings_theme_title"
                         android:textColor="@color/text_primary"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -117,7 +117,7 @@
                         android:layout_marginEnd="8dp"
                         android:background="@drawable/bg_pill_toggle"
                         android:clickable="true"
-                        android:contentDescription="Eye Comfort filter"
+                        android:contentDescription="@string/settings_eye_comfort_desc"
                         android:focusable="true"
                         android:padding="12dp"
                         android:src="@drawable/ic_eye_comfort" />
@@ -154,7 +154,7 @@
                     android:id="@+id/tvSettingsLanguageTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Language"
+                    android:text="@string/settings_language_title"
                     android:textColor="@color/text_primary"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -183,7 +183,7 @@
                         android:backgroundTint="@null"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:text="English"
+                        android:text="@string/lang_english"
                         android:textAllCaps="false"
                         android:textSize="13sp"
                         android:textStyle="bold"
@@ -199,7 +199,7 @@
                         android:backgroundTint="@null"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:text="Bangla"
+                        android:text="@string/lang_bangla"
                         android:textAllCaps="false"
                         android:textSize="13sp"
                         android:textStyle="bold"
@@ -243,7 +243,7 @@
                             android:id="@+id/tvAppColorTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="App color"
+                            android:text="@string/settings_app_color_title"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -253,7 +253,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="Pick any solid color or gradient"
+                            android:text="@string/settings_app_color_desc"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -273,7 +273,7 @@
                     android:layout_marginTop="14dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:text="Choose app color"
+                    android:text="@string/color_picker_title"
                     android:textAllCaps="false"
                     android:textSize="13sp"
                     android:textStyle="bold"
@@ -310,7 +310,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Permissions"
+                        android:text="@string/settings_permissions_title"
                         android:textColor="@color/text_primary"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -319,7 +319,7 @@
                         android:id="@+id/tvPermissionsLockedBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Locked"
+                        android:text="@string/settings_locked_badge"
                         android:textColor="#EF4444"
                         android:textSize="11sp"
                         android:textStyle="bold"
@@ -331,7 +331,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
-                    android:text="Enable Accessibility, Display over other apps, and Mute notifications access."
+                    android:text="@string/settings_permissions_desc"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -355,7 +355,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Accessibility Service"
+                            android:text="@string/perm_accessibility_service"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -365,7 +365,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Status: Off"
+                            android:text="@string/perm_status_off"
                             android:textSize="11sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -380,7 +380,7 @@
                         android:minWidth="72dp"
                         android:paddingLeft="12dp"
                         android:paddingRight="12dp"
-                        android:text="Allow"
+                        android:text="@string/perm_btn_allow"
                         android:textAllCaps="false"
                         android:textSize="11sp"
                         android:textStyle="bold"
@@ -408,7 +408,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Display over other apps"
+                            android:text="@string/perm_display_over_apps"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -418,7 +418,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Status: Off"
+                            android:text="@string/perm_status_off"
                             android:textSize="11sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -433,7 +433,7 @@
                         android:minWidth="72dp"
                         android:paddingLeft="12dp"
                         android:paddingRight="12dp"
-                        android:text="Allow"
+                        android:text="@string/perm_btn_allow"
                         android:textAllCaps="false"
                         android:textSize="11sp"
                         android:textStyle="bold"
@@ -462,7 +462,7 @@
                             android:id="@+id/tvMutePermLabel"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Mute notifications"
+                            android:text="@string/perm_mute_notifications"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -472,7 +472,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Status: Off"
+                            android:text="@string/perm_status_off"
                             android:textSize="11sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -487,7 +487,7 @@
                         android:minWidth="72dp"
                         android:paddingLeft="12dp"
                         android:paddingRight="12dp"
-                        android:text="Allow"
+                        android:text="@string/perm_btn_allow"
                         android:textAllCaps="false"
                         android:textSize="11sp"
                         android:textStyle="bold"
@@ -541,7 +541,7 @@
                                 android:id="@+id/tvMessagesTitle"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Block &amp; warning messages"
+                                android:text="@string/settings_messages_title"
                                 android:textColor="@color/text_primary"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
@@ -551,7 +551,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:text="Locked"
+                                android:text="@string/settings_locked_badge"
                                 android:textColor="#EF4444"
                                 android:textSize="11sp"
                                 android:textStyle="bold"
@@ -563,7 +563,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="Customize time-up, block, and check-in prompts"
+                            android:text="@string/settings_messages_subtitle"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -573,7 +573,7 @@
                         android:layout_width="32dp"
                         android:layout_height="32dp"
                         android:background="@drawable/bg_pill_toggle"
-                        android:contentDescription="Expand"
+                        android:contentDescription="@string/a11y_expand"
                         android:padding="4dp"
                         android:scaleType="centerInside"
                         android:src="@drawable/ic_chevron_down"
@@ -600,7 +600,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:text="Time-up message"
+                        android:text="@string/settings_time_up_message_label"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -611,7 +611,7 @@
                         android:layout_height="44dp"
                         android:layout_marginTop="5dp"
                         android:background="@drawable/bg_pill_toggle"
-                        android:hint="Time-up message"
+                        android:hint="@string/settings_time_up_message_label"
                         android:paddingLeft="12dp"
                         android:paddingRight="12dp"
                         android:singleLine="true"
@@ -624,7 +624,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Block message"
+                        android:text="@string/settings_block_message_label"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -635,7 +635,7 @@
                         android:layout_height="44dp"
                         android:layout_marginTop="5dp"
                         android:background="@drawable/bg_pill_toggle"
-                        android:hint="Block message"
+                        android:hint="@string/settings_block_message_label"
                         android:paddingLeft="12dp"
                         android:paddingRight="12dp"
                         android:singleLine="true"
@@ -648,7 +648,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Check-in prompt"
+                        android:text="@string/settings_checkin_prompt_label"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -659,7 +659,7 @@
                         android:layout_height="44dp"
                         android:layout_marginTop="5dp"
                         android:background="@drawable/bg_pill_toggle"
-                        android:hint="Check-in prompt (e.g., Are you doomscrolling?)"
+                        android:hint="@string/settings_checkin_prompt_hint"
                         android:paddingLeft="12dp"
                         android:paddingRight="12dp"
                         android:singleLine="true"
@@ -675,7 +675,7 @@
                         android:backgroundTint="@null"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:text="Save messages"
+                        android:text="@string/settings_btn_save_messages"
                         android:textAllCaps="false"
                         android:textColor="#FFFFFF"
                         android:textSize="12sp"
@@ -709,7 +709,7 @@
                     android:id="@+id/tvDevToolsTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Developer tools"
+                    android:text="@string/settings_dev_tools_title"
                     android:textColor="@color/text_primary"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -722,7 +722,7 @@
                     android:layout_marginTop="10dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:text="Debug log"
+                    android:text="@string/debug_log_title"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
@@ -870,7 +870,7 @@
                     android:layout_marginTop="8dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:text="Logout dev mode"
+                    android:text="@string/settings_dev_logout"
                     android:textAllCaps="false"
                     android:textColor="#EF4444"
                     android:textSize="13sp"
@@ -919,7 +919,7 @@
                             android:id="@+id/tvAboutCardTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="About Porte Bo!"
+                            android:text="@string/settings_about_title"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -929,7 +929,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="App guide, version info, and feedback"
+                            android:text="@string/settings_about_subtitle"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -939,7 +939,7 @@
                         android:layout_width="32dp"
                         android:layout_height="32dp"
                         android:background="@drawable/bg_pill_toggle"
-                        android:contentDescription="Expand"
+                        android:contentDescription="@string/a11y_expand"
                         android:padding="4dp"
                         android:scaleType="centerInside"
                         android:src="@drawable/ic_chevron_down"
@@ -973,7 +973,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="পড়তে ব! · পড়ায় মন দাও"
+                            android:text="@string/settings_about_tagline"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
 
@@ -988,7 +988,7 @@
                             android:paddingTop="5dp"
                             android:paddingRight="12dp"
                             android:paddingBottom="5dp"
-                            android:text="Version 1.9.4"
+                            android:text="@string/settings_version_placeholder"
                             android:textColor="?attr/colorPrimary"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -1007,7 +1007,7 @@
                             android:id="@+id/tvGuideWhitelistTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="1. Whitelist · Always open"
+                            android:text="@string/guide_whitelist_title"
                             android:textColor="#10B981"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -1017,7 +1017,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="Study apps like Calculator, PDF reader, and Docs always stay open."
+                            android:text="@string/guide_whitelist_desc"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
 
@@ -1032,7 +1032,7 @@
                             android:id="@+id/tvGuideGreylistTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="2. Greylist · Timed daily quota"
+                            android:text="@string/guide_greylist_title"
                             android:textColor="#F59E0B"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -1042,7 +1042,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="Each app gets its own daily timer that pauses when you leave it."
+                            android:text="@string/guide_greylist_desc"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
 
@@ -1057,7 +1057,7 @@
                             android:id="@+id/tvGuideBlacklistTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="3. Blacklist · Blocked in lockdown"
+                            android:text="@string/guide_blacklist_title"
                             android:textColor="#EF4444"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -1067,7 +1067,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="Opening these apps during lockdown triggers the block screen."
+                            android:text="@string/guide_blacklist_desc"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -1080,7 +1080,7 @@
                         android:backgroundTint="@null"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:text="Send feedback"
+                        android:text="@string/settings_btn_send_feedback"
                         android:textAllCaps="false"
                         android:textColor="#FFFFFF"
                         android:textSize="13sp"
@@ -1096,7 +1096,7 @@
                         android:layout_marginTop="8dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:text="Collapse"
+                        android:text="@string/btn_collapse"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
@@ -1117,7 +1117,7 @@
             android:backgroundTint="@null"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:text="Check for updates"
+            android:text="@string/settings_btn_check_updates"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textSize="14sp"
@@ -1137,7 +1137,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="created with ♥️ · "
+                android:text="@string/settings_footer_created_with"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 

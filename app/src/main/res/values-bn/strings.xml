@@ -238,4 +238,91 @@
     <string name="app_tiers_search_hint">App সার্চ করো</string>
     <!-- FIX25 -->
     <string name="app_tiers_add_app">App অ্যাড করো</string>
+
+    <!-- FIX25 -->
+    <string name="no_cancel_badge">NO CANCEL</string>
+    <!-- FIX25 -->
+    <string name="home_installed_apps">ফোনের সব App</string>
+    <!-- FIX25 -->
+    <string name="home_stop_screen_test_title">Block স্ক্রিন টেস্ট</string>
+    <!-- FIX25 -->
+    <string name="home_stop_screen_test_subtitle">App ব্লক স্ক্রিন কেমন দেখায় চেক করো</string>
+    <!-- FIX25 -->
+    <string name="settings_theme_title">থিম</string>
+    <!-- FIX25 -->
+    <string name="settings_eye_comfort_desc">Eye Comfort ফিল্টার</string>
+    <!-- FIX25 -->
+    <string name="settings_language_title">ভাষা</string>
+    <!-- FIX25 -->
+    <string name="lang_english">English</string>
+    <!-- FIX25 -->
+    <string name="lang_bangla">বাংলা</string>
+    <!-- FIX25 -->
+    <string name="settings_app_color_title">App-এর Color</string>
+    <!-- FIX25 -->
+    <string name="settings_app_color_desc">একটা Color অথবা Gradient বেছে নাও</string>
+    <!-- FIX25 -->
+    <string name="settings_permissions_title">Permission সেটিংস</string>
+    <!-- FIX25 -->
+    <string name="settings_locked_badge">Guardian লক</string>
+    <!-- FIX25 -->
+    <string name="settings_permissions_desc">App মনিটর, Block স্ক্রিন আর Notification মিউট করতে এই Permissionগুলো অন রাখো।</string>
+    <!-- FIX25 -->
+    <string name="perm_accessibility_service">Accessibility Service</string>
+    <!-- FIX25 -->
+    <string name="perm_status_off">অফ আছে (Not granted)</string>
+    <!-- FIX25 -->
+    <string name="perm_btn_allow">Allow করো</string>
+    <!-- FIX25 -->
+    <string name="perm_display_over_apps">অন্য App-এর ওপর দেখানো</string>
+    <!-- FIX25 -->
+    <string name="perm_mute_notifications">Notification মিউট</string>
+    <!-- FIX25 -->
+    <string name="settings_messages_title">সতর্কতা ও Block মেসেজ</string>
+    <!-- FIX25 -->
+    <string name="settings_messages_subtitle">টাইম শেষ, Block ও চেক-ইন মেসেজ ঠিক করো</string>
+    <!-- FIX25 -->
+    <string name="a11y_expand">খুলুন</string>
+    <!-- FIX25 -->
+    <string name="settings_time_up_message_label">টাইম শেষের মেসেজ</string>
+    <!-- FIX25 -->
+    <string name="settings_block_message_label">Block মেসেজ</string>
+    <!-- FIX25 -->
+    <string name="settings_checkin_prompt_label">চেক-ইন প্রশ্ন</string>
+    <!-- FIX25 -->
+    <string name="settings_checkin_prompt_hint">চেক-ইন প্রশ্ন (যেমন: তুমি কি অকারণে Scroll করছো?)</string>
+    <!-- FIX25 -->
+    <string name="settings_btn_save_messages">মেসেজ Save করো</string>
+    <!-- FIX25 -->
+    <string name="settings_dev_tools_title">Developer টুলস</string>
+    <!-- FIX25 -->
+    <string name="settings_dev_logout">Dev মোড Logout</string>
+    <!-- FIX25 -->
+    <string name="settings_about_title">Porte Bo! সম্পর্কে</string>
+    <!-- FIX25 -->
+    <string name="settings_about_subtitle">App-এর গাইড, Version আর Feedback</string>
+    <!-- FIX25 -->
+    <string name="settings_about_tagline">পড়তে ব! · পড়ায় মন দাও</string>
+    <!-- FIX25 -->
+    <string name="settings_version_placeholder">ভার্সন ১.৯.৪</string>
+    <!-- FIX25 -->
+    <string name="guide_whitelist_title">১. Whitelist · সবসময় খোলা</string>
+    <!-- FIX25 -->
+    <string name="guide_whitelist_desc">Calculator, PDF reader, Docs-এর মতো পড়ার App সবসময় খোলা থাকবে।</string>
+    <!-- FIX25 -->
+    <string name="guide_greylist_title">২. Greylist · ডেইলি Timer</string>
+    <!-- FIX25 -->
+    <string name="guide_greylist_desc">প্রতিটা App-এ আলাদা ডেইলি টাইম থাকবে। বের হলে Timer থেমে থাকবে।</string>
+    <!-- FIX25 -->
+    <string name="guide_blacklist_title">৩. Blacklist · Lockdown-এ Block</string>
+    <!-- FIX25 -->
+    <string name="guide_blacklist_desc">Lockdown চলাকালীন এই App ওপেন করলে Block স্ক্রিন দেখাবে।</string>
+    <!-- FIX25 -->
+    <string name="settings_btn_send_feedback">Feedback পাঠাও</string>
+    <!-- FIX25 -->
+    <string name="btn_collapse">বন্ধ করো</string>
+    <!-- FIX25 -->
+    <string name="settings_btn_check_updates">Update চেক করো</string>
+    <!-- FIX25 -->
+    <string name="settings_footer_created_with">"Created with ♥️ · "</string>
 </resources>
