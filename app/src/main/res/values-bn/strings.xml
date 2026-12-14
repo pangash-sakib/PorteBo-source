@@ -344,4 +344,17 @@
     <string name="bubble_default_app_name">App</string>
     <!-- FIX25 -->
     <string name="stop_screen_icon_desc">থামার আইকন</string>
+
+    <!-- FIX25 -->
+    <string name="tier_muted_label">মিউটেড</string>
+    <!-- FIX25 -->
+    <string name="tier_quota_minutes_format">%1$s মিনিট</string>
+    <!-- FIX25 -->
+    <string name="unit_min_short">মিনিট</string>
+    <!-- FIX25 -->
+    <string name="quota_editor_title">টাইমার কোটা</string>
+    <!-- FIX25 -->
+    <string name="btn_save">সেভ</string>
+    <!-- FIX25 -->
+    <string name="quota_editor_range_error">১–১৮০ মিনিটের মধ্যে দাও</string>
 </resources>

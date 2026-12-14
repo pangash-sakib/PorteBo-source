@@ -13,7 +13,6 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import com.sakib.portebo.R;
 import com.sakib.portebo.model.AppItem;
-import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.IconCache;
@@ -73,7 +72,7 @@ public class HomeAppAdapter extends RecyclerView.Adapter<HomeAppAdapter.ViewHold
 
         switch (item.getTier()) {
             case WHITELIST:
-                holder.tvBadge.setText(LanguageManager.text(context, "Open", "খোলা"));
+                holder.tvBadge.setText(R.string.tier_filter_open);
                 holder.tvBadge.setTextColor(ContextCompat.getColor(context, R.color.tier_whitelist));
                 break;
             case GREYLIST:
@@ -83,7 +82,7 @@ public class HomeAppAdapter extends RecyclerView.Adapter<HomeAppAdapter.ViewHold
                 holder.tvBadge.setTextColor(ContextCompat.getColor(context, R.color.tier_greylist));
                 break;
             case BLACKLIST:
-                holder.tvBadge.setText("Block");
+                holder.tvBadge.setText(R.string.tier_filter_block);
                 holder.tvBadge.setTextColor(ContextCompat.getColor(context, R.color.tier_blacklist));
                 break;
         }

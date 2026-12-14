@@ -345,4 +345,17 @@
     <string name="bubble_default_app_name">App</string>
     <!-- FIX25 -->
     <string name="stop_screen_icon_desc">Stop icon</string>
+
+    <!-- FIX25 -->
+    <string name="tier_muted_label">Muted</string>
+    <!-- FIX25 -->
+    <string name="tier_quota_minutes_format">%1$s min</string>
+    <!-- FIX25 -->
+    <string name="unit_min_short">min</string>
+    <!-- FIX25 -->
+    <string name="quota_editor_title">Timer quota</string>
+    <!-- FIX25 -->
+    <string name="btn_save">Save</string>
+    <!-- FIX25 -->
+    <string name="quota_editor_range_error">Enter between 1 and 180 minutes</string>
 </resources>

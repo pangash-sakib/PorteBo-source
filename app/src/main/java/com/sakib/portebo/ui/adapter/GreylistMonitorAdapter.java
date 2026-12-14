@@ -122,7 +122,7 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
         bindCountdown(holder, item, samePkg);
 
         ThemePaletteManager.applyAccentBackground(holder.btnLaunch, 12);
-        holder.btnLaunch.setText("Open");
+        holder.btnLaunch.setText(R.string.btn_open_app);
         holder.btnLaunch.setOnClickListener(v -> {
             try {
                 Intent launchIntent = pm.getLaunchIntentForPackage(item.getPackageName());
