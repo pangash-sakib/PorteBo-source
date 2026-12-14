@@ -340,4 +340,9 @@
     <string name="tier_daily_quota_label">Daily quota:</string>
     <!-- FIX25 -->
     <string name="btn_open_app">Open</string>
+
+    <!-- FIX25 -->
+    <string name="bubble_default_app_name">App</string>
+    <!-- FIX25 -->
+    <string name="stop_screen_icon_desc">Stop icon</string>
 </resources>

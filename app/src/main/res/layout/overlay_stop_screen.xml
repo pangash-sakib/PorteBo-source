@@ -11,7 +11,7 @@
     <TextView
         android:layout_width="96dp"
         android:layout_height="96dp"
-        android:contentDescription="Stop icon"
+        android:contentDescription="@string/stop_screen_icon_desc"
         android:gravity="center"
         android:text="✋"
         android:textSize="68sp" />

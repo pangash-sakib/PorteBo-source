@@ -31,7 +31,7 @@
         android:fontFamily="sans-serif"
         android:maxWidth="96dp"
         android:singleLine="true"
-        android:text="App"
+        android:text="@string/bubble_default_app_name"
         android:textColor="#F8FAFC"
         android:textSize="12sp" />
 </LinearLayout>
