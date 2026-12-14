@@ -47,7 +47,7 @@
         android:layout_height="32dp"
         android:layout_marginEnd="4dp"
         android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Mute"
+        android:contentDescription="@string/tier_mute_label"
         android:padding="6dp"
         android:src="@drawable/ic_notification_bell" />
 

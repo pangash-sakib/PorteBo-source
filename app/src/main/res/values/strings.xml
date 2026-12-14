@@ -325,4 +325,19 @@
     <string name="settings_btn_check_updates">Check for updates</string>
     <!-- FIX25 -->
     <string name="settings_footer_created_with">"Created with ♥️ · "</string>
+
+    <!-- FIX25 -->
+    <string name="tier_protected_badge">Protected</string>
+    <!-- FIX25 -->
+    <string name="tier_mute_label">Mute</string>
+    <!-- FIX25 -->
+    <string name="tier_whitelist">Whitelist</string>
+    <!-- FIX25 -->
+    <string name="tier_greylist">Greylist</string>
+    <!-- FIX25 -->
+    <string name="tier_blacklist">Blacklist</string>
+    <!-- FIX25 -->
+    <string name="tier_daily_quota_label">Daily quota:</string>
+    <!-- FIX25 -->
+    <string name="btn_open_app">Open</string>
 </resources>

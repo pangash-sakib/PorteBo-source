@@ -56,7 +56,7 @@
             android:backgroundTint="@null"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:text="Open"
+            android:text="@string/btn_open_app"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
