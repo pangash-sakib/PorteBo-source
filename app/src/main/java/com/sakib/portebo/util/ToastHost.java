@@ -4,18 +4,17 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
-import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
-import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -75,16 +74,18 @@ public final class ToastHost extends FrameLayout {
         boolean dismissed = false;
         boolean swipeDragging = false;
         boolean backgroundSlot = false;
+        boolean timerStarted = false;
+        boolean timerRunning = false;
         boolean timerPaused = false;
         long remainingMs;
-        long timerStartedElapsedMs = 0L;
+        long deadlineUptimeMs = 0L;
 
         @Nullable AnimatorSet enterAnim;
         @Nullable AnimatorSet badgeAnim;
         @Nullable AnimatorSet stackAnim;
         @Nullable AnimatorSet exitAnim;
         @Nullable AnimatorSet snapAnim;
-        @Nullable ValueAnimator timerAnim;
+        @Nullable Choreographer.FrameCallback stripFrameCallback;
 
         Entry(
                 ToastHost host,
@@ -105,9 +106,14 @@ public final class ToastHost extends FrameLayout {
             this.position = position;
             this.autoDismissRunnable = () -> {
                 ToastHost h = hostRef.get();
-                if (h != null) {
-                    h.dismissEntry(this, true, false, 0f);
+                if (h == null || dismissed || h.destroyed || !timerRunning || timerPaused) {
+                    return;
                 }
+                stopStripLoop();
+                timerRunning = false;
+                remainingMs = 0L;
+                timerStrip.setScaleX(0f);
+                h.dismissEntry(this, true, false, 0f);
             };
         }
 
@@ -119,64 +125,114 @@ public final class ToastHost extends FrameLayout {
             }
         }
 
+        void startTimerIfNeeded(ToastHost host) {
+            if (dismissed || host.destroyed || timerStarted) return;
+            timerStarted = true;
+            if (timerPaused) {
+                return;
+            }
+            scheduleDeadline(host);
+        }
+
         void pauseTimer() {
             if (dismissed || timerPaused) return;
             timerPaused = true;
             ToastHost h = hostRef.get();
             if (h != null) {
-                h.mainHandler.removeCallbacks(autoDismissRunnable);
+                stopTimerCallbacks(h);
+            } else {
+                stopStripLoop();
             }
-            if (timerStartedElapsedMs > 0L) {
-                long elapsed = Math.max(0L, SystemClock.elapsedRealtime() - timerStartedElapsedMs);
-                remainingMs = Math.max(0L, remainingMs - elapsed);
-                timerStartedElapsedMs = 0L;
-            }
-            if (timerAnim != null) {
-                timerAnim.cancel();
-                timerAnim = null;
+            if (timerRunning) {
+                long now = SystemClock.uptimeMillis();
+                remainingMs = Math.max(0L, deadlineUptimeMs - now);
+                timerRunning = false;
+                if (h != null && AnimUtils.areAnimationsEnabled(h.getContext())) {
+                    syncStripPivot();
+                    timerStrip.setScaleX(computeRemainingFraction(now));
+                }
             }
         }
 
         void resumeTimer() {
             if (dismissed || !timerPaused) return;
             timerPaused = false;
-            ToastHost h = hostRef.get();
-            if (h == null || h.destroyed) return;
-            if (remainingMs <= 0L) {
-                h.dismissEntry(this, true, false, 0f);
+            if (!timerStarted) {
                 return;
             }
-            startTimer(h, remainingMs);
+            ToastHost h = hostRef.get();
+            if (h == null || h.destroyed) return;
+            scheduleDeadline(h);
         }
 
-        void startTimer(ToastHost host, long ms) {
+        private void scheduleDeadline(ToastHost host) {
             if (dismissed || host.destroyed) return;
-            host.mainHandler.removeCallbacks(autoDismissRunnable);
-            if (timerAnim != null) {
-                timerAnim.cancel();
-                timerAnim = null;
-            }
-            remainingMs = Math.max(0L, ms);
+            stopTimerCallbacks(host);
+            remainingMs = Math.max(0L, remainingMs);
             if (remainingMs == 0L) {
+                timerRunning = false;
+                timerStrip.setScaleX(0f);
                 host.dismissEntry(this, true, false, 0f);
                 return;
             }
             timerPaused = false;
-            timerStartedElapsedMs = SystemClock.elapsedRealtime();
+            timerRunning = true;
+            long now = SystemClock.uptimeMillis();
+            deadlineUptimeMs = now + remainingMs;
             host.mainHandler.postDelayed(autoDismissRunnable, remainingMs);
 
             if (AnimUtils.areAnimationsEnabled(host.getContext())) {
                 syncStripPivot();
-                float currentScale = Math.max(0f, Math.min(1f, timerStrip.getScaleX()));
-                ValueAnimator anim = ValueAnimator.ofFloat(currentScale, 0f);
-                anim.setDuration(remainingMs);
-                anim.setInterpolator(new LinearInterpolator());
-                anim.addUpdateListener(a -> timerStrip.setScaleX((float) a.getAnimatedValue()));
-                timerAnim = anim;
-                anim.start();
+                timerStrip.setScaleX(computeRemainingFraction(now));
+                startStripLoop(host);
             } else {
                 timerStrip.setScaleX(1f);
             }
+        }
+
+        private float computeRemainingFraction(long nowUptimeMs) {
+            if (durationMs <= 0L) return 0f;
+            long left = Math.max(0L, deadlineUptimeMs - nowUptimeMs);
+            return Math.max(0f, Math.min(1f, (float) left / (float) durationMs));
+        }
+
+        private void startStripLoop(ToastHost host) {
+            stopStripLoop();
+            Choreographer.FrameCallback callback = new Choreographer.FrameCallback() {
+                @Override
+                public void doFrame(long frameTimeNanos) {
+                    if (stripFrameCallback != this || dismissed || host.destroyed || !timerRunning || timerPaused) {
+                        return;
+                    }
+                    long now = SystemClock.uptimeMillis();
+                    if (now >= deadlineUptimeMs) {
+                        stripFrameCallback = null;
+                        timerRunning = false;
+                        remainingMs = 0L;
+                        timerStrip.setScaleX(0f);
+                        host.mainHandler.removeCallbacks(autoDismissRunnable);
+                        host.dismissEntry(Entry.this, true, false, 0f);
+                        return;
+                    }
+                    syncStripPivot();
+                    timerStrip.setScaleX(computeRemainingFraction(now));
+                    Choreographer.getInstance().postFrameCallback(this);
+                }
+            };
+            stripFrameCallback = callback;
+            Choreographer.getInstance().postFrameCallback(callback);
+        }
+
+        private void stopStripLoop() {
+            if (stripFrameCallback != null) {
+                Choreographer.getInstance().removeFrameCallback(stripFrameCallback);
+                stripFrameCallback = null;
+            }
+        }
+
+        private void stopTimerCallbacks(ToastHost host) {
+            host.mainHandler.removeCallbacks(autoDismissRunnable);
+            stopStripLoop();
         }
 
         void syncStripPivot() {
@@ -192,7 +248,8 @@ public final class ToastHost extends FrameLayout {
         }
 
         void cancelAllAnimators(ToastHost host) {
-            host.mainHandler.removeCallbacks(autoDismissRunnable);
+            stopTimerCallbacks(host);
+            timerRunning = false;
             if (enterAnim != null) {
                 enterAnim.cancel();
                 enterAnim = null;
@@ -212,10 +269,6 @@ public final class ToastHost extends FrameLayout {
             if (snapAnim != null) {
                 snapAnim.cancel();
                 snapAnim = null;
-            }
-            if (timerAnim != null) {
-                timerAnim.cancel();
-                timerAnim = null;
             }
             badgeHalo.animate().cancel();
             rootView.animate().cancel();
@@ -369,6 +422,7 @@ public final class ToastHost extends FrameLayout {
         addView(toastView);
         toastView.bringToFront();
 
+        timerStrip.setScaleX(1f);
         boolean animate = AnimUtils.areAnimationsEnabled(getContext());
         if (animate) {
             startEnterAnimation(entry);
@@ -380,8 +434,8 @@ public final class ToastHost extends FrameLayout {
             badgeHalo.setScaleX(1f);
             badgeHalo.setScaleY(1f);
             glyph.showCompleted();
+            entry.startTimerIfNeeded(this);
         }
-        entry.startTimer(this, durationMs);
         return entry;
     }
 
@@ -426,6 +480,7 @@ public final class ToastHost extends FrameLayout {
                     return;
                 }
                 startBadgeAndGlyph(entry);
+                entry.startTimerIfNeeded(ToastHost.this);
             }
         });
         entry.enterAnim = enter;
@@ -467,6 +522,7 @@ public final class ToastHost extends FrameLayout {
                 entry.badgeHalo.setScaleY(1f);
             }
             entry.glyph.showCompleted();
+            entry.startTimerIfNeeded(this);
         }
         if (entry.stackAnim != null) {
             entry.stackAnim.cancel();
