@@ -630,25 +630,7 @@ public class SettingsFragment extends Fragment {
         guideBlackDesc.setText(R.string.guide_blacklist_desc);
         sendFeedbackBtn.setText(R.string.settings_btn_send_feedback);
         collapseAboutBtn.setText(R.string.btn_collapse);
-        checkUpdatesBtn.setText(R.string.settings_btn_check_updates);            requireContext(),
-                "Study apps like Calculator, PDF reader, and Docs always stay open.",
-                "Calculator, PDF reader, Docs-এর মতো পড়ার App সবসময় খোলা থাকবে।"
-        ));
-        guideGreyTitle.setText(LanguageManager.text(requireContext(), "2. Greylist · Timed daily quota", "২. Greylist · ডেইলি Timer"));
-        guideGreyDesc.setText(LanguageManager.text(
-                requireContext(),
-                "Each app gets its own daily timer that pauses when you leave it.",
-                "প্রতিটা App-এ আলাদা ডেইলি টাইম থাকবে। বের হলে Timer থেমে থাকবে।"
-        ));
-        guideBlackTitle.setText(LanguageManager.text(requireContext(), "3. Blacklist · Blocked in lockdown", "৩. Blacklist · Lockdown-এ Block"));
-        guideBlackDesc.setText(LanguageManager.text(
-                requireContext(),
-                "Opening these apps during lockdown triggers the block screen.",
-                "Lockdown চলাকালীন এই App ওপেন করলে Block স্ক্রিন দেখাবে।"
-        ));
-        sendFeedbackBtn.setText(LanguageManager.text(requireContext(), "Send feedback", "Feedback পাঠাও"));
-        collapseAboutBtn.setText(LanguageManager.text(requireContext(), "Collapse", "বন্ধ করো"));
-        checkUpdatesBtn.setText(LanguageManager.text(requireContext(), "Check for updates", "Update চেক করো"));
+        checkUpdatesBtn.setText(R.string.settings_btn_check_updates);
 
         updateEyeComfortButton();
         updateLanguageButtons();
