@@ -551,7 +551,7 @@ public class RoutineFragment extends Fragment {
         int hour = hm[0];
         int minute = hm[1];
         String title = getString(isStart ? R.string.routine_select_start_time : R.string.routine_select_end_time);
-        ThemedTimePickerDialog.show(requireContext(), title, hour, minute, (h, m) -> {
+        ThemedTimePickerDialog.show(requireContext(), title, !isStart, hour, minute, (h, m) -> {
             String value24 = String.format(Locale.US, "%02d:%02d", h, m);
             if (isStart) {
                 dailyStart24 = value24;
@@ -1143,6 +1143,7 @@ public class RoutineFragment extends Fragment {
             int[] hm = parseStoredOrNow(schedStart24[0]);
             ThemedTimePickerDialog.show(requireContext(),
                     getString(R.string.routine_select_start_time),
+                    false,
                     hm[0], hm[1],
                     (h, m) -> {
                         schedStart24[0] = String.format(Locale.US, "%02d:%02d", h, m);
@@ -1156,6 +1157,7 @@ public class RoutineFragment extends Fragment {
             int[] hm = parseStoredOrNow(schedEnd24[0]);
             ThemedTimePickerDialog.show(requireContext(),
                     getString(R.string.routine_select_end_time),
+                    true,
                     hm[0], hm[1],
                     (h, m) -> {
                         schedEnd24[0] = String.format(Locale.US, "%02d:%02d", h, m);

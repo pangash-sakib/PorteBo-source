@@ -694,4 +694,15 @@
     <string name="privacy_terms_body">Parental and owner note: Porte Bo! is a personal focus and parental-control tool. The device owner, or a parent or guardian with proper authority, is responsible for setting up permissions, app rules, routines, and the Guardian PIN, and for lawful use of the device.\n\nNo warranty and lock limits: Porte Bo! is provided \"as is\" without warranty of any kind. Because it runs as a standard Android app without device-owner or root privileges, its lock can be bypassed by uninstalling the app, clearing app storage, revoking Accessibility or Overlay permissions, using Safe Mode, or changing Android settings.\n\nContact: %1$s (%2$s)</string>
     <string name="privacy_btn_understand">I understand</string>
     <string name="privacy_btn_close">Close</string>
+
+    <!-- FIX30 -->
+    <string name="time_picker_preview_starts_at">Starts at %1$s</string>
+    <!-- FIX30 -->
+    <string name="time_picker_preview_ends_at">Ends at %1$s</string>
+    <!-- FIX30 -->
+    <string name="a11y_wheel_hour">Hour</string>
+    <!-- FIX30 -->
+    <string name="a11y_wheel_minute">Minute</string>
+    <!-- FIX30 -->
+    <string name="a11y_wheel_period">AM or PM</string>
 </resources>

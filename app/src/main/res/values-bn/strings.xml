@@ -693,4 +693,15 @@
     <string name="privacy_terms_body">অভিভাবক ও মালিকের দায়িত্ব: Porte Bo! একটি পড়াশোনায় মনোযোগ ও অভিভাবকীয় নিয়ন্ত্রণের সহায়ক টুল। অনুমতি, অ্যাপ নিয়ম, রুটিন ও Guardian PIN সেট করা এবং ডিভাইসের বৈধ ও সঠিক ব্যবহারের দায়িত্ব ডিভাইসের মালিক বা অনুমোদিত অভিভাবকের।\n\nওয়ারেন্টি নেই ও লকের সীমাবদ্ধতা: Porte Bo! কোনো ধরনের ওয়ারেন্টি ছাড়াই \"যেমন আছে তেমন\" অবস্থায় দেওয়া হয়েছে। এটি কোনো ডিভাইস-ওনার বা রুট-স্তরের অ্যাপ নয়; তাই অ্যাপ আনইনস্টল করে, অ্যাপ স্টোরেজ ক্লিয়ার করে, Accessibility বা Overlay অনুমতি বন্ধ করে, Safe Mode ব্যবহার করে বা Android সেটিংস বদলে এই লক এড়িয়ে যাওয়া সম্ভব।\n\nযোগাযোগ: %1$s (%2$s)</string>
     <string name="privacy_btn_understand">আমি বুঝেছি</string>
     <string name="privacy_btn_close">বন্ধ করো</string>
+
+    <!-- FIX30 -->
+    <string name="time_picker_preview_starts_at">শুরু হবে %1$s</string>
+    <!-- FIX30 -->
+    <string name="time_picker_preview_ends_at">শেষ হবে %1$s</string>
+    <!-- FIX30 -->
+    <string name="a11y_wheel_hour">ঘণ্টা</string>
+    <!-- FIX30 -->
+    <string name="a11y_wheel_minute">মিনিট</string>
+    <!-- FIX30 -->
+    <string name="a11y_wheel_period">AM বা PM</string>
 </resources>

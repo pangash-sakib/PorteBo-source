@@ -7,161 +7,62 @@
     android:orientation="vertical"
     android:padding="20dp">
 
-    <LinearLayout
+    <TextView
+        android:id="@+id/tvTimePickerTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:text="@string/time_picker_title"
+        android:textColor="@color/text_primary"
+        android:textSize="17sp"
+        android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvTimePickerTitle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/time_picker_title"
-            android:textColor="@color/text_primary"
-            android:textSize="17sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/btnToggleManualTime"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:gravity="center"
-            android:paddingHorizontal="12dp"
-            android:text="@string/time_picker_type"
-            android:textColor="@color/text_secondary"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+    <TextView
+        android:id="@+id/tvTimePickerPreview"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textSize="14sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
-        android:gravity="center"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/tvHourTile"
-            android:layout_width="74dp"
-            android:layout_height="62dp"
-            android:gravity="center"
-            android:text="6"
-            android:textSize="28sp"
-            android:textStyle="bold" />
+        <com.sakib.portebo.ui.WheelPickerView
+            android:id="@+id/wheelHour"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:contentDescription="@string/a11y_wheel_hour" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingHorizontal="8dp"
-            android:text=":"
-            android:textColor="@color/text_primary"
-            android:textSize="28sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tvMinuteTile"
-            android:layout_width="74dp"
-            android:layout_height="62dp"
             android:gravity="center"
-            android:text="00"
-            android:textSize="28sp"
-            android:textStyle="bold" />
-
-        <FrameLayout
-            android:id="@+id/layoutAmPmToggle"
-            android:layout_width="56dp"
-            android:layout_height="62dp"
-            android:layout_marginStart="10dp"
-            android:clipToPadding="true"
-            android:padding="2dp">
-
-            <View
-                android:id="@+id/viewAmPmIndicator"
-                android:layout_width="match_parent"
-                android:layout_height="29dp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/tvPeriodAm"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="@string/time_period_am"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvPeriodPm"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="@string/time_period_pm"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </FrameLayout>
-    </LinearLayout>
-
-    <com.sakib.portebo.ui.ClockDialView
-        android:id="@+id/clockDialView"
-        android:layout_width="252dp"
-        android:layout_height="252dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="16dp" />
-
-    <LinearLayout
-        android:id="@+id/layoutManualTime"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:visibility="gone">
-
-        <EditText
-            android:id="@+id/etManualHour"
-            android:layout_width="84dp"
-            android:layout_height="56dp"
-            android:background="@color/bg_input"
-            android:gravity="center"
-            android:hint="12"
-            android:inputType="number"
-            android:maxLength="2"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_muted"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:paddingHorizontal="10dp"
+            android:importantForAccessibility="no"
+            android:paddingHorizontal="4dp"
             android:text=":"
             android:textColor="@color/text_primary"
             android:textSize="22sp"
             android:textStyle="bold" />
 
-        <EditText
-            android:id="@+id/etManualMinute"
-            android:layout_width="84dp"
-            android:layout_height="56dp"
-            android:background="@color/bg_input"
-            android:gravity="center"
-            android:hint="@string/time_picker_minute_hint"
-            android:inputType="number"
-            android:maxLength="2"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_muted"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+        <com.sakib.portebo.ui.WheelPickerView
+            android:id="@+id/wheelMinute"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:contentDescription="@string/a11y_wheel_minute" />
+
+        <com.sakib.portebo.ui.WheelPickerView
+            android:id="@+id/wheelPeriod"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="0.95"
+            android:contentDescription="@string/a11y_wheel_period" />
     </LinearLayout>
 
     <LinearLayout
