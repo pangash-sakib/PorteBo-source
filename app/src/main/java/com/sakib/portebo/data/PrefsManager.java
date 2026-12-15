@@ -2,6 +2,9 @@ package com.sakib.portebo.data;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.os.Build;
+import android.os.LocaleList;
 import android.os.SystemClock;
 import android.provider.Settings;
 import com.sakib.portebo.PorteBoApp;
@@ -206,43 +209,106 @@ public final class PrefsManager {
         return LanguageManager.wrap(ctx).getString(resId);
     }
 
+    private static String localizedDefaultForLocale(int resId, Locale locale, String fallback) {
+        Context ctx = appContext != null ? appContext : PorteBoApp.getInstance();
+        if (ctx == null) return fallback;
+        Configuration configuration = new Configuration(ctx.getResources().getConfiguration());
+        if (Build.VERSION.SDK_INT >= 24) {
+            configuration.setLocales(new LocaleList(locale));
+        } else {
+            configuration.locale = locale;
+        }
+        return ctx.createConfigurationContext(configuration).getString(resId);
+    }
+
+    private static boolean isCustomMessage(String value, int resId, String enFallback, String bnFallback) {
+        if (value == null) return false;
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) return false;
+        String enDefault = localizedDefaultForLocale(resId, Locale.ENGLISH, enFallback).trim();
+        String bnDefault = localizedDefaultForLocale(resId, new Locale("bn", "BD"), bnFallback).trim();
+        return !trimmed.equals(enDefault) && !trimmed.equals(bnDefault);
+    }
+
+    private static String resolveMessage(String key, int resId, String enFallback, String bnFallback) {
+        String currentDefault = localizedDefault(resId, enFallback);
+        if (prefs == null) return currentDefault;
+        String saved = prefs.getString(key, null);
+        if (isCustomMessage(saved, resId, enFallback, bnFallback)) {
+            return saved.trim();
+        }
+        return currentDefault;
+    }
+
+    private static void saveMessage(String key, String value, int resId, String enFallback, String bnFallback) {
+        Context ctx = appContext != null ? appContext : PorteBoApp.getInstance();
+        if (prefs == null || !ParentControlManager.canEdit(ctx)) return;
+        String trimmed = value == null ? "" : value.trim();
+        String currentDefault = localizedDefault(resId, enFallback).trim();
+        if (trimmed.isEmpty()
+                || trimmed.equals(currentDefault)
+                || !isCustomMessage(trimmed, resId, enFallback, bnFallback)) {
+            prefs.edit().remove(key).apply();
+        } else {
+            prefs.edit().putString(key, trimmed).apply();
+        }
+    }
+
     public static String getGreylistWarning() {
-        String def = localizedDefault(R.string.default_greylist_warning, "Daily quota reached! Back to study.");
-        if (prefs == null) return def;
-        String saved = prefs.getString("warning_greylist", null);
-        return (saved == null || saved.trim().isEmpty()) ? def : saved;
+        return resolveMessage(
+                "warning_greylist",
+                R.string.default_greylist_warning,
+                "Daily quota reached! Back to study.",
+                "আজকের টাইম শেষ! এবার পড়তে বসো।"
+        );
     }
 
     public static void saveGreylistWarning(String warning) {
-        if (prefs != null && ParentControlManager.canEdit(appContext)) {
-            prefs.edit().putString("warning_greylist", warning).apply();
-        }
+        saveMessage(
+                "warning_greylist",
+                warning,
+                R.string.default_greylist_warning,
+                "Daily quota reached! Back to study.",
+                "আজকের টাইম শেষ! এবার পড়তে বসো।"
+        );
     }
 
     public static String getBlacklistWarning() {
-        String def = localizedDefault(R.string.default_blacklist_warning, "Blocked during study lockdown.");
-        if (prefs == null) return def;
-        String saved = prefs.getString("warning_blacklist", null);
-        return (saved == null || saved.trim().isEmpty()) ? def : saved;
+        return resolveMessage(
+                "warning_blacklist",
+                R.string.default_blacklist_warning,
+                "Blocked during study lockdown.",
+                "Lockdown চলাকালীন এই App বন্ধ থাকবে।"
+        );
     }
 
     public static void saveBlacklistWarning(String warning) {
-        if (prefs != null && ParentControlManager.canEdit(appContext)) {
-            prefs.edit().putString("warning_blacklist", warning).apply();
-        }
+        saveMessage(
+                "warning_blacklist",
+                warning,
+                R.string.default_blacklist_warning,
+                "Blocked during study lockdown.",
+                "Lockdown চলাকালীন এই App বন্ধ থাকবে।"
+        );
     }
 
     public static String getDoomscrollQuestion() {
-        String def = localizedDefault(R.string.default_doomscroll_question, "Are you doomscrolling?");
-        if (prefs == null) return def;
-        String saved = prefs.getString("doomscroll_question", null);
-        return (saved == null || saved.trim().isEmpty()) ? def : saved;
+        return resolveMessage(
+                "doomscroll_question",
+                R.string.default_doomscroll_question,
+                "Are you doomscrolling?",
+                "তুমি কি অকারণে Scroll করছো?"
+        );
     }
 
     public static void saveDoomscrollQuestion(String question) {
-        if (prefs != null && ParentControlManager.canEdit(appContext)) {
-            prefs.edit().putString("doomscroll_question", question == null ? "" : question.trim()).apply();
-        }
+        saveMessage(
+                "doomscroll_question",
+                question,
+                R.string.default_doomscroll_question,
+                "Are you doomscrolling?",
+                "তুমি কি অকারণে Scroll করছো?"
+        );
     }
 
     public static String getLanguage() { return prefs != null ? prefs.getString("app_language", "en") : "en"; }

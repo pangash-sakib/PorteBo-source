@@ -368,14 +368,21 @@ public class SettingsFragment extends Fragment {
             saveWarningsBtn.setOnClickListener(v -> {
                 if (!ParentControlManager.requireEditAccess(requireContext())) return;
                 if (greyWarningInput != null) {
-                    PrefsManager.saveGreylistWarning(greyWarningInput.getText().toString());
+                    String text = greyWarningInput.getText() != null ? greyWarningInput.getText().toString() : "";
+                    PrefsManager.saveGreylistWarning(text);
+                    greyWarningInput.clearFocus();
                 }
                 if (blackWarningInput != null) {
-                    PrefsManager.saveBlacklistWarning(blackWarningInput.getText().toString());
+                    String text = blackWarningInput.getText() != null ? blackWarningInput.getText().toString() : "";
+                    PrefsManager.saveBlacklistWarning(text);
+                    blackWarningInput.clearFocus();
                 }
                 if (doomscrollInput != null) {
-                    PrefsManager.saveDoomscrollQuestion(doomscrollInput.getText().toString());
+                    String text = doomscrollInput.getText() != null ? doomscrollInput.getText().toString() : "";
+                    PrefsManager.saveDoomscrollQuestion(text);
+                    doomscrollInput.clearFocus();
                 }
+                loadWarningInputs();
                 AppToast.success(v, getString(R.string.settings_warnings_saved));
             });
         }
