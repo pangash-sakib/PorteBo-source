@@ -1086,6 +1086,7 @@ public class AppMonitorService extends AccessibilityService {
     }
 
     public static void checkImmediateForegroundLock(Context c) {
+        DebugLog.onLockdownStateCheck(c);
         AppMonitorService s = instance;
         if (s == null) return;
         if (!LockdownManager.isLockdownActive(c)) {
