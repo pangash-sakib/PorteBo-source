@@ -100,11 +100,9 @@
     <string name="debug_log_meta_single">%1$s · %2$s</string>
     <string name="debug_log_lines_count">%1$s lines</string>
     <string name="debug_log_lines_filtered">%1$s / %2$s lines</string>
-    <string name="debug_log_btn_copy">Copy</string>
     <string name="debug_log_btn_share">Share</string>
     <string name="debug_log_btn_clear">Clear</string>
     <string name="debug_log_btn_close">Close</string>
-    <string name="debug_log_toast_copied">Logs copied.</string>
     <string name="debug_log_toast_cleared">Logs cleared.</string>
     <string name="debug_log_toast_no_share_app">No app found to share logs.</string>
     <string name="debug_log_share_chooser_title">Share debug log</string>
@@ -657,4 +655,30 @@
     <string name="toast_title_info">Note</string>
     <!-- FIX28 -->
     <string name="a11y_toast_dismiss">Dismiss</string>
+    <!-- FIX27 -->
+    <string name="debug_log_search_hint">Search logs…</string>
+    <!-- FIX27 -->
+    <string name="debug_log_btn_load_earlier">Load earlier (+%1$s)</string>
+    <!-- FIX27 -->
+    <string name="debug_log_empty_search">No matching log lines.</string>
+    <!-- FIX27 -->
+    <string name="debug_log_meta_size_exact">%1$s lines · %2$s</string>
+    <!-- FIX27 -->
+    <string name="debug_log_meta_size_partial">%1$s / %2$s lines · %3$s</string>
+    <!-- FIX27 -->
+    <string name="debug_log_meta_size_search_more">%1$s+ / %2$s lines · %3$s</string>
+    <!-- FIX27 -->
+    <string name="debug_log_size_bytes">%1$s B</string>
+    <!-- FIX27 -->
+    <string name="debug_log_size_kb">%1$s KB</string>
+    <!-- FIX27 -->
+    <string name="debug_log_size_mb">%1$s MB</string>
+    <!-- FIX27 -->
+    <string name="debug_log_btn_generate_100k">Generate 100k test lines</string>
+    <!-- FIX27 -->
+    <string name="debug_log_generating_100k">Generating 100k lines…</string>
+    <!-- FIX27 -->
+    <string name="debug_log_generated_100k">Generated 100,000 test log lines.</string>
+    <!-- FIX27 -->
+    <string name="debug_log_share_failed">Could not prepare log file to share.</string>
 </resources>

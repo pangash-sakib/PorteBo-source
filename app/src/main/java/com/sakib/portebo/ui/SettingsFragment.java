@@ -19,7 +19,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -39,8 +41,11 @@ import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -57,10 +62,14 @@ import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.CrashLogger;
 import com.sakib.portebo.util.NotificationMuteHelper;
 import com.sakib.portebo.util.SuccessSnackbar;
+import java.io.File;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class SettingsFragment extends Fragment {
     private static final int REQ_POST_NOTIFICATIONS = 735;
@@ -861,7 +870,7 @@ public class SettingsFragment extends Fragment {
         boolean dev = PrefsManager.isDevModeEnabled();
         devToolsCard.setVisibility(dev ? View.VISIBLE : View.GONE);
         if (dev) {
-            DebugLog.loadAsync(requireContext(), null);
+            DebugLog.init(requireContext());
             refreshLastCrashSection();
         }
     }
@@ -1117,20 +1126,25 @@ public class SettingsFragment extends Fragment {
         TextView metaTv = view.findViewById(R.id.tvDebugLogMeta);
         TextView verboseLabel = view.findViewById(R.id.tvDebugVerboseLabel);
         SwitchCompat verboseSwitch = view.findViewById(R.id.switchDebugVerbose);
-        ScrollView scroll = view.findViewById(R.id.scrollDebugLog);
-        TextView text = view.findViewById(R.id.tvDebugLogContent);
-        MaterialButton copy = view.findViewById(R.id.btnDebugCopy);
+        EditText searchInput = view.findViewById(R.id.etDebugLogSearch);
+        MaterialButton loadEarlierBtn = view.findViewById(R.id.btnDebugLoadEarlier);
+        RecyclerView rvLog = view.findViewById(R.id.rvDebugLog);
+        TextView emptyTv = view.findViewById(R.id.tvDebugLogEmpty);
         MaterialButton share = view.findViewById(R.id.btnDebugShare);
         MaterialButton clear = view.findViewById(R.id.btnDebugClear);
 
         verboseLabel.setText(R.string.debug_log_verbose);
-        copy.setText(R.string.debug_log_btn_copy);
+        searchInput.setHint(R.string.debug_log_search_hint);
+        loadEarlierBtn.setText(getString(
+                R.string.debug_log_btn_load_earlier,
+                BengaliDateFormat.digits(requireContext(), String.valueOf(DebugLog.PAGE_SIZE))
+        ));
         share.setText(R.string.debug_log_btn_share);
         clear.setText(R.string.debug_log_btn_clear);
-        ThemePaletteManager.applyAccentBackground(copy, 12);
-        ThemePaletteManager.applyNeutralOutline(share, 12);
+        ThemePaletteManager.applyNeutralOutline(loadEarlierBtn, 12);
+        ThemePaletteManager.applyAccentBackground(share, 12);
         ThemePaletteManager.applyNeutralOutline(clear, 12);
-        AnimUtils.attachPress(copy, share, clear);
+        AnimUtils.attachPress(loadEarlierBtn, share, clear);
 
         int accent = ThemePaletteManager.resolvePrimaryColor(requireContext());
         int offThumb = ContextCompat.getColor(requireContext(), R.color.text_secondary);
@@ -1139,58 +1153,104 @@ public class SettingsFragment extends Fragment {
         verboseSwitch.setChecked(true);
         AnimUtils.animateSwitchColors(verboseSwitch, true, offThumb, accent, offTrack, onTrack, false);
 
-        final String[] currentText = {""};
-        final boolean[] scrolledToBottom = {false};
+        LinearLayoutManager layoutManager = new LinearLayoutManager(requireContext());
+        DebugLogAdapter logAdapter = new DebugLogAdapter();
+        rvLog.setLayoutManager(layoutManager);
+        rvLog.setAdapter(logAdapter);
 
-        Runnable render = () -> {
-            if (!isAdded()) return;
-            boolean verbose = verboseSwitch.isChecked();
-            List<String> shown = DebugLog.getLines(verbose);
-            int total = DebugLog.totalLineCount();
-            int shownCount = shown.size();
-            boolean hasShown = shownCount > 0;
-            currentText[0] = hasShown ? DebugLog.joinLines(shown) : "";
-
-            setPermEnabled(copy, hasShown);
-            setPermEnabled(share, hasShown);
-            setPermEnabled(clear, total > 0);
-
-            if (!hasShown) {
-                text.setText(total > 0 && !verbose
-                        ? getString(R.string.debug_log_empty_filtered, total)
-                        : (!DebugLog.isDiskLoaded()
-                            ? getString(R.string.debug_log_loading)
-                            : getString(R.string.debug_log_empty)));
-                metaTv.setText(getString(R.string.debug_log_lines_count,
-                        BengaliDateFormat.digits(requireContext(), "0")));
-            } else {
-                text.setText(currentText[0]);
-                String countPart = verbose
-                        ? getString(R.string.debug_log_lines_count,
-                                BengaliDateFormat.digits(requireContext(), String.valueOf(shownCount)))
-                        : getString(R.string.debug_log_lines_filtered,
-                                BengaliDateFormat.digits(requireContext(), String.valueOf(shownCount)),
-                                BengaliDateFormat.digits(requireContext(), String.valueOf(total)));
-                String firstTime = DebugLog.extractDisplayTime(shown.get(0));
-                String lastTime = DebugLog.extractDisplayTime(shown.get(shownCount - 1));
-                if (!firstTime.isEmpty() && !lastTime.isEmpty()) {
-                    String range = firstTime.equals(lastTime) ? firstTime : (firstTime + " – " + lastTime);
-                    metaTv.setText(getString(R.string.debug_log_meta_single, countPart, range));
-                } else {
-                    metaTv.setText(countPart);
-                }
-                if (!scrolledToBottom[0]) {
-                    scrolledToBottom[0] = true;
-                    scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
-                }
-            }
-        };
+        final int[] currentLimit = {DebugLog.PAGE_SIZE};
+        final boolean[] scrollToBottomOnLoad = {true};
+        final boolean[] preserveTopAnchorOnLoad = {false};
+        final int[] prevCountBeforeLoadEarlier = {0};
+        final AtomicInteger latestRequestToken = new AtomicInteger(0);
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_PorteBo_Dialog)
                 .setTitle(R.string.debug_log_title)
                 .setView(view)
                 .setNegativeButton(R.string.debug_log_btn_close, null)
                 .create();
+
+        Runnable loadPage = () -> {
+            if (!isAdded() || !dialog.isShowing()) return;
+            final boolean verbose = verboseSwitch.isChecked();
+            final String query = searchInput.getText() != null ? searchInput.getText().toString().trim() : "";
+            final int limit = currentLimit[0];
+            final int token = DebugLog.nextQueryToken();
+            latestRequestToken.set(token);
+
+            DebugLog.queryPageAsync(requireContext(), verbose, query, limit, token, result -> {
+                if (!isAdded() || !dialog.isShowing() || token != latestRequestToken.get()) return;
+                int shownCount = result.lines.size();
+                boolean hasShown = shownCount > 0;
+                logAdapter.submitLines(result.lines);
+
+                setPermEnabled(share, result.totalLineCount > 0);
+                setPermEnabled(clear, result.totalLineCount > 0);
+                loadEarlierBtn.setVisibility(result.hasEarlier ? View.VISIBLE : View.GONE);
+
+                String sizeStr = formatLogByteSize(requireContext(), result.totalBytes);
+                String shownDigits = BengaliDateFormat.digits(requireContext(), String.valueOf(shownCount));
+                String totalDigits = BengaliDateFormat.digits(requireContext(), String.valueOf(result.totalLineCount));
+                boolean hasQuery = !query.isEmpty();
+
+                if (result.totalLineCount == 0) {
+                    metaTv.setText(getString(R.string.debug_log_meta_size_exact, shownDigits, sizeStr));
+                } else if (hasQuery && result.hasEarlier) {
+                    metaTv.setText(getString(R.string.debug_log_meta_size_search_more, shownDigits, totalDigits, sizeStr));
+                } else if (!hasQuery && shownCount == result.totalLineCount && !result.hasEarlier) {
+                    metaTv.setText(getString(R.string.debug_log_meta_size_exact, shownDigits, sizeStr));
+                } else {
+                    metaTv.setText(getString(R.string.debug_log_meta_size_partial, shownDigits, totalDigits, sizeStr));
+                }
+
+                if (!hasShown) {
+                    rvLog.setVisibility(View.GONE);
+                    emptyTv.setVisibility(View.VISIBLE);
+                    if (result.totalLineCount == 0) {
+                        emptyTv.setText(R.string.debug_log_empty);
+                    } else if (hasQuery) {
+                        emptyTv.setText(R.string.debug_log_empty_search);
+                    } else {
+                        emptyTv.setText(getString(R.string.debug_log_empty_filtered, result.totalLineCount));
+                    }
+                    scrollToBottomOnLoad[0] = false;
+                    preserveTopAnchorOnLoad[0] = false;
+                } else {
+                    emptyTv.setVisibility(View.GONE);
+                    rvLog.setVisibility(View.VISIBLE);
+                    if (scrollToBottomOnLoad[0]) {
+                        scrollToBottomOnLoad[0] = false;
+                        preserveTopAnchorOnLoad[0] = false;
+                        rvLog.scrollToPosition(shownCount - 1);
+                    } else if (preserveTopAnchorOnLoad[0]) {
+                        preserveTopAnchorOnLoad[0] = false;
+                        int added = Math.max(0, shownCount - prevCountBeforeLoadEarlier[0]);
+                        layoutManager.scrollToPositionWithOffset(added, 0);
+                    }
+                }
+            });
+        };
+
+        final Runnable debouncedSearch = () -> {
+            currentLimit[0] = DebugLog.PAGE_SIZE;
+            scrollToBottomOnLoad[0] = true;
+            preserveTopAnchorOnLoad[0] = false;
+            loadPage.run();
+        };
+
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                mainHandler.removeCallbacks(debouncedSearch);
+                mainHandler.postDelayed(debouncedSearch, 220L);
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) { }
+        });
 
         verboseSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             AnimUtils.animateSwitchColors(
@@ -1202,65 +1262,137 @@ public class SettingsFragment extends Fragment {
                     onTrack,
                     AnimUtils.areAnimationsEnabled(requireContext())
             );
-            scrolledToBottom[0] = false;
-            render.run();
+            currentLimit[0] = DebugLog.PAGE_SIZE;
+            scrollToBottomOnLoad[0] = true;
+            preserveTopAnchorOnLoad[0] = false;
+            loadPage.run();
         });
 
-        copy.setOnClickListener(v -> {
-            if (TextUtils.isEmpty(currentText[0])) return;
-            ClipboardManager cm = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm == null) return;
-            try {
-                cm.setPrimaryClip(ClipData.newPlainText("Debug log", currentText[0]));
-            } catch (RuntimeException ex) {
-                cm.setPrimaryClip(ClipData.newPlainText("Debug log", trimTailToChars(currentText[0], 150_000)));
-            }
-            AnimUtils.showButtonSuccess(copy, R.string.btn_copied);
+        loadEarlierBtn.setOnClickListener(v -> {
+            prevCountBeforeLoadEarlier[0] = logAdapter.getItemCount();
+            currentLimit[0] += DebugLog.PAGE_SIZE;
+            scrollToBottomOnLoad[0] = false;
+            preserveTopAnchorOnLoad[0] = true;
+            loadPage.run();
         });
 
-        share.setOnClickListener(v -> shareDebugLog(currentText[0]));
+        share.setOnClickListener(v -> shareDebugLog(share));
 
         clear.setOnClickListener(v -> {
             DebugLog.clear(requireContext());
-            scrolledToBottom[0] = false;
-            render.run();
+            currentLimit[0] = DebugLog.PAGE_SIZE;
+            scrollToBottomOnLoad[0] = true;
+            preserveTopAnchorOnLoad[0] = false;
+            loadPage.run();
             AnimUtils.showButtonSuccess(clear, R.string.btn_cleared);
         });
 
-        render.run();
-        DebugLog.loadAsync(requireContext(), () -> {
-            if (isAdded() && dialog.isShowing()) {
-                scrolledToBottom[0] = false;
-                render.run();
-            }
+        dialog.setOnDismissListener(d -> {
+            mainHandler.removeCallbacks(debouncedSearch);
+            DebugLog.cancelPendingQueries();
         });
+
+        rvLog.setVisibility(View.GONE);
+        emptyTv.setVisibility(View.VISIBLE);
+        emptyTv.setText(R.string.debug_log_loading);
+        metaTv.setText(getString(
+                R.string.debug_log_meta_size_exact,
+                BengaliDateFormat.digits(requireContext(), "0"),
+                getString(R.string.debug_log_size_bytes, BengaliDateFormat.digits(requireContext(), "0"))
+        ));
+        setPermEnabled(share, false);
+        setPermEnabled(clear, false);
 
         ThemePaletteManager.styleDialog(dialog, requireContext());
         dialog.show();
+        loadPage.run();
     }
 
-    private void shareDebugLog(String logText) {
-        if (!isAdded() || TextUtils.isEmpty(logText)) return;
-        String payload = logText.length() > 120_000 ? trimTailToChars(logText, 120_000) : logText;
-        try {
-            Intent shareIntent = new Intent(Intent.ACTION_SEND);
-            shareIntent.setType("text/plain");
-            shareIntent.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.debug_log_share_subject));
-            shareIntent.putExtra(Intent.EXTRA_TEXT, payload);
-            startActivity(Intent.createChooser(shareIntent, getString(R.string.debug_log_share_chooser_title)));
-        } catch (Exception e) {
-            AppToast.error(requireActivity(), getString(R.string.debug_log_toast_no_share_app));
-        }
+    private void shareDebugLog(MaterialButton shareBtn) {
+        if (!isAdded()) return;
+        setPermEnabled(shareBtn, false);
+        final Context appCtx = requireContext().getApplicationContext();
+        DebugLog.exportFullLogTempFileAsync(appCtx, exportFile -> {
+            if (!isAdded()) return;
+            setPermEnabled(shareBtn, true);
+            if (exportFile == null || !exportFile.isFile()) {
+                AppToast.error(requireActivity(), getString(R.string.debug_log_share_failed));
+                return;
+            }
+            try {
+                Uri contentUri = FileProvider.getUriForFile(
+                        appCtx,
+                        appCtx.getPackageName() + ".fileprovider",
+                        exportFile
+                );
+                String subject = getString(R.string.debug_log_share_subject);
+                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                shareIntent.setType("text/plain");
+                shareIntent.putExtra(Intent.EXTRA_SUBJECT, subject);
+                shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                shareIntent.setClipData(ClipData.newRawUri(subject, contentUri));
+                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent chooser = Intent.createChooser(shareIntent, getString(R.string.debug_log_share_chooser_title));
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(chooser);
+            } catch (Exception e) {
+                AppToast.error(requireActivity(), getString(R.string.debug_log_toast_no_share_app));
+            }
+        });
     }
 
-    private static String trimTailToChars(String text, int maxChars) {
-        if (text == null || text.length() <= maxChars) return text;
-        int start = Math.max(0, text.length() - maxChars);
-        int nl = text.indexOf('\n', start);
-        if (nl >= 0 && nl + 1 < text.length()) {
-            start = nl + 1;
+    private static String formatLogByteSize(Context context, long bytes) {
+        if (bytes < 1024L) {
+            return context.getString(
+                    R.string.debug_log_size_bytes,
+                    BengaliDateFormat.digits(context, String.valueOf(Math.max(0L, bytes)))
+            );
         }
-        return text.substring(start);
+        if (bytes < 1024L * 1024L) {
+            String kb = String.format(Locale.US, "%.1f", bytes / 1024.0);
+            return context.getString(R.string.debug_log_size_kb, BengaliDateFormat.digits(context, kb));
+        }
+        String mb = String.format(Locale.US, "%.2f", bytes / (1024.0 * 1024.0));
+        return context.getString(R.string.debug_log_size_mb, BengaliDateFormat.digits(context, mb));
+    }
+
+    private static final class DebugLogAdapter extends RecyclerView.Adapter<DebugLogAdapter.LineViewHolder> {
+        private final List<String> lines = new ArrayList<>();
+
+        void submitLines(List<String> next) {
+            lines.clear();
+            if (next != null) {
+                lines.addAll(next);
+            }
+            notifyDataSetChanged();
+        }
+
+        @NonNull
+        @Override
+        public LineViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View row = LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_debug_log_line, parent, false);
+            return new LineViewHolder((TextView) row);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull LineViewHolder holder, int position) {
+            holder.lineTv.setText(lines.get(position));
+        }
+
+        @Override
+        public int getItemCount() {
+            return lines.size();
+        }
+
+        static final class LineViewHolder extends RecyclerView.ViewHolder {
+            final TextView lineTv;
+
+            LineViewHolder(TextView lineTv) {
+                super(lineTv);
+                this.lineTv = lineTv;
+            }
+        }
     }
 
     private void openSettingsIntent(Intent intent) {
