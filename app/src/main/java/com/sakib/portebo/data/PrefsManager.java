@@ -389,4 +389,16 @@ public final class PrefsManager {
             prefs.edit().putBoolean("setup_complete_shown", true).apply();
         }
     }
+
+    public static boolean isPrivacyAccepted(Context context) {
+        init(context);
+        return prefs != null && prefs.getBoolean("privacy_accepted", false);
+    }
+
+    public static void setPrivacyAccepted(Context context, boolean accepted) {
+        init(context);
+        if (prefs != null) {
+            prefs.edit().putBoolean("privacy_accepted", accepted).apply();
+        }
+    }
 }

@@ -31,6 +31,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -95,6 +97,25 @@ public class MainActivity extends PaletteActivity {
     private AlertDialog tiersReminderDialog;
     private AlertDialog setupCompleteDialog;
     private boolean checkingSetupComplete = false;
+    private boolean privacyGateLaunched = false;
+
+    private final ActivityResultLauncher<Intent> privacyLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                privacyGateLaunched = false;
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                if (!PrefsManager.isPrivacyAccepted(this)) {
+                    finish();
+                    return;
+                }
+                if (!requestNotificationPermissionIfNeeded()) {
+                    maybeShowRestrictedSettingsDialog();
+                    checkPendingUpdateInstall();
+                }
+            }
+    );
 
     private final Handler badgeHandler = new Handler(Looper.getMainLooper());
     private final Handler guardianHandler = new Handler(Looper.getMainLooper());
@@ -143,6 +164,7 @@ public class MainActivity extends PaletteActivity {
             currentTab = state.getInt("current_tab", 0);
             restrictedDialogDismissed = state.getBoolean("restricted_dialog_dismissed", false);
             startupModalsChecked = state.getBoolean("startup_modals_checked", false);
+            privacyGateLaunched = state.getBoolean("privacy_gate_launched", false);
         }
 
         setupTabs();
@@ -159,7 +181,11 @@ public class MainActivity extends PaletteActivity {
 
         attachRecreateOverlayAndFirstDrawHook(state, onCreateStartMs);
 
-        if (!requestNotificationPermissionIfNeeded()) {
+        if (!PrefsManager.isPrivacyAccepted(this)) {
+            if (!privacyGateLaunched) {
+                launchPrivacyFirstRun();
+            }
+        } else if (!requestNotificationPermissionIfNeeded()) {
             maybeShowRestrictedSettingsDialog();
         }
 
@@ -300,6 +326,23 @@ public class MainActivity extends PaletteActivity {
         if (floatingNavContainer != null) {
             floatingNavContainer.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
             floatingNavContainer.setClipToOutline(true);
+        }
+    }
+
+    private void launchPrivacyFirstRun() {
+        if (isFinishing() || isDestroyed() || privacyGateLaunched) {
+            return;
+        }
+        privacyGateLaunched = true;
+        Intent intent = new Intent(this, PrivacyActivity.class);
+        intent.putExtra(PrivacyActivity.EXTRA_REQUIRE_CONSENT, true);
+        privacyLauncher.launch(intent);
+        if (!AnimUtils.areAnimationsEnabled(this)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0);
+            } else {
+                overridePendingTransition(0, 0);
+            }
         }
     }
 
@@ -1327,6 +1370,12 @@ public class MainActivity extends PaletteActivity {
             updateBell();
         }
         refreshGuardianGates();
+        if (!PrefsManager.isPrivacyAccepted(this)) {
+            if (!privacyGateLaunched) {
+                launchPrivacyFirstRun();
+            }
+            return;
+        }
         checkPendingUpdateInstall();
         maybeCheckSetupCompleteDialog(false);
     }
@@ -1354,6 +1403,7 @@ public class MainActivity extends PaletteActivity {
         outState.putBoolean("restricted_dialog_dismissed", restrictedDialogDismissed);
         outState.putBoolean("startup_modals_checked", startupModalsChecked);
         outState.putBoolean("smooth_recreate", pendingSmoothRecreate);
+        outState.putBoolean("privacy_gate_launched", privacyGateLaunched);
     }
 
     @Override

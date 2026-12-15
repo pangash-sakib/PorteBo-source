@@ -84,7 +84,7 @@ public class SettingsFragment extends Fragment {
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
     private MaterialButton allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn;
     private MaterialButton devDebugBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn;
-    private MaterialButton sendFeedbackBtn, collapseAboutBtn, checkUpdatesBtn;
+    private MaterialButton sendFeedbackBtn, privacyPolicyBtn, collapseAboutBtn, checkUpdatesBtn;
     private ScrollView lastCrashScroll;
     private TextView settingsTitle, settingsSubtitle, themeDesc, langDesc;
     private TextView appColorTitle, appColorDesc, permTitle, permDesc, permLockedBadge, mutePermLabel;
@@ -131,7 +131,7 @@ public class SettingsFragment extends Fragment {
                 eyeComfortBtn, themeToggle, englishBtn, banglaBtn, chooseColorBtn,
                 allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn,
                 devDebugBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn,
-                collapseAboutBtn, sendFeedbackBtn, checkUpdatesBtn, versionPill, footerInstagram
+                collapseAboutBtn, sendFeedbackBtn, privacyPolicyBtn, checkUpdatesBtn, versionPill, footerInstagram
         );
         applyBrandingAndCopy();
         refreshPermissionStatus();
@@ -222,6 +222,7 @@ public class SettingsFragment extends Fragment {
         guideBlackTitle = v.findViewById(R.id.tvGuideBlacklistTitle);
         guideBlackDesc = v.findViewById(R.id.tvGuideBlacklistDesc);
         sendFeedbackBtn = v.findViewById(R.id.btnSendFeedback);
+        privacyPolicyBtn = v.findViewById(R.id.btnPrivacyPolicy);
         collapseAboutBtn = v.findViewById(R.id.btnCollapseAbout);
         checkUpdatesBtn = v.findViewById(R.id.btnCheckUpdates);
         footerInstagram = v.findViewById(R.id.tvFooterInstagram);
@@ -519,6 +520,26 @@ public class SettingsFragment extends Fragment {
         versionPill.setOnClickListener(v -> tapVersion());
         footerInstagram.setOnClickListener(v -> openInstagram());
         sendFeedbackBtn.setOnClickListener(v -> showFeedbackMethodDialog());
+        if (privacyPolicyBtn != null) {
+            privacyPolicyBtn.setOnClickListener(v -> openPrivacyActivity());
+        }
+    }
+
+    private void openPrivacyActivity() {
+        if (!isAdded()) return;
+        Intent intent = new Intent(requireContext(), PrivacyActivity.class);
+        intent.putExtra(PrivacyActivity.EXTRA_REQUIRE_CONSENT, false);
+        startActivity(intent);
+        if (!AnimUtils.areAnimationsEnabled(requireContext())) {
+            Activity act = getActivity();
+            if (act != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    act.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, 0, 0);
+                } else {
+                    act.overridePendingTransition(0, 0);
+                }
+            }
+        }
     }
 
     private void updateChevronContentDescription(@Nullable ImageView chevron, boolean expanded) {
@@ -570,6 +591,9 @@ public class SettingsFragment extends Fragment {
         ThemePaletteManager.applyNeutralOutline(crashShareBtn, 12);
         ThemePaletteManager.applyNeutralOutline(crashClearBtn, 12);
         ThemePaletteManager.applyAccentBackground(sendFeedbackBtn, 12);
+        if (privacyPolicyBtn != null) {
+            ThemePaletteManager.applyNeutralOutline(privacyPolicyBtn, 12);
+        }
         ThemePaletteManager.applyNeutralOutline(collapseAboutBtn, 12);
         ThemePaletteManager.applyAccentBackground(checkUpdatesBtn, 14);
         ThemePaletteManager.applyAccentText(versionPill, footerInstagram);
@@ -640,6 +664,9 @@ public class SettingsFragment extends Fragment {
         guideBlackTitle.setText(R.string.guide_blacklist_title);
         guideBlackDesc.setText(R.string.guide_blacklist_desc);
         sendFeedbackBtn.setText(R.string.settings_btn_send_feedback);
+        if (privacyPolicyBtn != null) {
+            privacyPolicyBtn.setText(R.string.privacy_settings_button);
+        }
         collapseAboutBtn.setText(R.string.btn_collapse);
         checkUpdatesBtn.setText(R.string.settings_btn_check_updates);
 
