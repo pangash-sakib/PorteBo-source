@@ -349,6 +349,9 @@ public class SettingsFragment extends Fragment {
     }
 
     private void setupMessagesSection(View root) {
+        if (greyWarningInput != null) greyWarningInput.setSaveEnabled(false);
+        if (blackWarningInput != null) blackWarningInput.setSaveEnabled(false);
+        if (doomscrollInput != null) doomscrollInput.setSaveEnabled(false);
         loadWarningInputs();
         AnimUtils.setSectionExpanded(scrollContent, messagesExpandedLayout, messagesChevron, messagesExpanded, false);
         updateChevronContentDescription(messagesChevron, messagesExpanded);
