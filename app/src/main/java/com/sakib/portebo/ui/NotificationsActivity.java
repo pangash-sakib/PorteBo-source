@@ -18,6 +18,7 @@ import com.sakib.portebo.R;
 import com.sakib.portebo.message.MessageManager;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
+import com.sakib.portebo.util.AppToast;
 import com.sakib.portebo.util.BengaliDateFormat;
 import java.lang.ref.WeakReference;
 import java.util.List;
@@ -300,7 +301,11 @@ public class NotificationsActivity extends PaletteActivity {
                                     st.setText(msg);
                                 }
                             }
-                            Toast.makeText(act.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
+                            if (ok) {
+                                AppToast.success(act, msg);
+                            } else {
+                                AppToast.error(act, msg);
+                            }
                         }
                 );
             });

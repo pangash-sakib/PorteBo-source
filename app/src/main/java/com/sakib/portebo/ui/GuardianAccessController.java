@@ -7,7 +7,6 @@ import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.TextView;
-import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -15,6 +14,7 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.sakib.portebo.R;
 import com.sakib.portebo.util.AnimUtils;
+import com.sakib.portebo.util.AppToast;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.util.BengaliDateFormat;
 
@@ -70,11 +70,7 @@ public final class GuardianAccessController {
                 return;
             }
             dialog.dismiss();
-            Toast.makeText(
-                    activity,
-                    activity.getString(R.string.guardian_enabled_toast),
-                    Toast.LENGTH_LONG
-            ).show();
+            AppToast.success(activity, activity.getString(R.string.guardian_enabled_toast));
             changed();
             showGuardianMenu();
         }));
@@ -117,11 +113,7 @@ public final class GuardianAccessController {
             }
             ParentControlManager.unlock();
             dialog.dismiss();
-            Toast.makeText(
-                    activity,
-                    activity.getString(R.string.guardian_unlocked_toast),
-                    Toast.LENGTH_SHORT
-            ).show();
+            AppToast.success(activity, activity.getString(R.string.guardian_unlocked_toast));
             changed();
             showGuardianMenu();
         }));
@@ -175,11 +167,7 @@ public final class GuardianAccessController {
                 ParentControlManager.unlock();
                 changed();
                 dialog.dismiss();
-                Toast.makeText(
-                        activity,
-                        activity.getString(R.string.guardian_enabled_toast),
-                        Toast.LENGTH_SHORT
-                ).show();
+                AppToast.success(activity, activity.getString(R.string.guardian_enabled_toast));
             }
         });
         lockNow.setOnClickListener(v -> {
@@ -187,11 +175,7 @@ public final class GuardianAccessController {
             ParentControlManager.lock();
             changed();
             dialog.dismiss();
-            Toast.makeText(
-                    activity,
-                    activity.getString(R.string.guardian_locked_toast),
-                    Toast.LENGTH_SHORT
-            ).show();
+            AppToast.info(activity, activity.getString(R.string.guardian_locked_toast));
         });
         showGuardianDialog(dialog);
     }
@@ -217,11 +201,7 @@ public final class GuardianAccessController {
                         return;
                     }
                     changed();
-                    Toast.makeText(
-                            activity,
-                            activity.getString(R.string.guardian_disabled_toast),
-                            Toast.LENGTH_SHORT
-                    ).show();
+                    AppToast.info(activity, activity.getString(R.string.guardian_disabled_toast));
                 })
                 .create();
         showGuardianDialog(guardianDialog);
@@ -264,11 +244,7 @@ public final class GuardianAccessController {
             ParentControlManager.unlock();
             dialog.dismiss();
             changed();
-            Toast.makeText(
-                    activity,
-                    activity.getString(R.string.guardian_pin_updated_toast),
-                    Toast.LENGTH_SHORT
-            ).show();
+            AppToast.success(activity, activity.getString(R.string.guardian_pin_updated_toast));
         }));
         showGuardianDialog(dialog);
     }
@@ -306,12 +282,8 @@ public final class GuardianAccessController {
 
     private boolean requireSessionOrClose(DialogInterface dialog) {
         if (ParentControlManager.isGuardianSessionUnlocked()) return true;
-        Toast.makeText(
-                activity,
-                activity.getString(R.string.guardian_session_expired_reenter),
-                Toast.LENGTH_SHORT
-        ).show();
         dialog.dismiss();
+        AppToast.warning(activity, activity.getString(R.string.guardian_session_expired_reenter));
         return false;
     }
 

@@ -31,7 +31,6 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -53,6 +52,7 @@ import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AppMonitorService;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
+import com.sakib.portebo.util.AppToast;
 import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.CrashLogger;
 import com.sakib.portebo.util.NotificationMuteHelper;
@@ -376,11 +376,7 @@ public class SettingsFragment extends Fragment {
                 if (doomscrollInput != null) {
                     PrefsManager.saveDoomscrollQuestion(doomscrollInput.getText().toString());
                 }
-                Toast.makeText(
-                        requireContext(),
-                        R.string.settings_warnings_saved,
-                        Toast.LENGTH_SHORT
-                ).show();
+                AppToast.success(v, getString(R.string.settings_warnings_saved));
             });
         }
     }
@@ -431,11 +427,7 @@ public class SettingsFragment extends Fragment {
         devLogoutBtn.setOnClickListener(v -> {
             PrefsManager.setDevModeEnabled(false);
             refreshDevVisibility();
-            Toast.makeText(
-                    requireContext(),
-                    R.string.settings_dev_exited,
-                    Toast.LENGTH_SHORT
-            ).show();
+            AppToast.info(v, getString(R.string.settings_dev_exited));
         });
     }
 
@@ -450,7 +442,7 @@ public class SettingsFragment extends Fragment {
             shareIntent.putExtra(Intent.EXTRA_TEXT, lastCrash);
             startActivity(Intent.createChooser(shareIntent, getString(R.string.crash_share_chooser_title)));
         } catch (Exception e) {
-            Toast.makeText(requireContext(), getString(R.string.crash_toast_no_share_app), Toast.LENGTH_SHORT).show();
+            AppToast.error(requireActivity(), getString(R.string.crash_toast_no_share_app));
         }
     }
 
@@ -534,14 +526,14 @@ public class SettingsFragment extends Fragment {
                         String failureMessage = ("http_403".equals(checkError) || "http_429".equals(checkError))
                                 ? getString(R.string.update_check_failed_rate_limit)
                                 : getString(R.string.update_check_failed_connection);
-                        Toast.makeText(requireContext(), failureMessage, Toast.LENGTH_LONG).show();
+                        AppToast.error(requireActivity(), failureMessage);
                     } else {
                         String upToDateMsg = getString(R.string.update_already_latest);
                         View anchor = getView();
                         if (anchor != null) {
                             SuccessSnackbar.show(anchor, upToDateMsg);
                         } else {
-                            Toast.makeText(requireContext(), upToDateMsg, Toast.LENGTH_SHORT).show();
+                            AppToast.success(getActivity(), upToDateMsg);
                         }
                     }
                 }
@@ -826,11 +818,12 @@ public class SettingsFragment extends Fragment {
             }
             context.startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(
+            Context localized = LanguageManager.wrap(context);
+            AppToast.error(
                     context,
-                    R.string.error_open_settings,
-                    Toast.LENGTH_SHORT
-            ).show();
+                    AppToast.defaultTitle(localized, AppToast.Type.ERROR),
+                    localized.getString(R.string.error_open_settings)
+            );
         }
     }
 
@@ -953,7 +946,7 @@ public class SettingsFragment extends Fragment {
 
     private void copyToClipboard(String label, String value, String toastText) {
         if (copyToClipboardSilent(label, value)) {
-            Toast.makeText(requireContext(), toastText, Toast.LENGTH_SHORT).show();
+            AppToast.success(requireActivity(), toastText);
         }
     }
 
@@ -967,24 +960,20 @@ public class SettingsFragment extends Fragment {
         versionTapCount++;
         if (versionTapCount >= 3 && versionTapCount < 7) {
             int left = 7 - versionTapCount;
-            Toast.makeText(
-                    requireContext(),
+            AppToast.info(
+                    requireActivity(),
+                    null,
                     getString(
                             R.string.settings_dev_taps_remaining,
                             BengaliDateFormat.digits(requireContext(), String.valueOf(left))
-                    ),
-                    Toast.LENGTH_SHORT
-            ).show();
+                    )
+            );
         }
         if (versionTapCount >= 7) {
             versionTapCount = 0;
             PrefsManager.setDevModeEnabled(true);
             refreshDevVisibility();
-            Toast.makeText(
-                    requireContext(),
-                    R.string.settings_dev_unlocked,
-                    Toast.LENGTH_SHORT
-            ).show();
+            AppToast.success(requireActivity(), getString(R.string.settings_dev_unlocked));
         }
     }
 
@@ -1094,7 +1083,7 @@ public class SettingsFragment extends Fragment {
                             if (d != null && d.isShowing()) {
                                 d.dismiss();
                             }
-                            Toast.makeText(act.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
+                            AppToast.success(act, msg);
                         } else {
                             if (btn != null) {
                                 btn.setEnabled(true);
@@ -1253,7 +1242,7 @@ public class SettingsFragment extends Fragment {
             shareIntent.putExtra(Intent.EXTRA_TEXT, payload);
             startActivity(Intent.createChooser(shareIntent, getString(R.string.debug_log_share_chooser_title)));
         } catch (Exception e) {
-            Toast.makeText(requireContext(), R.string.debug_log_toast_no_share_app, Toast.LENGTH_SHORT).show();
+            AppToast.error(requireActivity(), getString(R.string.debug_log_toast_no_share_app));
         }
     }
 
@@ -1271,11 +1260,7 @@ public class SettingsFragment extends Fragment {
         try {
             startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(
-                    requireContext(),
-                    R.string.error_open_settings,
-                    Toast.LENGTH_SHORT
-            ).show();
+            AppToast.error(requireActivity(), getString(R.string.error_open_settings));
         }
     }
 

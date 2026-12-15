@@ -537,6 +537,10 @@ public final class ThemePaletteManager {
         return shouldSoftenDarkAccent(context) ? softenAccentForEyeComfort(raw) : raw;
     }
 
+    public static int resolveColorForTheme(Context context, int rawColor) {
+        return shouldSoftenDarkAccent(context) ? softenAccentForEyeComfort(rawColor) : rawColor;
+    }
+
     public static int resolveSecondaryGradientColor(Context context) {
         int raw = resolveRawSecondaryGradientColor(context);
         return shouldSoftenDarkAccent(context) ? softenAccentForEyeComfort(raw) : raw;

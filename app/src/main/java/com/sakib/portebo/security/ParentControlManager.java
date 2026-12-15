@@ -8,6 +8,7 @@ import android.widget.Toast;
 
 import com.sakib.portebo.R;
 import com.sakib.portebo.ui.LanguageManager;
+import com.sakib.portebo.util.AppToast;
 
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -157,11 +158,9 @@ public final class ParentControlManager {
             return true;
         }
         if (context != null) {
-            Context appContext = context.getApplicationContext() != null
-                    ? context.getApplicationContext()
-                    : context;
-            String msg = LanguageManager.wrap(appContext).getString(R.string.guardian_only_edit_rules);
-            Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show();
+            Context localized = LanguageManager.wrap(context);
+            String msg = localized.getString(R.string.guardian_only_edit_rules);
+            AppToast.warning(context, AppToast.defaultTitle(localized, AppToast.Type.WARNING), msg);
         }
         return false;
     }

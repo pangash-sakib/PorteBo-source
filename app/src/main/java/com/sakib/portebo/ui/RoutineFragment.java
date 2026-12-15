@@ -46,6 +46,7 @@ import com.sakib.portebo.service.AppMonitorService;
 import com.sakib.portebo.ui.adapter.DailyRoutineAdapter;
 import com.sakib.portebo.ui.adapter.ExamAdapter;
 import com.sakib.portebo.util.AnimUtils;
+import com.sakib.portebo.util.AppToast;
 import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.SuccessSnackbar;
 import java.text.SimpleDateFormat;
@@ -111,7 +112,7 @@ public class RoutineFragment extends Fragment {
             };
     private View rootView;
     @Nullable
-    private Snackbar activeDeleteSnackbar;
+    private AppToast.Handle activeDeleteToast;
     private final Paint swipeBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF swipeBgRect = new RectF();
     private TextView noCancelTitle, noCancelDesc, dailyTitle, dailyDesc, quickTitle, quickDesc, examTitle, examDesc;
@@ -551,11 +552,7 @@ public class RoutineFragment extends Fragment {
     private void startLock(int minutes) {
         if (!canEdit()) return;
         LockdownManager.startLockdown(requireContext(), minutes);
-        Toast.makeText(
-                requireContext(),
-                getString(R.string.routine_lockdown_started),
-                Toast.LENGTH_SHORT
-        ).show();
+        AppToast.success(rootView != null ? rootView : getView(), getString(R.string.routine_lockdown_started));
     }
 
     private void cancelScheduledExamRefresh() {
@@ -862,32 +859,20 @@ public class RoutineFragment extends Fragment {
     private void showUndoSnackbar(Runnable undoAction) {
         if (!isAdded() || rootView == null) return;
         dismissDeleteSnackbar();
-        Snackbar snackbar = Snackbar.make(rootView, R.string.routine_deleted_snackbar, Snackbar.LENGTH_LONG)
-                .setDuration((int) UNDO_SNACKBAR_MS)
-                .setAction(R.string.routine_undo, v -> undoAction.run());
-        if (getActivity() != null) {
-            View nav = getActivity().findViewById(R.id.floatingNavContainer);
-            if (nav != null) {
-                snackbar.setAnchorView(nav);
-            }
-        }
-        snackbar.addCallback(new Snackbar.Callback() {
-            @Override
-            public void onDismissed(Snackbar transientBottomBar, int event) {
-                if (activeDeleteSnackbar == transientBottomBar) {
-                    activeDeleteSnackbar = null;
-                }
-            }
-        });
-        activeDeleteSnackbar = snackbar;
-        snackbar.show();
+        activeDeleteToast = AppToast.info(
+                rootView,
+                null,
+                getString(R.string.routine_deleted_snackbar),
+                getString(R.string.routine_undo),
+                undoAction
+        );
     }
 
     private void dismissDeleteSnackbar() {
-        if (activeDeleteSnackbar != null) {
-            Snackbar sb = activeDeleteSnackbar;
-            activeDeleteSnackbar = null;
-            sb.dismiss();
+        if (activeDeleteToast != null) {
+            AppToast.Handle handle = activeDeleteToast;
+            activeDeleteToast = null;
+            handle.dismiss();
         }
     }
 
@@ -1021,19 +1006,11 @@ public class RoutineFragment extends Fragment {
             String eDate = endDateEt.getText().toString().trim();
             String eTime = schedEnd24[0];
             if (name.isEmpty() || sDate.isEmpty() || eDate.isEmpty()) {
-                Toast.makeText(
-                        requireContext(),
-                        getString(R.string.sched_lockdown_missing_fields),
-                        Toast.LENGTH_SHORT
-                ).show();
+                AppToast.warning(requireActivity(), getString(R.string.sched_lockdown_missing_fields));
                 return;
             }
             if (parseDateTimeMs(eDate, eTime, tzId) <= parseDateTimeMs(sDate, sTime, tzId)) {
-                Toast.makeText(
-                        requireContext(),
-                        getString(R.string.sched_lockdown_end_before_start),
-                        Toast.LENGTH_SHORT
-                ).show();
+                AppToast.warning(requireActivity(), getString(R.string.sched_lockdown_end_before_start));
                 return;
             }
             ExamItem created = new ExamItem(UUID.randomUUID().toString(), name, sDate, sTime, eDate, eTime, cbExamMode.isChecked(), tzId);

@@ -646,4 +646,15 @@
     <string name="month_nov">Nov</string>
     <!-- FIX25 -->
     <string name="month_dec">Dec</string>
+
+    <!-- FIX28 -->
+    <string name="toast_title_success">Done</string>
+    <!-- FIX28 -->
+    <string name="toast_title_error">Something went wrong</string>
+    <!-- FIX28 -->
+    <string name="toast_title_warning">Heads up</string>
+    <!-- FIX28 -->
+    <string name="toast_title_info">Note</string>
+    <!-- FIX28 -->
+    <string name="a11y_toast_dismiss">Dismiss</string>
 </resources>

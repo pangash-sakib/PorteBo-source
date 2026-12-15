@@ -29,9 +29,12 @@ public final class NotificationMuteHelper {
                 fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 context.startActivity(fallback);
             } catch (Exception ignored) {
-                Toast.makeText(context,
-                        LanguageManager.wrap(context).getString(R.string.error_open_settings),
-                        Toast.LENGTH_SHORT).show();
+                Context localized = LanguageManager.wrap(context);
+                AppToast.error(
+                        context,
+                        AppToast.defaultTitle(localized, AppToast.Type.ERROR),
+                        localized.getString(R.string.error_open_settings)
+                );
             }
         }
     }
@@ -40,15 +43,20 @@ public final class NotificationMuteHelper {
         if (context == null || packageName == null) return;
         Context localized = LanguageManager.wrap(context);
         if (!isNotificationAccessGranted(context)) {
-            Toast.makeText(context,
-                    localized.getString(R.string.mute_permission_required),
-                    Toast.LENGTH_LONG).show();
+            AppToast.warning(
+                    context,
+                    AppToast.defaultTitle(localized, AppToast.Type.WARNING),
+                    localized.getString(R.string.mute_permission_required)
+            );
             openNotificationAccessSettings(context);
             return;
         }
         if (muted) PorteBoNotificationListener.dismissMutedNow(context, packageName);
-        Toast.makeText(context,
-                localized.getString(muted ? R.string.mute_app_muted_toast : R.string.mute_app_unmuted_toast),
-                Toast.LENGTH_SHORT).show();
+        String toastMsg = localized.getString(muted ? R.string.mute_app_muted_toast : R.string.mute_app_unmuted_toast);
+        if (muted) {
+            AppToast.success(context, AppToast.defaultTitle(localized, AppToast.Type.SUCCESS), toastMsg);
+        } else {
+            AppToast.info(context, AppToast.defaultTitle(localized, AppToast.Type.INFO), toastMsg);
+        }
     }
 }

@@ -42,6 +42,7 @@ public class SuccessTickView extends View {
     private float tickLength = 0f;
     private float circleProgress = 0f;
     private float tickProgress = 0f;
+    private boolean drawCircle = true;
     @ColorInt
     private int tickColor;
     @Nullable
@@ -77,13 +78,20 @@ public class SuccessTickView extends View {
         invalidate();
     }
 
+    public void setCircleVisible(boolean visible) {
+        if (this.drawCircle != visible) {
+            this.drawCircle = visible;
+            invalidate();
+        }
+    }
+
     public void play() {
         cancelAnimations();
         if (!AnimUtils.areAnimationsEnabled(getContext())) {
             showCompleted();
             return;
         }
-        circleProgress = 0f;
+        circleProgress = drawCircle ? 0f : 1f;
         tickProgress = 0f;
         setScaleX(1f);
         setScaleY(1f);
@@ -114,7 +122,11 @@ public class SuccessTickView extends View {
         popAnim.setInterpolator(AnimUtils.DECELERATE);
 
         AnimatorSet set = new AnimatorSet();
-        set.playSequentially(circleAnim, tickAnim, popAnim);
+        if (drawCircle) {
+            set.playSequentially(circleAnim, tickAnim, popAnim);
+        } else {
+            set.playSequentially(tickAnim, popAnim);
+        }
         set.addListener(new AnimatorListenerAdapter() {
             private boolean canceled = false;
 
@@ -205,7 +217,7 @@ public class SuccessTickView extends View {
         if (arcBounds.width() <= 0f || arcBounds.height() <= 0f) {
             return;
         }
-        if (circleProgress > 0f) {
+        if (drawCircle && circleProgress > 0f) {
             fillPaint.setColor(ColorUtils.setAlphaComponent(tickColor, Math.round(26f * circleProgress)));
             canvas.drawOval(arcBounds, fillPaint);
             canvas.drawArc(arcBounds, -90f, 360f * circleProgress, false, strokePaint);

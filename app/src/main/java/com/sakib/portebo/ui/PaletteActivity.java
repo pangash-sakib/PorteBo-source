@@ -6,6 +6,7 @@ import android.os.Bundle;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import com.sakib.portebo.data.PrefsManager;
+import com.sakib.portebo.util.ToastHost;
 
 public abstract class PaletteActivity extends AppCompatActivity {
     protected int getPaletteThemeStyle() {
@@ -29,5 +30,11 @@ public abstract class PaletteActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         ThemePaletteManager.applyEyeComfortOverlay(this);
+    }
+
+    @Override
+    protected void onDestroy() {
+        ToastHost.detach(this);
+        super.onDestroy();
     }
 }

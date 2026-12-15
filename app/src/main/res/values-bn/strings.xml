@@ -645,4 +645,15 @@
     <string name="month_nov">নভেম্বর</string>
     <!-- FIX25 -->
     <string name="month_dec">ডিসেম্বর</string>
+
+    <!-- FIX28 -->
+    <string name="toast_title_success">হয়েছে</string>
+    <!-- FIX28 -->
+    <string name="toast_title_error">কিছু একটা ভুল হয়েছে</string>
+    <!-- FIX28 -->
+    <string name="toast_title_warning">সতর্কতা</string>
+    <!-- FIX28 -->
+    <string name="toast_title_info">তথ্য</string>
+    <!-- FIX28 -->
+    <string name="a11y_toast_dismiss">বন্ধ করো</string>
 </resources>

@@ -47,6 +47,7 @@ public class AnimUtils {
     public static final Interpolator DECELERATE = new DecelerateInterpolator();
     public static final Interpolator ACCELERATE = new AccelerateInterpolator();
     public static final Interpolator FAST_OUT_SLOW_IN = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
+    public static final Interpolator OVERSHOOT_SMALL = new OvershootInterpolator(1.5f);
     private static final Interpolator EASE_OUT = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
     private static final Interpolator PRESS_OVERSHOOT = new OvershootInterpolator(1.6f);
     private static final WeakHashMap<View, ValueAnimator> SWITCH_ANIMATORS = new WeakHashMap<>();
