@@ -18,12 +18,22 @@ import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.ui.ThemePaletteManager;
 import com.sakib.portebo.util.AnimUtils;
+import androidx.recyclerview.widget.DiffUtil;
 import com.sakib.portebo.util.BengaliDateFormat;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapter.ViewHolder> {
     public interface DeleteListener {
         void onDeleteStarted(DailyRoutine item, int originalPosition);
+        void onRemoveRequested(DailyRoutine item, int currentPosition, int originalPosition);
         void onDeleteCompleted(DailyRoutine item, int originalPosition);
     }
 
@@ -37,9 +47,10 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
     private final DeleteListener deleteListener;
     @Nullable
     private RecyclerView attachedRecyclerView;
-    private boolean deletingActive = false;
-    @Nullable
-    private ValueAnimator activeCollapse;
+    private final Set<Long> deletingIds = new HashSet<>();
+    private final Map<Long, ValueAnimator> activeCollapses = new HashMap<>();
+    private final IdentityHashMap<DailyRoutine, Long> stableIds = new IdentityHashMap<>();
+    private long nextStableId = 1L;
     private boolean lastCanEdit;
     private String lastLanguage;
 
@@ -70,17 +81,102 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
         super.onDetachedFromRecyclerView(recyclerView);
     }
 
+    private long stableIdFor(@Nullable DailyRoutine item) {
+        if (item == null) return RecyclerView.NO_ID;
+        Long existing = stableIds.get(item);
+        if (existing != null) {
+            return existing;
+        }
+        long assigned = nextStableId++;
+        if (assigned == RecyclerView.NO_ID) {
+            assigned = nextStableId++;
+        }
+        stableIds.put(item, assigned);
+        return assigned;
+    }
+
+    private void pruneStableIds() {
+        Iterator<DailyRoutine> it = stableIds.keySet().iterator();
+        while (it.hasNext()) {
+            DailyRoutine key = it.next();
+            boolean present = false;
+            for (int i = 0; i < items.size(); i++) {
+                if (items.get(i) == key) {
+                    present = true;
+                    break;
+                }
+            }
+            if (!present) {
+                it.remove();
+            }
+        }
+    }
+
+    private static boolean sameContent(DailyRoutine a, DailyRoutine b) {
+        return a.isEnabled() == b.isEnabled()
+                && Objects.equals(a.getStartTime(), b.getStartTime())
+                && Objects.equals(a.getEndTime(), b.getEndTime())
+                && Objects.equals(a.getTimezoneId(), b.getTimezoneId());
+    }
+
+    private void postOrRunNotify(@NonNull Runnable action) {
+        RecyclerView rv = attachedRecyclerView;
+        if (rv != null && rv.isComputingLayout()) {
+            rv.post(() -> {
+                if (attachedRecyclerView == rv) {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
+    }
+
+    public int findPositionByItem(@Nullable DailyRoutine target) {
+        if (target == null) return RecyclerView.NO_POSITION;
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i) == target) {
+                return i;
+            }
+        }
+        return RecyclerView.NO_POSITION;
+    }
+
+    public int findPositionByStableId(long stableId) {
+        if (stableId == RecyclerView.NO_ID) return RecyclerView.NO_POSITION;
+        for (int i = 0; i < items.size(); i++) {
+            if (stableIdFor(items.get(i)) == stableId) {
+                return i;
+            }
+        }
+        return RecyclerView.NO_POSITION;
+    }
+
     @Override
     public long getItemId(int position) {
-        return 1L;
+        if (position < 0 || position >= items.size()) {
+            return RecyclerView.NO_ID;
+        }
+        return stableIdFor(items.get(position));
     }
 
     public boolean hasPendingDeletes() {
-        return deletingActive;
+        return !deletingIds.isEmpty() || !activeCollapses.isEmpty();
     }
 
     public boolean isDeleting(RecyclerView.ViewHolder holder) {
-        return deletingActive;
+        int pos = holder.getBindingAdapterPosition();
+        if (pos != RecyclerView.NO_POSITION && pos < items.size()) {
+            if (deletingIds.contains(stableIdFor(items.get(pos)))) {
+                return true;
+            }
+        }
+        if (holder instanceof ViewHolder) {
+            ViewHolder vh = (ViewHolder) holder;
+            return vh.collapseAnimator != null
+                    || (vh.boundStableId != RecyclerView.NO_ID && deletingIds.contains(vh.boundStableId));
+        }
+        return false;
     }
 
     public void endRunningAnimations() {
@@ -90,23 +186,98 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
     }
 
     public boolean flushPendingDeletes() {
-        if (!deletingActive && activeCollapse == null) {
+        if (deletingIds.isEmpty() && activeCollapses.isEmpty()) {
             return false;
         }
-        if (activeCollapse != null) {
-            activeCollapse.cancel();
-            activeCollapse = null;
+        List<ValueAnimator> running = new ArrayList<>(activeCollapses.values());
+        activeCollapses.clear();
+        for (ValueAnimator anim : running) {
+            anim.cancel();
         }
-        boolean removedAny = !items.isEmpty();
-        if (removedAny) {
-            items.clear();
-            notifyItemRemoved(0);
+        boolean removedAny = false;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            DailyRoutine item = items.get(i);
+            long key = stableIdFor(item);
+            if (deletingIds.contains(key)) {
+                removeItemAt(i);
+                removedAny = true;
+            }
         }
-        deletingActive = false;
+        deletingIds.clear();
+        pruneStableIds();
         return removedAny;
     }
 
+    public void submitList(@Nullable List<DailyRoutine> newItems) {
+        final List<DailyRoutine> nextSnapshot = newItems != null ? new ArrayList<>(newItems) : new ArrayList<>();
+        if (items.size() == 1 && nextSnapshot.size() == 1) {
+            DailyRoutine current = items.get(0);
+            DailyRoutine next = nextSnapshot.get(0);
+            if (sameContent(current, next)) {
+                return;
+            }
+            replaceItemAt(0, next);
+            return;
+        }
+        final List<DailyRoutine> oldSnapshot = new ArrayList<>(items);
+        DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+            @Override
+            public int getOldListSize() {
+                return oldSnapshot.size();
+            }
+
+            @Override
+            public int getNewListSize() {
+                return nextSnapshot.size();
+            }
+
+            @Override
+            public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
+                return oldSnapshot.get(oldItemPosition) == nextSnapshot.get(newItemPosition);
+            }
+
+            @Override
+            public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
+                return sameContent(oldSnapshot.get(oldItemPosition), nextSnapshot.get(newItemPosition));
+            }
+        });
+        items.clear();
+        items.addAll(nextSnapshot);
+        for (int i = 0; i < items.size(); i++) {
+            stableIdFor(items.get(i));
+        }
+        pruneStableIds();
+        diffResult.dispatchUpdatesTo(this);
+    }
+
+    public void replaceItemAt(int position, DailyRoutine updated) {
+        if (position < 0 || position >= items.size() || updated == null) return;
+        DailyRoutine previous = items.get(position);
+        long keptId = stableIdFor(previous);
+        stableIds.remove(previous);
+        stableIds.put(updated, keptId);
+        items.set(position, updated);
+        notifyItemChanged(position);
+    }
+
+    public void removeItemAt(int position) {
+        if (position < 0 || position >= items.size()) return;
+        DailyRoutine removed = items.remove(position);
+        Long removedId = stableIds.remove(removed);
+        if (removedId != null) {
+            deletingIds.remove(removedId);
+            ValueAnimator anim = activeCollapses.remove(removedId);
+            if (anim != null) {
+                anim.cancel();
+            }
+        }
+        notifyItemRemoved(position);
+    }
+
     public void onItemAdded(int position) {
+        if (position >= 0 && position < items.size()) {
+            stableIdFor(items.get(position));
+        }
         notifyItemInserted(position);
     }
 
@@ -118,9 +289,11 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
         boolean canEdit = ParentControlManager.canEdit(context);
         if (canEdit != lastCanEdit) {
             lastCanEdit = canEdit;
-            if (!items.isEmpty()) {
-                notifyItemRangeChanged(0, items.size(), PAYLOAD_ACCESS);
-            }
+            postOrRunNotify(() -> {
+                if (!items.isEmpty()) {
+                    notifyItemRangeChanged(0, items.size(), PAYLOAD_ACCESS);
+                }
+            });
         }
     }
 
@@ -128,9 +301,11 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
         String lang = LanguageManager.getLanguage(context);
         if (!lang.equals(lastLanguage)) {
             lastLanguage = lang;
-            if (!items.isEmpty()) {
-                notifyItemRangeChanged(0, items.size(), PAYLOAD_COPY);
-            }
+            postOrRunNotify(() -> {
+                if (!items.isEmpty()) {
+                    notifyItemRangeChanged(0, items.size(), PAYLOAD_COPY);
+                }
+            });
         }
     }
 
@@ -155,7 +330,9 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position, @NonNull List<Object> payloads) {
         if (!payloads.isEmpty() && !payloads.contains(PAYLOAD_COPY) && payloads.contains(PAYLOAD_ACCESS)) {
-            boolean canEdit = ParentControlManager.canEdit(context) && !deletingActive;
+            DailyRoutine item = items.get(position);
+            boolean isDeleting = deletingIds.contains(stableIdFor(item));
+            boolean canEdit = ParentControlManager.canEdit(context) && !isDeleting;
             holder.btnDelete.setEnabled(canEdit);
             holder.btnDelete.setAlpha(ParentControlManager.canEdit(context) ? 1f : 0.45f);
             return;
@@ -166,7 +343,10 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         DailyRoutine item = items.get(position);
-        if (!deletingActive && holder.collapseAnimator == null) {
+        long stableId = stableIdFor(item);
+        holder.boundStableId = stableId;
+        boolean isDeleting = deletingIds.contains(stableId);
+        if (!isDeleting && holder.collapseAnimator == null) {
             resetRowLayout(holder);
         }
 
@@ -176,7 +356,7 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
         holder.tvTime.setText(range);
 
         holder.btnDelete.setColorFilter(ThemePaletteManager.resolvePrimaryColor(context));
-        boolean canEdit = ParentControlManager.canEdit(context) && !deletingActive;
+        boolean canEdit = ParentControlManager.canEdit(context) && !isDeleting;
         holder.btnDelete.setEnabled(canEdit);
         holder.btnDelete.setAlpha(ParentControlManager.canEdit(context) ? 1f : 0.45f);
         holder.btnDelete.setOnClickListener(v -> {
@@ -187,13 +367,22 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
 
     private void startDeleteRow(ViewHolder holder) {
         int pos = holder.getBindingAdapterPosition();
-        if (pos == RecyclerView.NO_POSITION || pos >= items.size() || deletingActive) return;
+        if (pos == RecyclerView.NO_POSITION || pos >= items.size()) return;
 
         final DailyRoutine target = items.get(pos);
-        deletingActive = true;
+        final long key = stableIdFor(target);
+        if (deletingIds.contains(key)) return;
+
+        endRunningAnimations();
+        pos = findPositionByStableId(key);
+        if (pos == RecyclerView.NO_POSITION || pos >= items.size()) return;
+        final int originalPos = pos;
+
+        deletingIds.add(key);
+        holder.boundStableId = key;
         holder.btnDelete.setEnabled(false);
         if (deleteListener != null) {
-            deleteListener.onDeleteStarted(target, pos);
+            deleteListener.onDeleteStarted(target, originalPos);
         }
 
         final View row = holder.itemView;
@@ -203,12 +392,14 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
                 || !row.isAttachedToWindow()
                 || initialHeight <= 0
                 || !(rawLp instanceof ViewGroup.MarginLayoutParams)) {
-            deletingActive = false;
-            if (!items.isEmpty()) {
-                items.remove(0);
-                notifyItemRemoved(0);
+            deletingIds.remove(key);
+            int currentPos = findPositionByStableId(key);
+            if (currentPos != RecyclerView.NO_POSITION) {
                 if (deleteListener != null) {
-                    deleteListener.onDeleteCompleted(target, pos);
+                    deleteListener.onRemoveRequested(target, currentPos, originalPos);
+                    deleteListener.onDeleteCompleted(target, originalPos);
+                } else {
+                    removeItemAt(currentPos);
                 }
             }
             return;
@@ -238,21 +429,27 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
             @Override
             public void onAnimationCancel(Animator animation) {
                 cancelled[0] = true;
-                if (activeCollapse == animation) activeCollapse = null;
-                if (holder.collapseAnimator == animation) holder.collapseAnimator = null;
+                activeCollapses.remove(key);
+                if (holder.collapseAnimator == animation) {
+                    holder.collapseAnimator = null;
+                }
             }
 
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (activeCollapse == animation) activeCollapse = null;
-                if (holder.collapseAnimator == animation) holder.collapseAnimator = null;
+                activeCollapses.remove(key);
+                if (holder.collapseAnimator == animation) {
+                    holder.collapseAnimator = null;
+                }
                 if (cancelled[0]) return;
-                deletingActive = false;
-                if (!items.isEmpty()) {
-                    items.remove(0);
-                    notifyItemRemoved(0);
+                deletingIds.remove(key);
+                int currentPos = findPositionByStableId(key);
+                if (currentPos != RecyclerView.NO_POSITION) {
                     if (deleteListener != null) {
-                        deleteListener.onDeleteCompleted(target, pos);
+                        deleteListener.onRemoveRequested(target, currentPos, originalPos);
+                        deleteListener.onDeleteCompleted(target, originalPos);
+                    } else {
+                        removeItemAt(currentPos);
                     }
                 } else {
                     resetRowLayout(holder);
@@ -260,7 +457,7 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
             }
         });
         holder.collapseAnimator = animator;
-        activeCollapse = animator;
+        activeCollapses.put(key, animator);
         animator.start();
     }
 
@@ -294,8 +491,14 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
     @Override
     public void onViewRecycled(@NonNull ViewHolder holder) {
         if (holder.collapseAnimator != null) {
-            holder.collapseAnimator.cancel();
+            ValueAnimator anim = holder.collapseAnimator;
             holder.collapseAnimator = null;
+            activeCollapses.values().remove(anim);
+            anim.cancel();
+        }
+        if (holder.boundStableId != RecyclerView.NO_ID) {
+            deletingIds.remove(holder.boundStableId);
+            holder.boundStableId = RecyclerView.NO_ID;
         }
         resetRowLayout(holder);
         super.onViewRecycled(holder);
@@ -311,6 +514,7 @@ public class DailyRoutineAdapter extends RecyclerView.Adapter<DailyRoutineAdapte
         final ImageButton btnDelete;
         final float originalElevation;
         int originalTopMargin = Integer.MIN_VALUE;
+        long boundStableId = RecyclerView.NO_ID;
         @Nullable
         ValueAnimator collapseAnimator;
 

@@ -32,6 +32,7 @@ import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.SimpleItemAnimator;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.snackbar.Snackbar;
 import com.sakib.portebo.R;
@@ -73,6 +74,13 @@ public class RoutineFragment extends Fragment {
     private static final ExecutorService EXAMS_IO = Executors.newSingleThreadExecutor();
     private static volatile List<ExamItem> cachedExamsSnapshot = null;
 
+    private enum DailyChangeType {
+        SINGLE_ADD,
+        SINGLE_UPDATE,
+        SINGLE_REMOVE,
+        BULK_REPLACE
+    }
+
     private enum ExamChangeType {
         SINGLE_ADD,
         SINGLE_REMOVE,
@@ -84,6 +92,31 @@ public class RoutineFragment extends Fragment {
     private RecyclerView rvDaily;
     private DailyRoutineAdapter dailyAdapter;
     private final List<DailyRoutine> dailyRoutines = new ArrayList<>();
+    private int dailyListEpoch = 0;
+    private boolean isWritingDailySelf;
+    private final Runnable refreshDailyRunnable = () -> {
+        if (!isAdded() || dailyAdapter == null || dailyAdapter.hasPendingDeletes()) return;
+        syncDailyRoutineFromPrefs();
+    };
+    private final Runnable hideDailyIfEmptyRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isAdded() || rvDaily == null || !dailyRoutines.isEmpty()) {
+                return;
+            }
+            if (rvDaily.hasPendingAdapterUpdates()
+                    || rvDaily.getChildCount() > 0
+                    || (rvDaily.getItemAnimator() != null && rvDaily.getItemAnimator().isRunning())) {
+                if (rvDaily.isAttachedToWindow()) {
+                    rvDaily.postOnAnimation(this);
+                } else {
+                    mainHandler.postDelayed(this, 16L);
+                }
+                return;
+            }
+            rvDaily.setVisibility(View.GONE);
+        }
+    };
     private RecyclerView rv;
     private ExamAdapter adapter;
     private final List<ExamItem> exams = new ArrayList<>();
@@ -104,6 +137,15 @@ public class RoutineFragment extends Fragment {
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener =
             (sharedPreferences, key) -> {
+                if ("daily_enabled".equals(key)
+                        || "start".equals(key)
+                        || "end".equals(key)
+                        || "timezone_id".equals(key)) {
+                    if (!isWritingDailySelf) {
+                        scheduleDailyRefresh();
+                    }
+                    return;
+                }
                 if (!"exams".equals(key)) return;
                 if (isWritingExamsSelf || pendingSave) return;
                 String currentJson = sharedPreferences.getString("exams", "[]");
@@ -146,31 +188,36 @@ public class RoutineFragment extends Fragment {
         rvDaily.setLayoutManager(new LinearLayoutManager(requireContext()));
         rvDaily.setClipChildren(false);
         syncDailyItemAnimator();
-        DailyRoutine routine = PrefsManager.getDailyRoutine(requireContext());
         dailyRoutines.clear();
-        if (routine.isEnabled()) {
-            dailyRoutines.add(routine);
-        }
-        rvDaily.setVisibility(dailyRoutines.isEmpty() ? View.GONE : View.VISIBLE);
         dailyAdapter = new DailyRoutineAdapter(
                 requireContext(),
                 dailyRoutines,
                 new DailyRoutineAdapter.DeleteListener() {
                     @Override
                     public void onDeleteStarted(DailyRoutine item, int originalPosition) {
+                        cancelScheduledDailyRefresh();
+                        dailyListEpoch++;
                         cancelDailyRoutineNow(item);
                     }
 
                     @Override
+                    public void onRemoveRequested(DailyRoutine item, int currentPosition, int originalPosition) {
+                        applyDailyListChange(DailyChangeType.SINGLE_REMOVE, item, currentPosition, null);
+                    }
+
+                    @Override
                     public void onDeleteCompleted(DailyRoutine item, int originalPosition) {
-                        if (rvDaily != null && dailyRoutines.isEmpty()) {
-                            rvDaily.setVisibility(View.GONE);
-                        }
                         showDailyUndoSnackbar(item);
                     }
                 }
         );
         rvDaily.setAdapter(dailyAdapter);
+        DailyRoutine routine = PrefsManager.getDailyRoutine(requireContext());
+        List<DailyRoutine> initialDaily = new ArrayList<>();
+        if (routine.isEnabled()) {
+            initialDaily.add(routine);
+        }
+        applyDailyListChange(DailyChangeType.BULK_REPLACE, null, RecyclerView.NO_POSITION, initialDaily);
         attachSwipeToDelete(rvDaily, new SwipeHandler() {
             @Override
             public boolean isDeleting(RecyclerView.ViewHolder holder) {
@@ -261,18 +308,22 @@ public class RoutineFragment extends Fragment {
             String to = dailyEnd24;
             String tzId = TimeZone.getDefault().getID();
             DailyRoutine saved = new DailyRoutine(true, from, to, tzId);
-            PrefsManager.saveDailyRoutine(requireContext(), saved);
-            AlarmScheduler.scheduleDaily(requireContext(), from, to, tzId);
-            if (rvDaily != null) {
-                rvDaily.setVisibility(View.VISIBLE);
+            isWritingDailySelf = true;
+            try {
+                PrefsManager.saveDailyRoutine(requireContext(), saved);
+                AlarmScheduler.scheduleDaily(requireContext(), from, to, tzId);
+            } finally {
+                isWritingDailySelf = false;
             }
-            if (dailyRoutines.isEmpty()) {
-                dailyRoutines.add(saved);
-                dailyAdapter.onItemAdded(0);
-            } else {
-                dailyRoutines.set(0, saved);
-                dailyAdapter.onItemUpdated(0);
+            if (dailyAdapter != null && dailyAdapter.hasPendingDeletes()) {
+                dailyAdapter.flushPendingDeletes();
             }
+            applyDailyListChange(
+                    dailyRoutines.isEmpty() ? DailyChangeType.SINGLE_ADD : DailyChangeType.SINGLE_UPDATE,
+                    saved,
+                    0,
+                    null
+            );
             if (LockdownManager.isLockdownActive(requireContext())) {
                 AppMonitorService.checkImmediateForegroundLock(requireContext());
             }
@@ -721,7 +772,16 @@ public class RoutineFragment extends Fragment {
                 if (!isAdded() || !ParentControlManager.canEdit(requireContext())) {
                     int pos = viewHolder.getBindingAdapterPosition();
                     if (pos != RecyclerView.NO_POSITION && targetRv.getAdapter() != null) {
-                        targetRv.getAdapter().notifyItemChanged(pos);
+                        if (targetRv.isComputingLayout()) {
+                            targetRv.post(() -> {
+                                RecyclerView.Adapter<?> a = targetRv.getAdapter();
+                                if (a != null && pos >= 0 && pos < a.getItemCount()) {
+                                    a.notifyItemChanged(pos);
+                                }
+                            });
+                        } else {
+                            targetRv.getAdapter().notifyItemChanged(pos);
+                        }
                     }
                     return;
                 }
@@ -805,14 +865,11 @@ public class RoutineFragment extends Fragment {
                 super.clearView(recyclerView, viewHolder);
                 resetSwipedViewState(viewHolder.itemView);
                 viewHolder.itemView.setElevation(0f);
-                if (targetRv.getAdapter() != null) {
-                    int pos = viewHolder.getBindingAdapterPosition();
-                    if (pos != RecyclerView.NO_POSITION) {
-                        ViewGroup.LayoutParams lp = viewHolder.itemView.getLayoutParams();
-                        if (lp != null && lp.height == 0) {
-                            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                            viewHolder.itemView.setLayoutParams(lp);
-                        }
+                if (!handler.isDeleting(viewHolder)) {
+                    ViewGroup.LayoutParams lp = viewHolder.itemView.getLayoutParams();
+                    if (lp != null && lp.height == 0) {
+                        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                        viewHolder.itemView.setLayoutParams(lp);
                     }
                 }
             }
@@ -820,31 +877,156 @@ public class RoutineFragment extends Fragment {
         new ItemTouchHelper(callback).attachToRecyclerView(targetRv);
     }
 
-    private void cancelDailyRoutineNow(DailyRoutine item) {
-        if (!isAdded() || !ParentControlManager.canEdit(requireContext())) return;
-        PrefsManager.saveDailyRoutine(
-                requireContext(),
-                new DailyRoutine(false, item.getStartTime(), item.getEndTime(), item.getTimezoneId())
-        );
-        AlarmScheduler.cancelDailyAlarms(requireContext());
+    private void cancelScheduledDailyRefresh() {
+        mainHandler.removeCallbacks(refreshDailyRunnable);
+        if (rvDaily != null) {
+            rvDaily.removeCallbacks(refreshDailyRunnable);
+        }
     }
 
-    private void showDailyUndoSnackbar(DailyRoutine deleted) {
-        showUndoSnackbar(() -> {
-            if (!isAdded() || !ParentControlManager.requireEditAccess(requireContext())) return;
-            DailyRoutine restored = new DailyRoutine(true, deleted.getStartTime(), deleted.getEndTime(), deleted.getTimezoneId());
-            PrefsManager.saveDailyRoutine(requireContext(), restored);
-            AlarmScheduler.scheduleDaily(requireContext(), restored.getStartTime(), restored.getEndTime(), restored.getTimezoneId());
-            if (rvDaily != null) {
+    private void scheduleDailyRefresh() {
+        cancelScheduledDailyRefresh();
+        if (rvDaily != null && rvDaily.isAttachedToWindow()) {
+            rvDaily.postOnAnimation(refreshDailyRunnable);
+        } else {
+            mainHandler.postDelayed(refreshDailyRunnable, 16L);
+        }
+    }
+
+    private void cancelHideDailyIfEmpty() {
+        mainHandler.removeCallbacks(hideDailyIfEmptyRunnable);
+        if (rvDaily != null) {
+            rvDaily.removeCallbacks(hideDailyIfEmptyRunnable);
+        }
+    }
+
+    private void scheduleHideDailyIfEmpty() {
+        cancelHideDailyIfEmpty();
+        if (!isAdded() || rvDaily == null || !dailyRoutines.isEmpty()) return;
+        if (!rvDaily.hasPendingAdapterUpdates()
+                && rvDaily.getChildCount() == 0
+                && (rvDaily.getItemAnimator() == null || !rvDaily.getItemAnimator().isRunning())) {
+            rvDaily.setVisibility(View.GONE);
+            return;
+        }
+        if (rvDaily.isAttachedToWindow()) {
+            rvDaily.postOnAnimation(hideDailyIfEmptyRunnable);
+        } else {
+            mainHandler.postDelayed(hideDailyIfEmptyRunnable, 16L);
+        }
+    }
+
+    private void endDailyAnimations() {
+        if (rvDaily != null && rvDaily.getItemAnimator() != null) {
+            rvDaily.getItemAnimator().endAnimations();
+        }
+    }
+
+    private void applyDailyListChange(
+            DailyChangeType type,
+            @Nullable DailyRoutine singleItem,
+            int index,
+            @Nullable List<DailyRoutine> bulkItems
+    ) {
+        if (!isAdded() || dailyAdapter == null || rvDaily == null) return;
+        if (rvDaily.isComputingLayout()) {
+            rvDaily.post(() -> applyDailyListChange(type, singleItem, index, bulkItems));
+            return;
+        }
+        cancelScheduledDailyRefresh();
+
+        if (type == DailyChangeType.BULK_REPLACE) {
+            dailyListEpoch++;
+            dailyAdapter.flushPendingDeletes();
+            endDailyAnimations();
+            List<DailyRoutine> next = new ArrayList<>();
+            if (bulkItems != null) {
+                for (DailyRoutine item : bulkItems) {
+                    if (item != null && item.isEnabled()) {
+                        next.add(item);
+                        break;
+                    }
+                }
+            }
+            if (!next.isEmpty()) {
+                cancelHideDailyIfEmpty();
+                if (rvDaily.getVisibility() != View.VISIBLE) {
+                    rvDaily.setVisibility(View.VISIBLE);
+                }
+            }
+            dailyAdapter.submitList(next);
+            if (dailyRoutines.isEmpty()) {
+                scheduleHideDailyIfEmpty();
+            }
+            return;
+        }
+
+        if (type == DailyChangeType.SINGLE_ADD || type == DailyChangeType.SINGLE_UPDATE) {
+            if (singleItem == null) return;
+            dailyListEpoch++;
+            dailyAdapter.flushPendingDeletes();
+            endDailyAnimations();
+            cancelHideDailyIfEmpty();
+            if (rvDaily.getVisibility() != View.VISIBLE) {
                 rvDaily.setVisibility(View.VISIBLE);
             }
             if (dailyRoutines.isEmpty()) {
-                dailyRoutines.add(restored);
+                dailyRoutines.add(singleItem);
                 dailyAdapter.onItemAdded(0);
             } else {
-                dailyRoutines.set(0, restored);
-                dailyAdapter.onItemUpdated(0);
+                dailyAdapter.replaceItemAt(0, singleItem);
             }
+            return;
+        }
+
+        if (type == DailyChangeType.SINGLE_REMOVE) {
+            dailyListEpoch++;
+            endDailyAnimations();
+            int removePos = singleItem != null ? dailyAdapter.findPositionByItem(singleItem) : index;
+            if (removePos < 0 || removePos >= dailyRoutines.size()) return;
+            dailyAdapter.removeItemAt(removePos);
+            if (dailyRoutines.isEmpty()) {
+                scheduleHideDailyIfEmpty();
+            }
+        }
+    }
+
+    private void cancelDailyRoutineNow(DailyRoutine item) {
+        if (!isAdded() || !ParentControlManager.canEdit(requireContext())) return;
+        isWritingDailySelf = true;
+        try {
+            PrefsManager.saveDailyRoutine(
+                    requireContext(),
+                    new DailyRoutine(false, item.getStartTime(), item.getEndTime(), item.getTimezoneId())
+            );
+            AlarmScheduler.cancelDailyAlarms(requireContext());
+        } finally {
+            isWritingDailySelf = false;
+        }
+    }
+
+    private void showDailyUndoSnackbar(DailyRoutine deleted) {
+        final int epochAtShow = dailyListEpoch;
+        final boolean[] undone = {false};
+        showUndoSnackbar(() -> {
+            if (undone[0]) return;
+            if (!isAdded() || dailyAdapter == null || epochAtShow != dailyListEpoch) return;
+            if (!ParentControlManager.requireEditAccess(requireContext())) return;
+            undone[0] = true;
+            DailyRoutine restored = new DailyRoutine(true, deleted.getStartTime(), deleted.getEndTime(), deleted.getTimezoneId());
+            isWritingDailySelf = true;
+            try {
+                PrefsManager.saveDailyRoutine(requireContext(), restored);
+                AlarmScheduler.scheduleDaily(requireContext(), restored.getStartTime(), restored.getEndTime(), restored.getTimezoneId());
+            } finally {
+                isWritingDailySelf = false;
+            }
+            applyDailyListChange(
+                    dailyRoutines.isEmpty() ? DailyChangeType.SINGLE_ADD : DailyChangeType.SINGLE_UPDATE,
+                    restored,
+                    0,
+                    null
+            );
         });
     }
 
@@ -1113,8 +1295,11 @@ public class RoutineFragment extends Fragment {
     private void syncDailyItemAnimator() {
         if (!isAdded() || rvDaily == null) return;
         if (AnimUtils.areAnimationsEnabled(requireContext())) {
-            if (rvDaily.getItemAnimator() == null) {
+            RecyclerView.ItemAnimator current = rvDaily.getItemAnimator();
+            if (current == null) {
                 rvDaily.setItemAnimator(createRoutineItemAnimator());
+            } else if (current instanceof SimpleItemAnimator) {
+                ((SimpleItemAnimator) current).setSupportsChangeAnimations(false);
             }
         } else {
             rvDaily.setItemAnimator(null);
@@ -1135,28 +1320,11 @@ public class RoutineFragment extends Fragment {
     private void syncDailyRoutineFromPrefs() {
         if (!isAdded() || dailyAdapter == null || dailyAdapter.hasPendingDeletes()) return;
         DailyRoutine latest = PrefsManager.getDailyRoutine(requireContext());
+        List<DailyRoutine> target = new ArrayList<>();
         if (latest.isEnabled()) {
-            rvDaily.setVisibility(View.VISIBLE);
-            if (dailyRoutines.isEmpty()) {
-                dailyRoutines.add(latest);
-                dailyAdapter.onItemAdded(0);
-            } else {
-                DailyRoutine current = dailyRoutines.get(0);
-                if (!current.getStartTime().equals(latest.getStartTime())
-                        || !current.getEndTime().equals(latest.getEndTime())
-                        || !current.getTimezoneId().equals(latest.getTimezoneId())) {
-                    dailyRoutines.set(0, latest);
-                    dailyAdapter.onItemUpdated(0);
-                }
-            }
-        } else {
-            if (!dailyRoutines.isEmpty()) {
-                dailyAdapter.endRunningAnimations();
-                dailyRoutines.clear();
-                dailyAdapter.notifyItemRemoved(0);
-            }
-            rvDaily.setVisibility(View.GONE);
+            target.add(latest);
         }
+        applyDailyListChange(DailyChangeType.BULK_REPLACE, null, RecyclerView.NO_POSITION, target);
     }
 
     @Override
@@ -1175,7 +1343,7 @@ public class RoutineFragment extends Fragment {
         }
         syncDailyItemAnimator();
         syncExamItemAnimator();
-        syncDailyRoutineFromPrefs();
+        scheduleDailyRefresh();
         if (dailyAdapter != null) {
             dailyAdapter.refreshCopy();
         }
@@ -1185,6 +1353,8 @@ public class RoutineFragment extends Fragment {
 
     @Override
     public void onPause() {
+        cancelScheduledDailyRefresh();
+        cancelHideDailyIfEmpty();
         cancelScheduledExamRefresh();
         dismissDeleteSnackbar();
         if (prefs != null) {
@@ -1192,7 +1362,9 @@ public class RoutineFragment extends Fragment {
         }
         if (dailyAdapter != null) {
             dailyAdapter.flushPendingDeletes();
-            if (rvDaily != null && dailyRoutines.isEmpty()) {
+            endDailyAnimations();
+            if (rvDaily != null && dailyRoutines.isEmpty()
+                    && !rvDaily.hasPendingAdapterUpdates() && rvDaily.getChildCount() == 0) {
                 rvDaily.setVisibility(View.GONE);
             }
         }
@@ -1209,8 +1381,11 @@ public class RoutineFragment extends Fragment {
     public void onDestroyView() {
         dismissDeleteSnackbar();
         mainHandler.removeCallbacks(saveExamsRunnable);
+        cancelScheduledDailyRefresh();
+        cancelHideDailyIfEmpty();
         cancelScheduledExamRefresh();
         if (dailyAdapter != null) {
+            dailyAdapter.flushPendingDeletes();
             dailyAdapter.endRunningAnimations();
         }
         if (adapter != null) {
