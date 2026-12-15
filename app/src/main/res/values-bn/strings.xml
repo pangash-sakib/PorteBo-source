@@ -656,30 +656,4 @@
     <string name="toast_title_info">তথ্য</string>
     <!-- FIX28 -->
     <string name="a11y_toast_dismiss">বন্ধ করো</string>
-    <!-- FIX27 -->
-    <string name="debug_log_search_hint">লগ খুঁজো…</string>
-    <!-- FIX27 -->
-    <string name="debug_log_btn_load_earlier">আগেরগুলো লোড করো (+%1$s)</string>
-    <!-- FIX27 -->
-    <string name="debug_log_empty_search">মিলছে এমন কোনো লগ লাইন নেই।</string>
-    <!-- FIX27 -->
-    <string name="debug_log_meta_size_exact">%1$s লাইন · %2$s</string>
-    <!-- FIX27 -->
-    <string name="debug_log_meta_size_partial">%1$s / %2$s লাইন · %3$s</string>
-    <!-- FIX27 -->
-    <string name="debug_log_meta_size_search_more">%1$s+ / %2$s লাইন · %3$s</string>
-    <!-- FIX27 -->
-    <string name="debug_log_size_bytes">%1$s B</string>
-    <!-- FIX27 -->
-    <string name="debug_log_size_kb">%1$s KB</string>
-    <!-- FIX27 -->
-    <string name="debug_log_size_mb">%1$s MB</string>
-    <!-- FIX27 -->
-    <string name="debug_log_btn_generate_100k">১০০k টেস্ট লাইন তৈরি করো</string>
-    <!-- FIX27 -->
-    <string name="debug_log_generating_100k">১০০k লাইন তৈরি হচ্ছে…</string>
-    <!-- FIX27 -->
-    <string name="debug_log_generated_100k">১,০০,০০০টি টেস্ট লগ লাইন তৈরি হয়েছে।</string>
-    <!-- FIX27 -->
-    <string name="debug_log_share_failed">শেয়ার করার জন্য লগ ফাইল তৈরি করা যায়নি।</string>
 </resources>

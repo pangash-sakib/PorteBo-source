@@ -43,42 +43,6 @@
             app:showText="false" />
     </LinearLayout>
 
-    <EditText
-        android:id="@+id/etDebugLogSearch"
-        android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_pill_toggle"
-        android:drawableStart="@drawable/ic_search"
-        android:drawablePadding="8dp"
-        android:hint="@string/debug_log_search_hint"
-        android:imeOptions="actionSearch"
-        android:inputType="textNoSuggestions"
-        android:paddingLeft="12dp"
-        android:paddingRight="12dp"
-        android:singleLine="true"
-        android:textColor="@color/text_primary"
-        android:textColorHint="@color/text_muted"
-        android:textSize="13sp" />
-
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnDebugLoadEarlier"
-        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-        android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:layout_marginTop="8dp"
-        android:insetTop="0dp"
-        android:insetBottom="0dp"
-        android:text="@string/debug_log_btn_load_earlier"
-        android:textAllCaps="false"
-        android:textColor="@color/text_primary"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:visibility="gone"
-        app:cornerRadius="@dimen/radius_dialog_inner_18"
-        app:strokeColor="@color/border_card"
-        app:strokeWidth="1dp" />
-
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -89,30 +53,23 @@
         app:strokeColor="@color/border_card"
         app:strokeWidth="1dp">
 
-        <FrameLayout
+        <ScrollView
+            android:id="@+id/scrollDebugLog"
             android:layout_width="match_parent"
-            android:layout_height="300dp">
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvDebugLog"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:fadeScrollbars="false"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="10dp"
-                android:scrollbars="vertical" />
+            android:layout_height="300dp"
+            android:fadeScrollbars="false"
+            android:padding="12dp">
 
             <TextView
-                android:id="@+id/tvDebugLogEmpty"
+                android:id="@+id/tvDebugLogContent"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:padding="16dp"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp"
-                android:visibility="gone" />
-        </FrameLayout>
+                android:layout_height="wrap_content"
+                android:lineSpacingMultiplier="1.15"
+                android:textColor="@color/text_primary"
+                android:textIsSelectable="true"
+                android:textSize="11sp"
+                android:typeface="monospace" />
+        </ScrollView>
     </com.google.android.material.card.MaterialCardView>
 
     <LinearLayout
