@@ -98,6 +98,7 @@ public class MainActivity extends PaletteActivity {
     private AlertDialog setupCompleteDialog;
     private boolean checkingSetupComplete = false;
     private boolean privacyGateLaunched = false;
+    private boolean releasesRefreshScheduled = false;
 
     private final ActivityResultLauncher<Intent> privacyLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -107,9 +108,12 @@ public class MainActivity extends PaletteActivity {
                     return;
                 }
                 if (!PrefsManager.isPrivacyAccepted(this)) {
-                    finish();
+                    updatePrivacyGateContentVisibility(false);
+                    launchPrivacyFirstRun();
                     return;
                 }
+                updatePrivacyGateContentVisibility(true);
+                scheduleReleasesRefreshIfNeeded();
                 if (!requestNotificationPermissionIfNeeded()) {
                     maybeShowRestrictedSettingsDialog();
                     checkPendingUpdateInstall();
@@ -164,7 +168,6 @@ public class MainActivity extends PaletteActivity {
             currentTab = state.getInt("current_tab", 0);
             restrictedDialogDismissed = state.getBoolean("restricted_dialog_dismissed", false);
             startupModalsChecked = state.getBoolean("startup_modals_checked", false);
-            privacyGateLaunched = state.getBoolean("privacy_gate_launched", false);
         }
 
         setupTabs();
@@ -181,20 +184,19 @@ public class MainActivity extends PaletteActivity {
 
         attachRecreateOverlayAndFirstDrawHook(state, onCreateStartMs);
 
-        if (!PrefsManager.isPrivacyAccepted(this)) {
+        boolean privacyAccepted = PrefsManager.isPrivacyAccepted(this);
+        updatePrivacyGateContentVisibility(privacyAccepted);
+        if (!privacyAccepted) {
             if (!privacyGateLaunched) {
                 launchPrivacyFirstRun();
             }
-        } else if (!requestNotificationPermissionIfNeeded()) {
-            maybeShowRestrictedSettingsDialog();
-        }
-
-        if (state == null) {
-            badgeHandler.postDelayed(() -> {
-                if (!isFinishing() && !isDestroyed()) {
-                    MessageManager.refreshReleases(this);
-                }
-            }, 1500L);
+        } else {
+            if (!requestNotificationPermissionIfNeeded()) {
+                maybeShowRestrictedSettingsDialog();
+            }
+            if (state == null) {
+                scheduleReleasesRefreshIfNeeded();
+            }
         }
         updateBell();
         badgeHandler.postDelayed(badgeRefresh, 5000);
@@ -329,6 +331,36 @@ public class MainActivity extends PaletteActivity {
         }
     }
 
+    private void updatePrivacyGateContentVisibility(boolean visible) {
+        View contentFrame = findViewById(android.R.id.content);
+        if (contentFrame != null) {
+            contentFrame.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+        }
+    }
+
+    private void scheduleReleasesRefreshIfNeeded() {
+        if (releasesRefreshScheduled) {
+            return;
+        }
+        releasesRefreshScheduled = true;
+        badgeHandler.postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed() && PrefsManager.isPrivacyAccepted(this)) {
+                MessageManager.refreshReleases(this);
+            }
+        }, 1500L);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (!PrefsManager.isPrivacyAccepted(this)) {
+            privacyGateLaunched = false;
+            updatePrivacyGateContentVisibility(false);
+            launchPrivacyFirstRun();
+        }
+    }
+
     private void launchPrivacyFirstRun() {
         if (isFinishing() || isDestroyed() || privacyGateLaunched) {
             return;
@@ -336,6 +368,7 @@ public class MainActivity extends PaletteActivity {
         privacyGateLaunched = true;
         Intent intent = new Intent(this, PrivacyActivity.class);
         intent.putExtra(PrivacyActivity.EXTRA_REQUIRE_CONSENT, true);
+        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         privacyLauncher.launch(intent);
         if (!AnimUtils.areAnimationsEnabled(this)) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -1371,11 +1404,13 @@ public class MainActivity extends PaletteActivity {
         }
         refreshGuardianGates();
         if (!PrefsManager.isPrivacyAccepted(this)) {
+            updatePrivacyGateContentVisibility(false);
             if (!privacyGateLaunched) {
                 launchPrivacyFirstRun();
             }
             return;
         }
+        updatePrivacyGateContentVisibility(true);
         checkPendingUpdateInstall();
         maybeCheckSetupCompleteDialog(false);
     }
@@ -1389,6 +1424,7 @@ public class MainActivity extends PaletteActivity {
 
     @Override
     protected void onStop() {
+        privacyGateLaunched = false;
         super.onStop();
         if (ParentControlManager.isEnabled(this)) {
             ParentControlManager.lock();
@@ -1403,7 +1439,6 @@ public class MainActivity extends PaletteActivity {
         outState.putBoolean("restricted_dialog_dismissed", restrictedDialogDismissed);
         outState.putBoolean("startup_modals_checked", startupModalsChecked);
         outState.putBoolean("smooth_recreate", pendingSmoothRecreate);
-        outState.putBoolean("privacy_gate_launched", privacyGateLaunched);
     }
 
     @Override

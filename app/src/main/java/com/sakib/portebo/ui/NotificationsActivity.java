@@ -1,5 +1,6 @@
 package com.sakib.portebo.ui;
 
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -15,6 +16,7 @@ import androidx.core.content.ContextCompat;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.sakib.portebo.R;
+import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.message.MessageManager;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
@@ -34,6 +36,13 @@ public class NotificationsActivity extends PaletteActivity {
     @Override
     protected void onCreate(@Nullable Bundle b) {
         super.onCreate(b);
+        if (!PrefsManager.isPrivacyAccepted(this)) {
+            Intent main = new Intent(this, MainActivity.class);
+            main.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(main);
+            finish();
+            return;
+        }
         MessageManager.markAllAsRead(this);
 
         LinearLayout root = new LinearLayout(this);

@@ -48,7 +48,11 @@ public final class GuardianAccessController {
                 .setPositiveButton(activity.getString(R.string.guardian_btn_set_pin), null)
                 .create();
 
+        views.lockView.setLocked(false, false);
+        final boolean[] committing = {false};
+        dialog.setOnDismissListener(d -> views.lockView.cancelAnimations());
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (committing[0]) return;
             String first = text(views.pin);
             if (!first.matches("[0-9]{6,12}")) {
                 views.pinLayout.setError(activity.getString(R.string.guardian_pin_invalid_error));
@@ -69,10 +73,18 @@ public final class GuardianAccessController {
                 views.pinLayout.setError(activity.getString(R.string.guardian_session_expired_retry));
                 return;
             }
-            dialog.dismiss();
-            AppToast.success(activity, activity.getString(R.string.guardian_enabled_toast));
-            changed();
-            showGuardianMenu();
+            committing[0] = true;
+            dialog.setCancelable(false);
+            v.setEnabled(false);
+            View neg = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (neg != null) neg.setEnabled(false);
+            views.lockView.animateLock(() -> {
+                if (activity.isFinishing() || activity.isDestroyed() || !dialog.isShowing()) return;
+                dialog.dismiss();
+                AppToast.success(activity, activity.getString(R.string.guardian_enabled_toast));
+                changed();
+                showGuardianMenu();
+            });
         }));
         showGuardianDialog(dialog);
     }
@@ -84,6 +96,7 @@ public final class GuardianAccessController {
                 null,
                 false
         );
+        views.lockView.setLocked(true, false);
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_PorteBo_Dialog)
                 .setTitle(activity.getString(R.string.guardian_enter_pin_title))
                 .setView(views.root, 0, 0, 0, 0)
@@ -91,7 +104,10 @@ public final class GuardianAccessController {
                 .setPositiveButton(activity.getString(R.string.guardian_btn_unlock), null)
                 .create();
 
+        final boolean[] unlocking = {false};
+        dialog.setOnDismissListener(d -> views.lockView.cancelAnimations());
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (unlocking[0]) return;
             long wait = ParentControlManager.lockoutRemainingMs(activity);
             if (wait > 0L) {
                 long secs = (wait + 999L) / 1000L;
@@ -109,13 +125,22 @@ public final class GuardianAccessController {
                         : activity.getString(R.string.guardian_incorrect_pin_error));
                 views.pin.requestFocus();
                 AnimUtils.shakeHorizontal(views.pinLayout);
+                views.lockView.jiggle();
                 return;
             }
             ParentControlManager.unlock();
-            dialog.dismiss();
-            AppToast.success(activity, activity.getString(R.string.guardian_unlocked_toast));
-            changed();
-            showGuardianMenu();
+            unlocking[0] = true;
+            dialog.setCancelable(false);
+            v.setEnabled(false);
+            View neg = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (neg != null) neg.setEnabled(false);
+            views.lockView.animateUnlock(() -> {
+                if (activity.isFinishing() || activity.isDestroyed() || !dialog.isShowing()) return;
+                dialog.dismiss();
+                AppToast.success(activity, activity.getString(R.string.guardian_unlocked_toast));
+                changed();
+                showGuardianMenu();
+            });
         }));
         showGuardianDialog(dialog);
     }
@@ -221,7 +246,11 @@ public final class GuardianAccessController {
                 .setPositiveButton(activity.getString(R.string.btn_save), null)
                 .create();
 
+        views.lockView.setLocked(false, false);
+        final boolean[] committing = {false};
+        dialog.setOnDismissListener(d -> views.lockView.cancelAnimations());
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (committing[0]) return;
             String first = text(views.pin);
             if (!first.matches("[0-9]{6,12}")) {
                 views.pinLayout.setError(activity.getString(R.string.guardian_pin_invalid_error));
@@ -242,15 +271,24 @@ public final class GuardianAccessController {
             }
             ParentControlManager.setEnabled(activity, wasEnabled);
             ParentControlManager.unlock();
-            dialog.dismiss();
-            changed();
-            AppToast.success(activity, activity.getString(R.string.guardian_pin_updated_toast));
+            committing[0] = true;
+            dialog.setCancelable(false);
+            v.setEnabled(false);
+            View neg = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (neg != null) neg.setEnabled(false);
+            views.lockView.animateLock(() -> {
+                if (activity.isFinishing() || activity.isDestroyed() || !dialog.isShowing()) return;
+                dialog.dismiss();
+                changed();
+                AppToast.success(activity, activity.getString(R.string.guardian_pin_updated_toast));
+            });
         }));
         showGuardianDialog(dialog);
     }
 
     private PinDialog pinDialog(String message, String pinHint, String confirmHint, boolean showConfirm) {
         View root = LayoutInflater.from(activity).inflate(R.layout.dialog_guardian_pin, null, false);
+        GuardianLockView lockView = root.findViewById(R.id.viewGuardianLock);
         TextView messageView = root.findViewById(R.id.tvGuardianPinMessage);
         TextInputLayout pinLayout = root.findViewById(R.id.tilGuardianPin);
         TextInputLayout confirmLayout = root.findViewById(R.id.tilGuardianPinConfirm);
@@ -265,7 +303,7 @@ public final class GuardianAccessController {
         }
         watchForErrorClear(pin, pinLayout);
         if (showConfirm) watchForErrorClear(confirm, confirmLayout);
-        return new PinDialog(root, pinLayout, pin, confirmLayout, confirm);
+        return new PinDialog(root, lockView, pinLayout, pin, confirmLayout, confirm);
     }
 
     private void watchForErrorClear(TextInputEditText input, TextInputLayout layout) {
@@ -293,12 +331,14 @@ public final class GuardianAccessController {
 
     private static final class PinDialog {
         final View root;
+        final GuardianLockView lockView;
         final TextInputLayout pinLayout, confirmLayout;
         final TextInputEditText pin, confirm;
 
-        PinDialog(View root, TextInputLayout pinLayout, TextInputEditText pin,
+        PinDialog(View root, GuardianLockView lockView, TextInputLayout pinLayout, TextInputEditText pin,
                   TextInputLayout confirmLayout, TextInputEditText confirm) {
             this.root = root;
+            this.lockView = lockView;
             this.pinLayout = pinLayout;
             this.pin = pin;
             this.confirmLayout = confirmLayout;

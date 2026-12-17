@@ -10,8 +10,8 @@ android {
         applicationId "com.sakib.portebo"
         minSdk 24
         targetSdk 34
-        versionCode 76
-        versionName "1.10.26"
+        versionCode 77
+        versionName "1.10.27"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
