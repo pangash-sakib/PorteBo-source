@@ -36,13 +36,13 @@ public final class GuardianAccessController {
     private void showPinSetup() {
         String setupMsg = activity.getString(R.string.guardian_pin_setup_message);
         PinDialog views = pinDialog(
+                activity.getString(R.string.guardian_set_pin_title),
                 setupMsg,
                 activity.getString(R.string.guardian_pin_digit_hint),
                 activity.getString(R.string.guardian_pin_reenter_hint),
                 true
         );
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_PorteBo_Dialog)
-                .setTitle(activity.getString(R.string.guardian_set_pin_title))
                 .setView(views.root, 0, 0, 0, 0)
                 .setNegativeButton(activity.getString(R.string.crash_simulate_dialog_cancel), null)
                 .setPositiveButton(activity.getString(R.string.guardian_btn_set_pin), null)
@@ -91,6 +91,7 @@ public final class GuardianAccessController {
 
     private void showPinEntry() {
         PinDialog views = pinDialog(
+                activity.getString(R.string.guardian_enter_pin_title),
                 null,
                 activity.getString(R.string.guardian_pin_label),
                 null,
@@ -98,7 +99,6 @@ public final class GuardianAccessController {
         );
         views.lockView.setLocked(true, false);
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_PorteBo_Dialog)
-                .setTitle(activity.getString(R.string.guardian_enter_pin_title))
                 .setView(views.root, 0, 0, 0, 0)
                 .setNegativeButton(activity.getString(R.string.crash_simulate_dialog_cancel), null)
                 .setPositiveButton(activity.getString(R.string.guardian_btn_unlock), null)
@@ -234,13 +234,13 @@ public final class GuardianAccessController {
 
     private void showChangePin() {
         PinDialog views = pinDialog(
+                activity.getString(R.string.guardian_change_pin),
                 activity.getString(R.string.guardian_change_pin_message),
                 activity.getString(R.string.guardian_new_pin_hint),
                 activity.getString(R.string.guardian_pin_reenter_hint),
                 true
         );
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_PorteBo_Dialog)
-                .setTitle(activity.getString(R.string.guardian_change_pin))
                 .setView(views.root, 0, 0, 0, 0)
                 .setNegativeButton(activity.getString(R.string.crash_simulate_dialog_cancel), null)
                 .setPositiveButton(activity.getString(R.string.btn_save), null)
@@ -286,14 +286,16 @@ public final class GuardianAccessController {
         showGuardianDialog(dialog);
     }
 
-    private PinDialog pinDialog(String message, String pinHint, String confirmHint, boolean showConfirm) {
+    private PinDialog pinDialog(String title, String message, String pinHint, String confirmHint, boolean showConfirm) {
         View root = LayoutInflater.from(activity).inflate(R.layout.dialog_guardian_pin, null, false);
+        TextView titleView = root.findViewById(R.id.tvGuardianPinTitle);
         GuardianLockView lockView = root.findViewById(R.id.viewGuardianLock);
         TextView messageView = root.findViewById(R.id.tvGuardianPinMessage);
         TextInputLayout pinLayout = root.findViewById(R.id.tilGuardianPin);
         TextInputLayout confirmLayout = root.findViewById(R.id.tilGuardianPinConfirm);
         TextInputEditText pin = root.findViewById(R.id.etGuardianPin);
         TextInputEditText confirm = root.findViewById(R.id.etGuardianPinConfirm);
+        titleView.setText(title);
         if (message == null || message.isEmpty()) messageView.setVisibility(View.GONE);
         else messageView.setText(message);
         pinLayout.setHint(pinHint);
