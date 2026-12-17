@@ -276,7 +276,7 @@ public class SettingsFragment extends Fragment {
                     return;
                 }
                 if (getActivity() instanceof MainActivity) {
-                    ((MainActivity) getActivity()).recreateSmoothly(() -> {
+                    ((MainActivity) getActivity()).recreateWithReveal(themeToggle, () -> {
                         PrefsManager.setDarkMode(nextDark);
                         AppCompatDelegate.setDefaultNightMode(
                                 nextDark ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO
@@ -310,7 +310,7 @@ public class SettingsFragment extends Fragment {
         PrefsManager.setLanguage(language);
         updateLanguageButtons();
         languageSwitching = false;
-        recreateHostingActivity();
+        recreateHostingWithCrossfade();
     }
 
     private void setupColorPicker() {
@@ -319,7 +319,7 @@ public class SettingsFragment extends Fragment {
             ColorPickerDialog.show(requireContext(), () -> {
                 if (themeSwitching || !isAdded()) return;
                 themeSwitching = true;
-                recreateHostingActivity();
+                recreateHostingWithReveal(chooseColorBtn);
             });
         });
     }
@@ -332,8 +332,20 @@ public class SettingsFragment extends Fragment {
     }
 
     private void recreateHostingActivity() {
+        recreateHostingWithReveal(null);
+    }
+
+    private void recreateHostingWithReveal(@Nullable View originView) {
         if (getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).recreateSmoothly();
+            ((MainActivity) getActivity()).recreateWithReveal(originView, null);
+        } else if (isAdded()) {
+            requireActivity().recreate();
+        }
+    }
+
+    private void recreateHostingWithCrossfade() {
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).recreateWithCrossfade(null);
         } else if (isAdded()) {
             requireActivity().recreate();
         }

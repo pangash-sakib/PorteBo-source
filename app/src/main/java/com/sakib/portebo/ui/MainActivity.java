@@ -12,6 +12,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -21,11 +22,13 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.PixelCopy;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -77,10 +80,17 @@ public class MainActivity extends PaletteActivity {
     private static final long THEME_FADE_IN_MS = 220L;
     private static final ExecutorService IO_EXEC = Executors.newSingleThreadExecutor();
     private static Bitmap recreateOverlayBitmap;
+    private static boolean recreateUseCircle = false;
+    private static float recreateTapX = -1f;
+    private static float recreateTapY = -1f;
+    private static int sPendingCaptureToken = 0;
     private static long recreateTriggeredElapsedMs = -1L;
 
-    private ImageView activeOverlayView;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private AnimUtils.ThemeRevealOverlayView activeOverlayView;
     private Bitmap activeOverlayBitmap;
+    private Runnable pendingOverlayStart;
+    private boolean captureInProgress = false;
     private boolean firstDrawLogged = false;
     private int currentTab = 0;
     private final boolean[] tabAnimatingOut = new boolean[4];
@@ -206,6 +216,10 @@ public class MainActivity extends PaletteActivity {
     private void attachRecreateOverlayAndFirstDrawHook(@Nullable Bundle state, long onCreateStartMs) {
         final FrameLayout contentFrame = findViewById(android.R.id.content);
         Bitmap overlayBmp = consumeRecreateOverlayBitmap();
+        boolean useCircle = recreateUseCircle;
+        float tapX = recreateTapX;
+        float tapY = recreateTapY;
+        clearPendingRecreateMeta();
         boolean animateIn = AnimUtils.areAnimationsEnabled(this);
 
         if (state != null && state.getBoolean("smooth_recreate", false)
@@ -220,11 +234,9 @@ public class MainActivity extends PaletteActivity {
 
         if (overlayBmp != null && contentFrame != null && animateIn) {
             activeOverlayBitmap = overlayBmp;
-            ImageView overlay = new ImageView(this);
-            overlay.setScaleType(ImageView.ScaleType.FIT_XY);
-            overlay.setImageBitmap(overlayBmp);
-            overlay.setClickable(false);
-            overlay.setFocusable(false);
+            AnimUtils.ThemeRevealOverlayView overlay = new AnimUtils.ThemeRevealOverlayView(
+                    this, overlayBmp, useCircle, tapX, tapY
+            );
             contentFrame.addView(overlay, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
@@ -252,7 +264,14 @@ public class MainActivity extends PaletteActivity {
                                 + (sinceRecreate >= 0L ? " sinceRecreate=" + sinceRecreate + "ms" : ""));
                     }
                     if (activeOverlayView != null) {
-                        contentFrame.post(() -> fadeOutAndRecycleOverlay());
+                        final AnimUtils.ThemeRevealOverlayView targetOverlay = activeOverlayView;
+                        pendingOverlayStart = () -> {
+                            pendingOverlayStart = null;
+                            if (activeOverlayView == targetOverlay) {
+                                fadeOutAndRecycleOverlay();
+                            }
+                        };
+                        contentFrame.post(pendingOverlayStart);
                     }
                     return true;
                 }
@@ -261,29 +280,33 @@ public class MainActivity extends PaletteActivity {
     }
 
     private void fadeOutAndRecycleOverlay() {
-        final ImageView overlay = activeOverlayView;
+        final AnimUtils.ThemeRevealOverlayView overlay = activeOverlayView;
         if (overlay == null) return;
         if (isFinishing() || isDestroyed() || !AnimUtils.areAnimationsEnabled(this)) {
             cleanupActiveOverlay();
             return;
         }
-        overlay.animate().cancel();
-        overlay.animate()
-                .alpha(0f)
-                .setDuration(THEME_FADE_IN_MS)
-                .setInterpolator(AnimUtils.DECELERATE)
-                .withEndAction(this::cleanupActiveOverlay)
-                .start();
+        overlay.start(() -> {
+            if (activeOverlayView == overlay) {
+                cleanupActiveOverlay();
+            }
+        });
     }
 
     private void cleanupActiveOverlay() {
+        if (pendingOverlayStart != null) {
+            View content = findViewById(android.R.id.content);
+            if (content != null) {
+                content.removeCallbacks(pendingOverlayStart);
+            }
+            pendingOverlayStart = null;
+        }
         if (activeOverlayView != null) {
-            activeOverlayView.animate().cancel();
+            activeOverlayView.cancelAndRelease();
             ViewParent parent = activeOverlayView.getParent();
             if (parent instanceof ViewGroup) {
                 ((ViewGroup) parent).removeView(activeOverlayView);
             }
-            activeOverlayView.setImageDrawable(null);
             activeOverlayView = null;
         }
         if (activeOverlayBitmap != null) {
@@ -301,6 +324,12 @@ public class MainActivity extends PaletteActivity {
         return bmp;
     }
 
+    private static void clearPendingRecreateMeta() {
+        recreateUseCircle = false;
+        recreateTapX = -1f;
+        recreateTapY = -1f;
+    }
+
     private static void clearPendingRecreateBitmap() {
         if (recreateOverlayBitmap != null) {
             if (!recreateOverlayBitmap.isRecycled()) {
@@ -308,6 +337,7 @@ public class MainActivity extends PaletteActivity {
             }
             recreateOverlayBitmap = null;
         }
+        clearPendingRecreateMeta();
     }
 
     private void bind() {
@@ -992,23 +1022,28 @@ public class MainActivity extends PaletteActivity {
         }
     }
 
+    @Nullable
+    private static Bitmap captureCanvasSnapshot(@Nullable View content) {
+        if (content == null || !content.isLaidOut() || content.getWidth() <= 0 || content.getHeight() <= 0) {
+            return null;
+        }
+        try {
+            Bitmap bmp = Bitmap.createBitmap(content.getWidth(), content.getHeight(), Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            content.draw(canvas);
+            return bmp;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private void captureRecreateSnapshotIfEnabled() {
         clearPendingRecreateBitmap();
         if (!AnimUtils.areAnimationsEnabled(this)) {
             return;
         }
-        try {
-            View content = findViewById(android.R.id.content);
-            if (content == null || !content.isLaidOut() || content.getWidth() <= 0 || content.getHeight() <= 0) {
-                return;
-            }
-            Bitmap bmp = Bitmap.createBitmap(content.getWidth(), content.getHeight(), Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(bmp);
-            content.draw(canvas);
-            recreateOverlayBitmap = bmp;
-        } catch (Throwable ignored) {
-            clearPendingRecreateBitmap();
-        }
+        View content = findViewById(android.R.id.content);
+        recreateOverlayBitmap = captureCanvasSnapshot(content);
     }
 
     @Override
@@ -1037,17 +1072,135 @@ public class MainActivity extends PaletteActivity {
     }
 
     public void recreateSmoothly(@Nullable Runnable beforeRecreate) {
-        if (recreatingForTheme || isFinishing() || isDestroyed()) {
+        recreateWithReveal(null, beforeRecreate);
+    }
+
+    public void recreateWithReveal(@Nullable View originView, @Nullable Runnable beforeRecreate) {
+        startRecreateTransition(true, originView, beforeRecreate);
+    }
+
+    public void recreateWithCrossfade(@Nullable Runnable beforeRecreate) {
+        startRecreateTransition(false, null, beforeRecreate);
+    }
+
+    private void startRecreateTransition(
+            boolean circleReveal,
+            @Nullable View originView,
+            @Nullable Runnable beforeRecreate
+    ) {
+        if (recreatingForTheme || captureInProgress || isFinishing() || isDestroyed()) {
             return;
         }
-        flushTabExitAnimations();
-        boolean animate = AnimUtils.areAnimationsEnabled(this);
-        pendingSmoothRecreate = animate;
-        if (animate) {
-            captureRecreateSnapshotIfEnabled();
-        } else {
+        if (!AnimUtils.areAnimationsEnabled(this)) {
+            cleanupActiveOverlay();
             clearPendingRecreateBitmap();
+            pendingSmoothRecreate = false;
+            flushTabExitAnimations();
+            recreateTriggeredElapsedMs = SystemClock.elapsedRealtime();
+            if (beforeRecreate != null) {
+                beforeRecreate.run();
+            }
+            if (!recreatingForTheme) {
+                recreate();
+            }
+            return;
         }
+
+        final View content = findViewById(android.R.id.content);
+        float cx = -1f;
+        float cy = -1f;
+        if (circleReveal && content != null && content.isLaidOut()
+                && content.getWidth() > 0 && content.getHeight() > 0) {
+            if (originView != null && originView.isAttachedToWindow()
+                    && originView.getWidth() > 0 && originView.getHeight() > 0) {
+                int[] contentLoc = new int[2];
+                int[] originLoc = new int[2];
+                content.getLocationInWindow(contentLoc);
+                originView.getLocationInWindow(originLoc);
+                cx = (originLoc[0] - contentLoc[0]) + originView.getWidth() / 2f;
+                cy = (originLoc[1] - contentLoc[1]) + originView.getHeight() / 2f;
+            } else {
+                cx = content.getWidth() / 2f;
+                cy = content.getHeight() / 2f;
+            }
+        }
+        final float tapX = cx;
+        final float tapY = cy;
+        final int captureToken = ++sPendingCaptureToken;
+        captureInProgress = true;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && content != null
+                && content.isLaidOut() && content.getWidth() > 0 && content.getHeight() > 0) {
+            Window window = getWindow();
+            if (window != null) {
+                try {
+                    int[] loc = new int[2];
+                    content.getLocationInWindow(loc);
+                    int w = content.getWidth();
+                    int h = content.getHeight();
+                    Rect srcRect = new Rect(loc[0], loc[1], loc[0] + w, loc[1] + h);
+                    Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                    PixelCopy.request(window, srcRect, bmp, copyResult -> {
+                        if (captureToken != sPendingCaptureToken || isFinishing()
+                                || isDestroyed() || recreatingForTheme) {
+                            if (!bmp.isRecycled()) {
+                                bmp.recycle();
+                            }
+                            captureInProgress = false;
+                            return;
+                        }
+                        if (copyResult == PixelCopy.SUCCESS) {
+                            finishCaptureAndRecreate(bmp, circleReveal, tapX, tapY, beforeRecreate);
+                        } else {
+                            if (!bmp.isRecycled()) {
+                                bmp.recycle();
+                            }
+                            finishCaptureAndRecreate(
+                                    captureCanvasSnapshot(content),
+                                    circleReveal,
+                                    tapX,
+                                    tapY,
+                                    beforeRecreate
+                            );
+                        }
+                    }, uiHandler);
+                    return;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        finishCaptureAndRecreate(
+                captureCanvasSnapshot(content),
+                circleReveal,
+                tapX,
+                tapY,
+                beforeRecreate
+        );
+    }
+
+    private void finishCaptureAndRecreate(
+            @Nullable Bitmap capturedBmp,
+            boolean circleReveal,
+            float tapX,
+            float tapY,
+            @Nullable Runnable beforeRecreate
+    ) {
+        captureInProgress = false;
+        if (recreatingForTheme || isFinishing() || isDestroyed()) {
+            if (capturedBmp != null && !capturedBmp.isRecycled()) {
+                capturedBmp.recycle();
+            }
+            return;
+        }
+        cleanupActiveOverlay();
+        clearPendingRecreateBitmap();
+        recreateOverlayBitmap = capturedBmp;
+        recreateUseCircle = circleReveal && capturedBmp != null;
+        recreateTapX = tapX;
+        recreateTapY = tapY;
+        pendingSmoothRecreate = true;
+        flushTabExitAnimations();
         recreateTriggeredElapsedMs = SystemClock.elapsedRealtime();
         DebugLog.add("Perf: recreateSmoothly triggered");
         if (beforeRecreate != null) {
@@ -1477,6 +1630,11 @@ public class MainActivity extends PaletteActivity {
         if (bellIcon != null) {
             bellIcon.clearAnimation();
             bellIcon.animate().cancel();
+        }
+        captureInProgress = false;
+        if (!recreatingForTheme) {
+            sPendingCaptureToken++;
+            clearPendingRecreateBitmap();
         }
         cleanupActiveOverlay();
         badgeHandler.removeCallbacks(badgeRefresh);

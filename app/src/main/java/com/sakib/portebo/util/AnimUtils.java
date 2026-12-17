@@ -7,6 +7,12 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.Region;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Handler;
@@ -77,6 +83,9 @@ public class AnimUtils {
     private static final long SECTION_COLLAPSE_BOUNDS_MS = 200L;
     private static final long SCROLL_REVEAL_MS = 220L;
     private static final float SCROLL_REVEAL_OFFSET_DP = 12f;
+    public static final long THEME_REVEAL_MS = 380L;
+    public static final long THEME_FALLBACK_FADE_MS = 250L;
+    public static final long LANGUAGE_CROSSFADE_MS = 220L;
     private static final long MIN_DURATION_MS = 120L;
     private static final long MAX_DURATION_MS = 350L;
 
@@ -1140,6 +1149,153 @@ public class AnimUtils {
             firstLayoutCallback = null;
             if (cb != null) {
                 cb.run();
+            }
+        }
+    }
+
+    public static final class ThemeRevealOverlayView extends View {
+        private Bitmap bitmap;
+        private final boolean circleReveal;
+        private final float tapX;
+        private final float tapY;
+        private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final Rect destRect = new Rect();
+        private final Path holePath = new Path();
+        private float revealRadius = 0f;
+        private boolean clipFailed = false;
+        private ValueAnimator revealAnimator;
+        private Runnable onClipFailedFallback;
+
+        public ThemeRevealOverlayView(
+                Context context,
+                Bitmap bitmap,
+                boolean circleReveal,
+                float tapX,
+                float tapY
+        ) {
+            super(context);
+            this.bitmap = bitmap;
+            this.circleReveal = circleReveal;
+            this.tapX = tapX;
+            this.tapY = tapY;
+            setClickable(false);
+            setFocusable(false);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (circleReveal && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                setLayerType(LAYER_TYPE_SOFTWARE, null);
+            }
+        }
+
+        public void start(@NonNull Runnable onFinished) {
+            if (bitmap == null || bitmap.isRecycled() || getWidth() <= 0 || getHeight() <= 0
+                    || !areAnimationsEnabled(getContext())) {
+                onFinished.run();
+                return;
+            }
+            if (!circleReveal) {
+                playAlphaFade(LANGUAGE_CROSSFADE_MS, onFinished);
+                return;
+            }
+            float w = getWidth();
+            float h = getHeight();
+            float cx = (tapX >= 0f) ? tapX : w / 2f;
+            float cy = (tapY >= 0f) ? tapY : h / 2f;
+            float maxRadius = (float) Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
+            cancelAnimator();
+            onClipFailedFallback = () -> {
+                cancelAnimator();
+                playAlphaFade(THEME_FALLBACK_FADE_MS, onFinished);
+            };
+            ValueAnimator animator = ValueAnimator.ofFloat(0f, maxRadius);
+            animator.setDuration(THEME_REVEAL_MS);
+            animator.setInterpolator(DECELERATE);
+            animator.addUpdateListener(anim -> {
+                revealRadius = (float) anim.getAnimatedValue();
+                invalidate();
+            });
+            animator.addListener(new AnimatorListenerAdapter() {
+                private boolean canceled = false;
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    canceled = true;
+                }
+
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (revealAnimator == animation) {
+                        revealAnimator = null;
+                    }
+                    if (!canceled) {
+                        onFinished.run();
+                    }
+                }
+            });
+            revealAnimator = animator;
+            animator.start();
+        }
+
+        private void playAlphaFade(long durationMs, @NonNull Runnable onFinished) {
+            animate().cancel();
+            animate()
+                    .alpha(0f)
+                    .setDuration(durationMs)
+                    .setInterpolator(DECELERATE)
+                    .withEndAction(onFinished)
+                    .start();
+        }
+
+        private void cancelAnimator() {
+            if (revealAnimator != null) {
+                revealAnimator.removeAllListeners();
+                revealAnimator.cancel();
+                revealAnimator = null;
+            }
+        }
+
+        public void cancelAndRelease() {
+            onClipFailedFallback = null;
+            cancelAnimator();
+            animate().cancel();
+            bitmap = null;
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (bitmap == null || bitmap.isRecycled()) {
+                return;
+            }
+            destRect.set(0, 0, getWidth(), getHeight());
+            if (!circleReveal || revealRadius <= 0f || clipFailed) {
+                canvas.drawBitmap(bitmap, null, destRect, bitmapPaint);
+                return;
+            }
+            float w = getWidth();
+            float h = getHeight();
+            float cx = (tapX >= 0f) ? tapX : w / 2f;
+            float cy = (tapY >= 0f) ? tapY : h / 2f;
+            int saveCount = canvas.save();
+            try {
+                holePath.reset();
+                holePath.addCircle(cx, cy, revealRadius, Path.Direction.CW);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    canvas.clipOutPath(holePath);
+                } else {
+                    @SuppressWarnings("deprecation")
+                    Region.Op diff = Region.Op.DIFFERENCE;
+                    canvas.clipPath(holePath, diff);
+                }
+                canvas.drawBitmap(bitmap, null, destRect, bitmapPaint);
+                canvas.restoreToCount(saveCount);
+            } catch (Throwable t) {
+                canvas.restoreToCount(saveCount);
+                clipFailed = true;
+                canvas.drawBitmap(bitmap, null, destRect, bitmapPaint);
+                Runnable fallback = onClipFailedFallback;
+                onClipFailedFallback = null;
+                if (fallback != null) {
+                    post(fallback);
+                }
             }
         }
     }
