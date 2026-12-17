@@ -27,6 +27,7 @@ import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.drawable.DrawableCompat;
+import androidx.core.widget.NestedScrollView;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.ItemTouchHelper;
@@ -159,6 +160,8 @@ public class RoutineFragment extends Fragment {
     private final RectF swipeBgRect = new RectF();
     private TextView noCancelTitle, noCancelDesc, dailyTitle, dailyDesc, quickTitle, quickDesc, examTitle, examDesc;
     private MaterialButton saveRoutineBtn, lock1hBtn, lock2hBtn, lock4hBtn, addExamBtn;
+    @Nullable
+    private AnimUtils.ScrollRevealHelper scrollRevealHelper;
 
     @Nullable
     @Override
@@ -362,6 +365,9 @@ public class RoutineFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         long t0 = SystemClock.elapsedRealtime();
         super.onViewCreated(view, savedInstanceState);
+        if (view instanceof NestedScrollView) {
+            scrollRevealHelper = AnimUtils.ScrollRevealHelper.attach((NestedScrollView) view);
+        }
         view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
@@ -1381,6 +1387,10 @@ public class RoutineFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (scrollRevealHelper != null) {
+            scrollRevealHelper.unregister();
+            scrollRevealHelper = null;
+        }
         dismissDeleteSnackbar();
         mainHandler.removeCallbacks(saveExamsRunnable);
         cancelScheduledDailyRefresh();

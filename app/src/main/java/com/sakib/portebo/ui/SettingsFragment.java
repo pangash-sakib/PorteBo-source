@@ -43,6 +43,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.ColorUtils;
+import androidx.core.widget.NestedScrollView;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -107,6 +108,8 @@ public class SettingsFragment extends Fragment {
     private boolean skipNextResumeRefresh = false;
     private int versionTapCount = 0;
     private long firstTapMs = 0L;
+    @Nullable
+    private AnimUtils.ScrollRevealHelper scrollRevealHelper;
 
     @Nullable
     @Override
@@ -114,8 +117,8 @@ public class SettingsFragment extends Fragment {
         long t0 = SystemClock.elapsedRealtime();
         firstDrawLogged = false;
         View v = inflater.inflate(R.layout.fragment_settings, container, false);
-        scrollContent = (v instanceof ScrollView && ((ScrollView) v).getChildCount() > 0 && ((ScrollView) v).getChildAt(0) instanceof ViewGroup)
-                ? (ViewGroup) ((ScrollView) v).getChildAt(0)
+        scrollContent = (v instanceof NestedScrollView && ((NestedScrollView) v).getChildCount() > 0 && ((NestedScrollView) v).getChildAt(0) instanceof ViewGroup)
+                ? (ViewGroup) ((NestedScrollView) v).getChildAt(0)
                 : null;
         bindViews(v);
         setupEyeComfortToggle();
@@ -146,6 +149,9 @@ public class SettingsFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         long t0 = SystemClock.elapsedRealtime();
         super.onViewCreated(view, savedInstanceState);
+        if (view instanceof NestedScrollView) {
+            scrollRevealHelper = AnimUtils.ScrollRevealHelper.attach((NestedScrollView) view);
+        }
         view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
@@ -1470,6 +1476,10 @@ public class SettingsFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (scrollRevealHelper != null) {
+            scrollRevealHelper.unregister();
+            scrollRevealHelper = null;
+        }
         AnimUtils.cancelSectionAnimation(messagesExpandedLayout);
         AnimUtils.cancelSectionAnimation(aboutExpandedLayout);
         scrollContent = null;

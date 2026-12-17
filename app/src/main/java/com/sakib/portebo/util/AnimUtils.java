@@ -32,10 +32,12 @@ import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.graphics.ColorUtils;
+import androidx.core.widget.NestedScrollView;
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
 import java.lang.ref.WeakReference;
@@ -73,6 +75,8 @@ public class AnimUtils {
     private static final long SWITCH_COLOR_MS = 180L;
     private static final long SECTION_EXPAND_MS = 220L;
     private static final long SECTION_COLLAPSE_BOUNDS_MS = 200L;
+    private static final long SCROLL_REVEAL_MS = 220L;
+    private static final float SCROLL_REVEAL_OFFSET_DP = 12f;
     private static final long MIN_DURATION_MS = 120L;
     private static final long MAX_DURATION_MS = 350L;
 
@@ -914,6 +918,229 @@ public class AnimUtils {
 
         ButtonSuccessState(MaterialButton button) {
             this.buttonRef = new WeakReference<>(button);
+        }
+    }
+
+    public static final class ScrollRevealHelper {
+        private final NestedScrollView scrollView;
+        private final ViewGroup content;
+        private final View[] targets;
+        private final boolean[] revealed;
+        private final float offsetPx;
+        private int pendingCount;
+        private boolean firstLayoutDone = false;
+        private boolean disposed = false;
+        @Nullable
+        private Runnable firstLayoutCallback;
+
+        private final NestedScrollView.OnScrollChangeListener scrollListener =
+                new NestedScrollView.OnScrollChangeListener() {
+                    @Override
+                    public void onScrollChange(
+                            @NonNull NestedScrollView v,
+                            int scrollX,
+                            int scrollY,
+                            int oldScrollX,
+                            int oldScrollY
+                    ) {
+                        if (!disposed) {
+                            evaluate(true);
+                        }
+                    }
+                };
+
+        private final View.OnLayoutChangeListener layoutListener =
+                new View.OnLayoutChangeListener() {
+                    @Override
+                    public void onLayoutChange(
+                            View v,
+                            int left,
+                            int top,
+                            int right,
+                            int bottom,
+                            int oldLeft,
+                            int oldTop,
+                            int oldRight,
+                            int oldBottom
+                    ) {
+                        if (!disposed) {
+                            evaluate(firstLayoutDone);
+                        }
+                    }
+                };
+
+        private ScrollRevealHelper(@NonNull NestedScrollView scrollView, @NonNull ViewGroup content) {
+            this.scrollView = scrollView;
+            this.content = content;
+            int childCount = content.getChildCount();
+            this.targets = new View[childCount];
+            this.revealed = new boolean[childCount];
+            for (int i = 0; i < childCount; i++) {
+                this.targets[i] = content.getChildAt(i);
+            }
+            this.pendingCount = childCount;
+            this.offsetPx = scrollView.getResources().getDisplayMetrics().density * SCROLL_REVEAL_OFFSET_DP;
+            scrollView.setOnScrollChangeListener(scrollListener);
+            scrollView.addOnLayoutChangeListener(layoutListener);
+            content.addOnLayoutChangeListener(layoutListener);
+        }
+
+        @Nullable
+        public static ScrollRevealHelper attach(@Nullable NestedScrollView scrollView) {
+            if (scrollView == null || scrollView.getChildCount() == 0) {
+                return null;
+            }
+            View child = scrollView.getChildAt(0);
+            if (!(child instanceof ViewGroup)) {
+                return null;
+            }
+            ScrollRevealHelper helper = new ScrollRevealHelper(scrollView, (ViewGroup) child);
+            if (scrollView.isLaidOut() && scrollView.getHeight() > 0) {
+                helper.evaluate(false);
+            }
+            return helper;
+        }
+
+        public void whenFirstLayoutReady(@Nullable Runnable callback) {
+            if (disposed || callback == null) return;
+            if (firstLayoutDone) {
+                callback.run();
+            } else {
+                firstLayoutCallback = callback;
+            }
+        }
+
+        public boolean isRevealed(@Nullable View view) {
+            if (view == null) return true;
+            for (int i = 0; i < targets.length; i++) {
+                if (targets[i] == view) {
+                    return revealed[i];
+                }
+            }
+            return true;
+        }
+
+        public void unregister() {
+            if (disposed) return;
+            disposed = true;
+            firstLayoutCallback = null;
+            scrollView.setOnScrollChangeListener((NestedScrollView.OnScrollChangeListener) null);
+            scrollView.removeOnLayoutChangeListener(layoutListener);
+            content.removeOnLayoutChangeListener(layoutListener);
+            for (int i = 0; i < targets.length; i++) {
+                View target = targets[i];
+                if (target != null) {
+                    target.animate().cancel();
+                    targets[i] = null;
+                }
+            }
+        }
+
+        private void evaluate(boolean animateReveal) {
+            if (disposed) return;
+            if (!areAnimationsEnabled(scrollView.getContext())) {
+                revealAllImmediate();
+                return;
+            }
+            if (firstLayoutDone && pendingCount <= 0) {
+                return;
+            }
+            int scrollHeight = scrollView.getHeight();
+            if (scrollHeight <= 0 || content.getHeight() <= 0) {
+                return;
+            }
+            int scrollY = scrollView.getScrollY();
+            int viewTop = scrollY + scrollView.getPaddingTop();
+            int viewBottom = scrollY + Math.max(scrollView.getPaddingTop(), scrollHeight - scrollView.getPaddingBottom());
+            int viewportHeight = Math.max(1, viewBottom - viewTop);
+            int contentTop = content.getTop();
+
+            if (!firstLayoutDone) {
+                firstLayoutDone = true;
+                for (int i = 0; i < targets.length; i++) {
+                    View target = targets[i];
+                    if (target == null) continue;
+                    int childTop = contentTop + target.getTop();
+                    int childBottom = contentTop + target.getBottom();
+                    int childHeight = childBottom - childTop;
+                    int overlapTop = Math.max(childTop, viewTop);
+                    int overlapBottom = Math.min(childBottom, viewBottom);
+                    int visiblePx = overlapBottom - overlapTop;
+                    boolean visibleNow = target.getVisibility() == View.VISIBLE
+                            && childHeight > 0
+                            && visiblePx > 0;
+                    if (visibleNow) {
+                        revealed[i] = true;
+                        pendingCount--;
+                    } else {
+                        target.setAlpha(0f);
+                        target.setTranslationY(offsetPx);
+                    }
+                }
+                Runnable cb = firstLayoutCallback;
+                firstLayoutCallback = null;
+                if (cb != null) {
+                    cb.run();
+                }
+                return;
+            }
+
+            for (int i = 0; i < targets.length; i++) {
+                if (revealed[i]) continue;
+                View target = targets[i];
+                if (target == null || target.getVisibility() != View.VISIBLE) continue;
+                int childTop = contentTop + target.getTop();
+                int childBottom = contentTop + target.getBottom();
+                int childHeight = childBottom - childTop;
+                if (childHeight <= 0) continue;
+                int overlapTop = Math.max(childTop, viewTop);
+                int overlapBottom = Math.min(childBottom, viewBottom);
+                int visiblePx = overlapBottom - overlapTop;
+                if (visiblePx > 0 && visiblePx * 4 >= Math.min(childHeight, viewportHeight)) {
+                    revealTarget(i, animateReveal);
+                }
+            }
+        }
+
+        private void revealTarget(int index, boolean animate) {
+            if (revealed[index]) return;
+            revealed[index] = true;
+            pendingCount--;
+            View target = targets[index];
+            if (target == null) return;
+            target.animate().cancel();
+            if (!animate || !areAnimationsEnabled(target.getContext())) {
+                target.setAlpha(1f);
+                target.setTranslationY(0f);
+                return;
+            }
+            target.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(SCROLL_REVEAL_MS)
+                    .setInterpolator(DECELERATE)
+                    .start();
+        }
+
+        private void revealAllImmediate() {
+            firstLayoutDone = true;
+            pendingCount = 0;
+            for (int i = 0; i < targets.length; i++) {
+                if (!revealed[i]) {
+                    revealed[i] = true;
+                    View target = targets[i];
+                    if (target != null) {
+                        target.animate().cancel();
+                        target.setAlpha(1f);
+                        target.setTranslationY(0f);
+                    }
+                }
+            }
+            Runnable cb = firstLayoutCallback;
+            firstLayoutCallback = null;
+            if (cb != null) {
+                cb.run();
+            }
         }
     }
 

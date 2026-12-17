@@ -15,6 +15,7 @@ import android.view.ViewTreeObserver;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.widget.NestedScrollView;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -57,6 +58,8 @@ public class HomeFragment extends Fragment {
     private boolean expanded, greyExpanded, cardEntranceDone, firstDrawLogged;
     private long lastNextUpdate;
     private int appsLoadGen = 0;
+    @Nullable
+    private AnimUtils.ScrollRevealHelper scrollRevealHelper;
     private List<AppItem> greyApps = new ArrayList<>();
     private SharedPreferences routinePrefs, tiersPrefs;
 
@@ -168,6 +171,9 @@ public class HomeFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         long t0 = SystemClock.elapsedRealtime();
         super.onViewCreated(view, savedInstanceState);
+        if (view instanceof NestedScrollView) {
+            scrollRevealHelper = AnimUtils.ScrollRevealHelper.attach((NestedScrollView) view);
+        }
         view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
@@ -344,7 +350,15 @@ public class HomeFragment extends Fragment {
         if (cardEntranceDone || !isAdded()) return;
         cardEntranceDone = true;
         AnimUtils.cardEntrance(cardStatus, 0);
-        AnimUtils.cardEntrance(cardStopTest, 40);
+        if (scrollRevealHelper != null) {
+            scrollRevealHelper.whenFirstLayoutReady(() -> {
+                if (isAdded() && scrollRevealHelper != null && scrollRevealHelper.isRevealed(cardStopTest)) {
+                    AnimUtils.cardEntrance(cardStopTest, 40);
+                }
+            });
+        } else {
+            AnimUtils.cardEntrance(cardStopTest, 40);
+        }
     }
 
     @Override
@@ -400,5 +414,14 @@ public class HomeFragment extends Fragment {
             tiersPrefs.unregisterOnSharedPreferenceChangeListener(tiersPrefsListener);
         }
         super.onPause();
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (scrollRevealHelper != null) {
+            scrollRevealHelper.unregister();
+            scrollRevealHelper = null;
+        }
+        super.onDestroyView();
     }
 }
