@@ -719,4 +719,15 @@
     <string name="info_quick_lock_body">১, ২ বা ৪ ঘণ্টার Lockdown সাথে সাথে শুরু করে। একবার শুরু হলে সময় শেষ না হওয়া পর্যন্ত বাতিল বা ডিলিট করা যায় না।</string>
     <string name="info_exam_routine_title">Scheduled Lockdown</string>
     <string name="info_exam_routine_body">নির্দিষ্ট তারিখ ও সময়ে চলে, চাইলে Exam Mode-ও নেওয়া যায়। ডিলিট করলে শিডিউল মুছে যায়, তবে চালু থাকা লক স্ক্রিন থামে না।</string>
+    <string name="get_started_title">শুরু করো</string>
+    <string name="get_started_progress">%2$sটির মধ্যে %1$sটি</string>
+    <string name="get_started_all_set">সবকিছু তৈরি</string>
+    <string name="get_started_open">খোলো</string>
+    <string name="get_started_dismiss_a11y">শুরু করার কার্ড বন্ধ করো</string>
+    <string name="get_started_dismissed_toast">Settings থেকে এটি আবার ফিরিয়ে আনতে পারবে</string>
+    <string name="get_started_step_tiers">App তালিকা থেকে অ্যাপ সাজাও</string>
+    <string name="get_started_step_routine">তোমার পড়ার রুটিন ঠিক করো</string>
+    <string name="get_started_step_guardian">Guardian PIN সেট করো (ঐচ্ছিক)</string>
+    <string name="info_guardian_title">Guardian PIN</string>
+    <string name="info_guardian_body">একটি PIN দিয়ে App তালিকা, রুটিন ও Settings লক করে রাখে। সেট বা আনলক করতে যেকোনো সময় ওপরের Porte Bo! লোগোতে লং-প্রেস করো।</string>
 </resources>

@@ -153,6 +153,7 @@ public class MainActivity extends PaletteActivity {
                 + (recreateTriggeredElapsedMs > 0L ? " sinceRecreate=" + (onCreateStartMs - recreateTriggeredElapsedMs) + "ms" : ""));
 
         PrefsManager.init(this);
+        PrefsManager.initOnboardingBaseline(this, isFreshInstall());
         AppCompatDelegate.setDefaultNightMode(
                 PrefsManager.isDarkMode()
                         ? AppCompatDelegate.MODE_NIGHT_YES
@@ -868,6 +869,7 @@ public class MainActivity extends PaletteActivity {
             return;
         }
         if (currentTab == 1
+                || PrefsManager.isGettingStartedVisible(this)
                 || PrefsManager.hasChangedTier(this)
                 || PrefsManager.getTiersReminderCount(this) >= 3
                 || PrefsManager.wasTiersReminderShownToday(this)
@@ -885,6 +887,7 @@ public class MainActivity extends PaletteActivity {
                 return;
             }
             if (currentTab == 1
+                    || PrefsManager.isGettingStartedVisible(MainActivity.this)
                     || PrefsManager.hasChangedTier(MainActivity.this)
                     || PrefsManager.getTiersReminderCount(MainActivity.this) >= 3
                     || PrefsManager.wasTiersReminderShownToday(MainActivity.this)
@@ -1292,6 +1295,12 @@ public class MainActivity extends PaletteActivity {
             return;
         }
         showTab(index, true);
+    }
+
+    public void openGuardianSetup() {
+        if (!isFinishing() && !isDestroyed() && guardianAccess != null) {
+            guardianAccess.openHiddenEntry();
+        }
     }
 
     private void showTab(int index, boolean animate) {

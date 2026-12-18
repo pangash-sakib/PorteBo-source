@@ -720,4 +720,15 @@
     <string name="info_quick_lock_body">Starts a 1, 2, or 4-hour lockdown right away. Once started, it cannot be canceled or deleted until the timer ends.</string>
     <string name="info_exam_routine_title">Scheduled Lockdown</string>
     <string name="info_exam_routine_body">Runs across set start and end dates, with optional Exam Mode. Deleting removes the schedule without stopping an active lock screen.</string>
+    <string name="get_started_title">Get started</string>
+    <string name="get_started_progress">%1$s of %2$s</string>
+    <string name="get_started_all_set">You\'re all set</string>
+    <string name="get_started_open">Open</string>
+    <string name="get_started_dismiss_a11y">Dismiss getting started</string>
+    <string name="get_started_dismissed_toast">You can bring this back in Settings</string>
+    <string name="get_started_step_tiers">Organize your apps in App Tiers</string>
+    <string name="get_started_step_routine">Check your study routine</string>
+    <string name="get_started_step_guardian">Set a Guardian PIN (optional)</string>
+    <string name="info_guardian_title">Guardian PIN</string>
+    <string name="info_guardian_body">Locks App Tiers, Routines, and Settings with a PIN. Long-press the Porte Bo! logo in the top bar anytime to set up or unlock it.</string>
 </resources>

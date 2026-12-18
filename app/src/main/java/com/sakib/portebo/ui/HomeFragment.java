@@ -8,6 +8,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.transition.ChangeBounds;
+import android.transition.Fade;
+import android.transition.TransitionManager;
+import android.transition.TransitionSet;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,8 +36,10 @@ import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.ui.adapter.GreylistMonitorAdapter;
 import com.sakib.portebo.ui.adapter.HomeAppAdapter;
 import com.sakib.portebo.util.AnimUtils;
+import com.sakib.portebo.util.AppToast;
 import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.IconCache;
+import com.sakib.portebo.util.SuccessTickView;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -46,15 +52,26 @@ public class HomeFragment extends Fragment {
     private static final int GREY_COLLAPSED_COUNT = 4;
     private static final int COLOR_ACTIVE_GREEN = 0xFF10B981;
     private static final int COLOR_OFF_RED = 0xFFEF4444;
+    private static final int STEP_BIT_TIERS = 1;
+    private static final int STEP_BIT_ROUTINE = 1 << 1;
+    private static final int STEP_BIT_GUARDIAN = 1 << 2;
+    private static final long GET_STARTED_DONE_HOLD_MS = 2000L;
 
     private RecyclerView rvApps, rvGrey;
     private HomeAppAdapter home;
     private GreylistMonitorAdapter grey;
     private TextView status, diagnostic, nextLockdown;
     private TextView appsHeader, goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
-    private ImageButton greyInfoBtn;
-    private View badge, cardStatus, cardStopTest;
+    private TextView getStartedTitle, getStartedProgress, getStartedAllSet;
+    private TextView stepTiersLabel, stepRoutineLabel, stepGuardianLabel;
+    private ImageButton greyInfoBtn, getStartedDismissBtn, stepGuardianInfoBtn;
+    private ViewGroup layoutHomeContent;
+    private View badge, cardGetStarted, cardStatus, cardStopTest;
+    private View circleStepTiers, circleStepRoutine, circleStepGuardian;
+    private SuccessTickView tickStepTiers, tickStepRoutine, tickStepGuardian;
     private MaterialButton toggleLockdown, seeMore, previewStopButton;
+    private MaterialButton stepTiersOpenBtn, stepRoutineOpenBtn, stepGuardianOpenBtn;
+    private boolean gettingStartedCompleteScheduled = false;
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
 
     private boolean expanded, greyExpanded, cardEntranceDone, firstDrawLogged;
@@ -66,10 +83,17 @@ public class HomeFragment extends Fragment {
     private SharedPreferences routinePrefs, tiersPrefs;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable completeGettingStartedRunnable = () -> {
+        gettingStartedCompleteScheduled = false;
+        if (!isAdded() || getView() == null || cardGetStarted == null) return;
+        PrefsManager.markGettingStartedCompleted(requireContext());
+        collapseGettingStartedCard();
+    };
     private final Runnable refreshRoutineRunnable = () -> {
         if (!isAdded() || getView() == null) return;
         lastNextUpdate = 0L;
         updateStatus();
+        refreshGettingStartedCard(true);
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener routinePrefsListener =
             (sharedPreferences, key) -> {
@@ -79,6 +103,7 @@ public class HomeFragment extends Fragment {
     private final Runnable refreshTiersRunnable = () -> {
         if (!isAdded() || getView() == null) return;
         refreshApps();
+        refreshGettingStartedCard(true);
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener tiersPrefsListener =
             (sharedPreferences, key) -> {
@@ -105,9 +130,29 @@ public class HomeFragment extends Fragment {
         long t0 = SystemClock.elapsedRealtime();
         firstDrawLogged = false;
         View r = inflater.inflate(R.layout.fragment_home, container, false);
+        layoutHomeContent = r.findViewById(R.id.layoutHomeContent);
+        cardGetStarted = r.findViewById(R.id.cardGetStarted);
+        getStartedTitle = r.findViewById(R.id.tvGetStartedTitle);
+        getStartedProgress = r.findViewById(R.id.tvGetStartedProgress);
+        getStartedAllSet = r.findViewById(R.id.tvGetStartedAllSet);
+        getStartedDismissBtn = r.findViewById(R.id.btnGetStartedDismiss);
+        circleStepTiers = r.findViewById(R.id.circleStepTiers);
+        tickStepTiers = r.findViewById(R.id.tickStepTiers);
+        stepTiersLabel = r.findViewById(R.id.tvStepTiers);
+        stepTiersOpenBtn = r.findViewById(R.id.btnStepTiersOpen);
+        circleStepRoutine = r.findViewById(R.id.circleStepRoutine);
+        tickStepRoutine = r.findViewById(R.id.tickStepRoutine);
+        stepRoutineLabel = r.findViewById(R.id.tvStepRoutine);
+        stepRoutineOpenBtn = r.findViewById(R.id.btnStepRoutineOpen);
+        circleStepGuardian = r.findViewById(R.id.circleStepGuardian);
+        tickStepGuardian = r.findViewById(R.id.tickStepGuardian);
+        stepGuardianLabel = r.findViewById(R.id.tvStepGuardian);
+        stepGuardianInfoBtn = r.findViewById(R.id.btnStepGuardianInfo);
+        stepGuardianOpenBtn = r.findViewById(R.id.btnStepGuardianOpen);
         cardStatus = r.findViewById(R.id.cardHomeStatus);
         cardStopTest = r.findViewById(R.id.cardHomeStopTest);
         cardEntranceDone = false;
+        gettingStartedCompleteScheduled = false;
         rvApps = r.findViewById(R.id.rvHomeApps);
         rvGrey = r.findViewById(R.id.rvGreylistTrackers);
         status = r.findViewById(R.id.tvLockdownStatus);
@@ -158,7 +203,44 @@ public class HomeFragment extends Fragment {
                     InfoPopover.show(greyInfoBtn, R.string.info_greylist_title, R.string.info_greylist_body)
             );
         }
-        AnimUtils.attachPress(toggleLockdown, previewStopButton, goToTiers, seeMore, greySeeMore, greyInfoBtn);
+        if (getStartedDismissBtn != null) {
+            getStartedDismissBtn.setOnClickListener(v -> {
+                cancelGettingStartedComplete();
+                PrefsManager.markGettingStartedDismissed(requireContext());
+                collapseGettingStartedCard();
+                AppToast.info(getView(), getString(R.string.get_started_dismissed_toast));
+            });
+        }
+        if (stepTiersOpenBtn != null) {
+            stepTiersOpenBtn.setOnClickListener(v -> {
+                if (getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).switchFragment(1);
+                }
+            });
+        }
+        if (stepRoutineOpenBtn != null) {
+            stepRoutineOpenBtn.setOnClickListener(v -> {
+                if (getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).switchFragment(2);
+                }
+            });
+        }
+        if (stepGuardianOpenBtn != null) {
+            stepGuardianOpenBtn.setOnClickListener(v -> {
+                if (getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).openGuardianSetup();
+                }
+            });
+        }
+        if (stepGuardianInfoBtn != null) {
+            stepGuardianInfoBtn.setOnClickListener(v ->
+                    InfoPopover.show(stepGuardianInfoBtn, R.string.info_guardian_title, R.string.info_guardian_body)
+            );
+        }
+        AnimUtils.attachPress(
+                toggleLockdown, previewStopButton, goToTiers, seeMore, greySeeMore, greyInfoBtn,
+                getStartedDismissBtn, stepTiersOpenBtn, stepRoutineOpenBtn, stepGuardianOpenBtn, stepGuardianInfoBtn
+        );
 
         rvApps.setLayoutManager(new GridLayoutManager(requireContext(), 4));
         rvApps.setItemAnimator(null);
@@ -171,6 +253,7 @@ public class HomeFragment extends Fragment {
         rvGrey.setAdapter(grey);
 
         applyBrandingAndCopy();
+        refreshGettingStartedCard(false);
         DebugLog.add("Perf: HomeFragment.onCreateView " + (SystemClock.elapsedRealtime() - t0) + "ms");
         return r;
     }
@@ -206,6 +289,18 @@ public class HomeFragment extends Fragment {
         ThemePaletteManager.applyAccentBackground(badge, 12);
         ThemePaletteManager.applyAccentText(goToTiers, greySeeMore);
         ThemePaletteManager.applyNeutralOutline(seeMore, 14);
+        ThemePaletteManager.applyAccentOutline(stepTiersOpenBtn, 1, 10);
+        ThemePaletteManager.applyAccentOutline(stepRoutineOpenBtn, 1, 10);
+        ThemePaletteManager.applyAccentOutline(stepGuardianOpenBtn, 1, 10);
+
+        if (getStartedTitle != null) getStartedTitle.setText(R.string.get_started_title);
+        if (getStartedAllSet != null) getStartedAllSet.setText(R.string.get_started_all_set);
+        if (stepTiersLabel != null) stepTiersLabel.setText(R.string.get_started_step_tiers);
+        if (stepRoutineLabel != null) stepRoutineLabel.setText(R.string.get_started_step_routine);
+        if (stepGuardianLabel != null) stepGuardianLabel.setText(R.string.get_started_step_guardian);
+        if (stepTiersOpenBtn != null) stepTiersOpenBtn.setText(R.string.get_started_open);
+        if (stepRoutineOpenBtn != null) stepRoutineOpenBtn.setText(R.string.get_started_open);
+        if (stepGuardianOpenBtn != null) stepGuardianOpenBtn.setText(R.string.get_started_open);
 
         appsHeader.setText(R.string.home_installed_apps);
         goToTiers.setText(R.string.btn_edit_tiers);
@@ -214,6 +309,129 @@ public class HomeFragment extends Fragment {
         previewStopButton.setText(R.string.preview_stop_screen);
         greyTitle.setText(R.string.greylist_trackers_title);
         greyDesc.setText(R.string.greylist_trackers_desc);
+    }
+
+    private void cancelGettingStartedComplete() {
+        gettingStartedCompleteScheduled = false;
+        handler.removeCallbacks(completeGettingStartedRunnable);
+    }
+
+    private void collapseGettingStartedCard() {
+        if (cardGetStarted == null || cardGetStarted.getVisibility() == View.GONE) return;
+        Context ctx = getContext();
+        if (ctx != null && AnimUtils.areAnimationsEnabled(ctx)
+                && layoutHomeContent != null && layoutHomeContent.isLaidOut()) {
+            TransitionManager.endTransitions(layoutHomeContent);
+            TransitionSet transition = new TransitionSet()
+                    .setOrdering(TransitionSet.ORDERING_TOGETHER)
+                    .addTransition(new Fade(Fade.OUT))
+                    .addTransition(new ChangeBounds())
+                    .setDuration(260L)
+                    .setInterpolator(AnimUtils.FAST_OUT_SLOW_IN);
+            TransitionManager.beginDelayedTransition(layoutHomeContent, transition);
+        }
+        cardGetStarted.setVisibility(View.GONE);
+    }
+
+    private void refreshGettingStartedCard(boolean allowAnimations) {
+        if (!isAdded() || cardGetStarted == null) return;
+        Context ctx = requireContext();
+        if (!PrefsManager.isGettingStartedVisible(ctx)) {
+            cancelGettingStartedComplete();
+            cardGetStarted.setVisibility(View.GONE);
+            return;
+        }
+        cardGetStarted.setVisibility(View.VISIBLE);
+
+        boolean step1Done = PrefsManager.hasChangedTier(ctx);
+        boolean step2Done = PrefsManager.isGettingStartedRoutineDone(ctx);
+        boolean step3Done = ParentControlManager.hasPin(ctx);
+
+        bindGettingStartedStep(ctx, STEP_BIT_TIERS, step1Done,
+                circleStepTiers, tickStepTiers, stepTiersLabel, stepTiersOpenBtn, allowAnimations);
+        bindGettingStartedStep(ctx, STEP_BIT_ROUTINE, step2Done,
+                circleStepRoutine, tickStepRoutine, stepRoutineLabel, stepRoutineOpenBtn, allowAnimations);
+        bindGettingStartedStep(ctx, STEP_BIT_GUARDIAN, step3Done,
+                circleStepGuardian, tickStepGuardian, stepGuardianLabel, stepGuardianOpenBtn, allowAnimations);
+
+        int doneCount = (step1Done ? 1 : 0) + (step2Done ? 1 : 0) + (step3Done ? 1 : 0);
+        String progressText = getString(
+                R.string.get_started_progress,
+                BengaliDateFormat.digits(ctx, String.valueOf(doneCount)),
+                BengaliDateFormat.digits(ctx, "3")
+        );
+        if (getStartedProgress != null) {
+            if (allowAnimations) {
+                AnimUtils.setTextSmooth(getStartedProgress, progressText);
+            } else {
+                getStartedProgress.setText(progressText);
+            }
+        }
+
+        if (doneCount == 3) {
+            if (getStartedAllSet != null && getStartedAllSet.getVisibility() != View.VISIBLE) {
+                getStartedAllSet.setVisibility(View.VISIBLE);
+                if (allowAnimations && AnimUtils.areAnimationsEnabled(ctx)) {
+                    AnimUtils.fadeInSlideUp(getStartedAllSet, 0);
+                } else {
+                    getStartedAllSet.setAlpha(1f);
+                    getStartedAllSet.setTranslationY(0f);
+                }
+            }
+            if (!gettingStartedCompleteScheduled) {
+                gettingStartedCompleteScheduled = true;
+                handler.removeCallbacks(completeGettingStartedRunnable);
+                handler.postDelayed(completeGettingStartedRunnable, GET_STARTED_DONE_HOLD_MS);
+            }
+        } else {
+            cancelGettingStartedComplete();
+            if (getStartedAllSet != null) {
+                getStartedAllSet.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private void bindGettingStartedStep(
+            Context ctx,
+            int stepBit,
+            boolean done,
+            @Nullable View circleView,
+            @Nullable SuccessTickView tickView,
+            @Nullable TextView labelView,
+            @Nullable MaterialButton openBtn,
+            boolean allowAnimations
+    ) {
+        if (done) {
+            if (circleView != null) circleView.setVisibility(View.GONE);
+            if (tickView != null) {
+                tickView.setVisibility(View.VISIBLE);
+                boolean newlyCompleted = !PrefsManager.isGettingStartedStepSeen(ctx, stepBit);
+                if (newlyCompleted) {
+                    PrefsManager.markGettingStartedStepSeen(ctx, stepBit);
+                    if (allowAnimations && AnimUtils.areAnimationsEnabled(ctx)) {
+                        if (tickView.isAttachedToWindow()) {
+                            tickView.play();
+                        } else {
+                            tickView.post(tickView::play);
+                        }
+                    } else {
+                        tickView.showCompleted();
+                    }
+                } else {
+                    tickView.showCompleted();
+                }
+            }
+            if (labelView != null) labelView.setAlpha(0.65f);
+            if (openBtn != null) openBtn.setVisibility(View.GONE);
+        } else {
+            if (circleView != null) circleView.setVisibility(View.VISIBLE);
+            if (tickView != null) {
+                tickView.reset();
+                tickView.setVisibility(View.GONE);
+            }
+            if (labelView != null) labelView.setAlpha(1f);
+            if (openBtn != null) openBtn.setVisibility(View.VISIBLE);
+        }
     }
 
     private void refreshApps() {
@@ -352,12 +570,20 @@ public class HomeFragment extends Fragment {
             toggleLockdown.setEnabled(edit);
             toggleLockdown.setAlpha(edit ? 1f : 0.45f);
         }
+        if (isAdded() && getView() != null) {
+            refreshGettingStartedCard(true);
+        }
     }
 
     private void playCardEntranceOnce() {
         if (cardEntranceDone || !isAdded()) return;
         cardEntranceDone = true;
-        AnimUtils.cardEntrance(cardStatus, 0);
+        if (cardGetStarted != null && cardGetStarted.getVisibility() == View.VISIBLE) {
+            AnimUtils.cardEntrance(cardGetStarted, 0);
+            AnimUtils.cardEntrance(cardStatus, 40);
+        } else {
+            AnimUtils.cardEntrance(cardStatus, 0);
+        }
         if (scrollRevealHelper != null) {
             scrollRevealHelper.whenFirstLayoutReady(() -> {
                 if (isAdded() && scrollRevealHelper != null && scrollRevealHelper.isRevealed(cardStopTest)) {
@@ -374,6 +600,7 @@ public class HomeFragment extends Fragment {
         super.onHiddenChanged(hidden);
         if (!hidden && isAdded() && getView() != null) {
             lastNextUpdate = 0L;
+            refreshGettingStartedCard(true);
             refreshApps();
             updateStatus();
             playCardEntranceOnce();
@@ -381,6 +608,7 @@ public class HomeFragment extends Fragment {
             handler.postDelayed(refreshTick, 1000L);
         } else if (hidden) {
             InfoPopover.dismiss();
+            cancelGettingStartedComplete();
             handler.removeCallbacks(refreshTick);
         }
     }
@@ -416,6 +644,7 @@ public class HomeFragment extends Fragment {
         handler.removeCallbacks(refreshTick);
         handler.removeCallbacks(refreshRoutineRunnable);
         handler.removeCallbacks(refreshTiersRunnable);
+        cancelGettingStartedComplete();
         if (routinePrefs != null) {
             routinePrefs.unregisterOnSharedPreferenceChangeListener(routinePrefsListener);
         }
@@ -428,6 +657,7 @@ public class HomeFragment extends Fragment {
     @Override
     public void onDestroyView() {
         InfoPopover.dismiss();
+        cancelGettingStartedComplete();
         if (scrollRevealHelper != null) {
             scrollRevealHelper.unregister();
             scrollRevealHelper = null;

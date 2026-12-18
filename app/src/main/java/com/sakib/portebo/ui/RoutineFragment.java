@@ -629,6 +629,7 @@ public class RoutineFragment extends Fragment {
     private void startLock(int minutes) {
         if (!canEdit()) return;
         LockdownManager.startLockdown(requireContext(), minutes);
+        PrefsManager.markQuickLockdownStarted(requireContext());
         AppToast.success(rootView != null ? rootView : getView(), getString(R.string.routine_lockdown_started));
     }
 

@@ -401,4 +401,86 @@ public final class PrefsManager {
             prefs.edit().putBoolean("privacy_accepted", accepted).apply();
         }
     }
+
+    public static void initOnboardingBaseline(Context context, boolean freshInstall) {
+        init(context);
+        if (prefs == null || prefs.getBoolean("onboarding_baseline_recorded", false)) {
+            return;
+        }
+        boolean isFresh = freshInstall && prefs.getLong("last_seen_version_code", -1L) < 0L;
+        prefs.edit()
+                .putBoolean("onboarding_baseline_recorded", true)
+                .putBoolean("getting_started_eligible", isFresh)
+                .apply();
+    }
+
+    public static boolean isGettingStartedVisible(Context context) {
+        init(context);
+        return prefs != null
+                && prefs.getBoolean("getting_started_eligible", false)
+                && !prefs.getBoolean("getting_started_dismissed", false)
+                && !prefs.getBoolean("getting_started_completed", false);
+    }
+
+    public static void markGettingStartedDismissed(Context context) {
+        init(context);
+        if (prefs != null) {
+            prefs.edit().putBoolean("getting_started_dismissed", true).apply();
+        }
+    }
+
+    public static void markGettingStartedCompleted(Context context) {
+        init(context);
+        if (prefs != null) {
+            prefs.edit().putBoolean("getting_started_completed", true).apply();
+        }
+    }
+
+    public static boolean isGettingStartedStepSeen(Context context, int stepBit) {
+        init(context);
+        return prefs != null && (prefs.getInt("getting_started_step_mask", 0) & stepBit) != 0;
+    }
+
+    public static void markGettingStartedStepSeen(Context context, int stepBit) {
+        init(context);
+        if (prefs != null) {
+            int next = prefs.getInt("getting_started_step_mask", 0) | stepBit;
+            prefs.edit().putInt("getting_started_step_mask", next).apply();
+        }
+    }
+
+    public static boolean hasStartedQuickLockdown(Context context) {
+        init(context);
+        return prefs != null && prefs.getBoolean("getting_started_quick_lock_done", false);
+    }
+
+    public static void markQuickLockdownStarted(Context context) {
+        init(context);
+        if (prefs != null && !prefs.getBoolean("getting_started_quick_lock_done", false)) {
+            prefs.edit().putBoolean("getting_started_quick_lock_done", true).apply();
+        }
+    }
+
+    public static boolean isGettingStartedRoutineDone(Context context) {
+        init(context);
+        if (prefs == null) return false;
+        if (prefs.getBoolean("getting_started_routine_done", false)) return true;
+        boolean examSaved = false;
+        if (context != null) {
+            String examsJson = context.getApplicationContext()
+                    .getSharedPreferences("routine_data", Context.MODE_PRIVATE)
+                    .getString("exams", "[]");
+            if (examsJson != null) {
+                String trimmed = examsJson.trim();
+                examSaved = !trimmed.isEmpty() && !"[]".equals(trimmed);
+            }
+        }
+        boolean done = hasStartedQuickLockdown(context)
+                || getDailyRoutine(context).isEnabled()
+                || examSaved;
+        if (done) {
+            prefs.edit().putBoolean("getting_started_routine_done", true).apply();
+        }
+        return done;
+    }
 }
