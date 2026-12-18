@@ -13,6 +13,7 @@ import com.sakib.portebo.model.DailyRoutine;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.ui.LanguageManager;
 import com.sakib.portebo.ui.NewFeatures;
+import com.sakib.portebo.ui.ThemePaletteManager;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
@@ -463,20 +464,40 @@ public final class PrefsManager {
         }
     }
 
+    public static boolean hasScheduledLockdown(Context context) {
+        if (context == null) return false;
+        String examsJson = context.getApplicationContext()
+                .getSharedPreferences("routine_data", Context.MODE_PRIVATE)
+                .getString("exams", "[]");
+        if (examsJson == null) return false;
+        String trimmed = examsJson.trim();
+        return !trimmed.isEmpty() && !"[]".equals(trimmed);
+    }
+
+    public static void markEyeComfortUsed(Context context) {
+        init(context);
+        if (prefs != null && !prefs.getBoolean("eye_comfort_used_once", false)) {
+            prefs.edit().putBoolean("eye_comfort_used_once", true).apply();
+        }
+    }
+
+    public static boolean hasUsedEyeComfort(Context context) {
+        init(context);
+        if (prefs != null && prefs.getBoolean("eye_comfort_used_once", false)) {
+            return true;
+        }
+        boolean currentlyOn = context != null && ThemePaletteManager.isEyeComfortEnabled(context);
+        if (currentlyOn && prefs != null) {
+            prefs.edit().putBoolean("eye_comfort_used_once", true).apply();
+        }
+        return currentlyOn;
+    }
+
     public static boolean isGettingStartedRoutineDone(Context context) {
         init(context);
         if (prefs == null) return false;
         if (prefs.getBoolean("getting_started_routine_done", false)) return true;
-        boolean examSaved = false;
-        if (context != null) {
-            String examsJson = context.getApplicationContext()
-                    .getSharedPreferences("routine_data", Context.MODE_PRIVATE)
-                    .getString("exams", "[]");
-            if (examsJson != null) {
-                String trimmed = examsJson.trim();
-                examSaved = !trimmed.isEmpty() && !"[]".equals(trimmed);
-            }
-        }
+        boolean examSaved = hasScheduledLockdown(context);
         boolean done = hasStartedQuickLockdown(context)
                 || getDailyRoutine(context).isEnabled()
                 || examSaved;
@@ -489,13 +510,19 @@ public final class PrefsManager {
     public static void resetGettingStarted(Context context) {
         init(context);
         if (prefs != null) {
-            prefs.edit()
+            SharedPreferences.Editor editor = prefs.edit()
                     .putBoolean("onboarding_baseline_recorded", true)
                     .putBoolean("getting_started_eligible", true)
                     .putBoolean("getting_started_dismissed", false)
                     .putBoolean("getting_started_completed", false)
-                    .putInt("getting_started_step_mask", 0)
-                    .apply();
+                    .putInt("getting_started_step_mask", 0);
+            if (prefs.getLong("new_features_curr_version", -1L) > 0L) {
+                editor.putBoolean("new_features_dismissed", false)
+                        .putBoolean("new_features_completed", false)
+                        .putString("new_features_checked_ids", "")
+                        .putString("new_features_seen_ids", "");
+            }
+            editor.apply();
         }
     }
 
@@ -596,12 +623,16 @@ public final class PrefsManager {
 
     public static void markNewFeatureTargetOpened(Context context, NewFeatures.TargetScreen targetScreen) {
         init(context);
-        if (prefs == null || targetScreen == null || !isNewFeaturesVisible(context)) return;
+        if (prefs == null || targetScreen == null
+                || isGettingStartedVisible(context)
+                || !isNewFeaturesVisible(context)) {
+            return;
+        }
         long prev = getNewFeaturesPreviousVersion(context);
         long curr = getNewFeaturesCurrentVersion(context);
         List<NewFeatures.FeatureEntry> items = NewFeatures.getForRange(prev, curr);
         for (NewFeatures.FeatureEntry entry : items) {
-            if (entry.targetScreen == targetScreen) {
+            if (entry.targetScreen == targetScreen && entry.stateCheck == null) {
                 addIdToken("new_features_checked_ids", entry.id);
             }
         }

@@ -8,17 +8,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
-import android.transition.ChangeBounds;
-import android.transition.Fade;
-import android.transition.TransitionManager;
-import android.transition.TransitionSet;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.widget.ImageButton;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -41,8 +36,8 @@ import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.AppToast;
 import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.IconCache;
-import com.sakib.portebo.util.SuccessTickView;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +49,8 @@ public class HomeFragment extends Fragment {
     private static final int GREY_COLLAPSED_COUNT = 4;
     private static final int COLOR_ACTIVE_GREEN = 0xFF10B981;
     private static final int COLOR_OFF_RED = 0xFFEF4444;
+    private static final String CARD_GET_STARTED = "get_started";
+    private static final String CARD_NEW_FEATURES_PREFIX = "new_features_";
     private static final int STEP_BIT_TIERS = 1;
     private static final int STEP_BIT_ROUTINE = 1 << 1;
     private static final int STEP_BIT_GUARDIAN = 1 << 2;
@@ -65,48 +62,11 @@ public class HomeFragment extends Fragment {
     private GreylistMonitorAdapter grey;
     private TextView status, diagnostic, nextLockdown;
     private TextView appsHeader, goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
-    private TextView getStartedTitle, getStartedProgress, getStartedAllSet;
-    private TextView stepTiersLabel, stepRoutineLabel, stepGuardianLabel;
-    private TextView newFeaturesTitle, newFeaturesProgress;
-    private ImageButton greyInfoBtn, getStartedDismissBtn, stepGuardianInfoBtn, newFeaturesDismissBtn;
-    private ViewGroup layoutHomeContent;
-    private LinearLayout newFeaturesRowsContainer;
-    private View badge, cardGetStarted, cardNewFeatures, cardStatus, cardStopTest;
-    private View circleStepTiers, circleStepRoutine, circleStepGuardian;
-    private SuccessTickView tickStepTiers, tickStepRoutine, tickStepGuardian;
+    private ImageButton greyInfoBtn;
+    private ChecklistCard cardHomeChecklist;
+    private View badge, cardStatus, cardStopTest;
     private MaterialButton toggleLockdown, seeMore, previewStopButton;
-    private MaterialButton stepTiersOpenBtn, stepRoutineOpenBtn, stepGuardianOpenBtn;
-    private final List<NewFeatureRowHolder> newFeatureRows = new ArrayList<>();
-    private long renderedNewFeaturesPrev = -1L;
-    private long renderedNewFeaturesCurr = -1L;
-    private boolean gettingStartedCompleteScheduled = false;
-    private boolean newFeaturesCompleteScheduled = false;
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
-
-    private static final class NewFeatureRowHolder {
-        final NewFeatures.FeatureEntry entry;
-        final View circleView;
-        final SuccessTickView tickView;
-        final TextView titleView;
-        final TextView descView;
-        final MaterialButton openBtn;
-
-        NewFeatureRowHolder(
-                NewFeatures.FeatureEntry entry,
-                View circleView,
-                SuccessTickView tickView,
-                TextView titleView,
-                TextView descView,
-                MaterialButton openBtn
-        ) {
-            this.entry = entry;
-            this.circleView = circleView;
-            this.tickView = tickView;
-            this.titleView = titleView;
-            this.descView = descView;
-            this.openBtn = openBtn;
-        }
-    }
 
     private boolean expanded, greyExpanded, cardEntranceDone, firstDrawLogged;
     private long lastNextUpdate;
@@ -117,23 +77,11 @@ public class HomeFragment extends Fragment {
     private SharedPreferences routinePrefs, tiersPrefs;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable completeGettingStartedRunnable = () -> {
-        gettingStartedCompleteScheduled = false;
-        if (!isAdded() || getView() == null || cardGetStarted == null) return;
-        PrefsManager.markGettingStartedCompleted(requireContext());
-        collapseHomeCard(cardGetStarted);
-    };
-    private final Runnable completeNewFeaturesRunnable = () -> {
-        newFeaturesCompleteScheduled = false;
-        if (!isAdded() || getView() == null || cardNewFeatures == null) return;
-        PrefsManager.markNewFeaturesCompleted(requireContext());
-        collapseHomeCard(cardNewFeatures);
-    };
     private final Runnable refreshRoutineRunnable = () -> {
         if (!isAdded() || getView() == null) return;
         lastNextUpdate = 0L;
         updateStatus();
-        refreshGettingStartedCard(true);
+        refreshChecklistCard(true);
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener routinePrefsListener =
             (sharedPreferences, key) -> {
@@ -143,7 +91,7 @@ public class HomeFragment extends Fragment {
     private final Runnable refreshTiersRunnable = () -> {
         if (!isAdded() || getView() == null) return;
         refreshApps();
-        refreshGettingStartedCard(true);
+        refreshChecklistCard(true);
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener tiersPrefsListener =
             (sharedPreferences, key) -> {
@@ -170,38 +118,10 @@ public class HomeFragment extends Fragment {
         long t0 = SystemClock.elapsedRealtime();
         firstDrawLogged = false;
         View r = inflater.inflate(R.layout.fragment_home, container, false);
-        layoutHomeContent = r.findViewById(R.id.layoutHomeContent);
-        cardGetStarted = r.findViewById(R.id.cardGetStarted);
-        getStartedTitle = r.findViewById(R.id.tvGetStartedTitle);
-        getStartedProgress = r.findViewById(R.id.tvGetStartedProgress);
-        getStartedAllSet = r.findViewById(R.id.tvGetStartedAllSet);
-        getStartedDismissBtn = r.findViewById(R.id.btnGetStartedDismiss);
-        circleStepTiers = r.findViewById(R.id.circleStepTiers);
-        tickStepTiers = r.findViewById(R.id.tickStepTiers);
-        stepTiersLabel = r.findViewById(R.id.tvStepTiers);
-        stepTiersOpenBtn = r.findViewById(R.id.btnStepTiersOpen);
-        circleStepRoutine = r.findViewById(R.id.circleStepRoutine);
-        tickStepRoutine = r.findViewById(R.id.tickStepRoutine);
-        stepRoutineLabel = r.findViewById(R.id.tvStepRoutine);
-        stepRoutineOpenBtn = r.findViewById(R.id.btnStepRoutineOpen);
-        circleStepGuardian = r.findViewById(R.id.circleStepGuardian);
-        tickStepGuardian = r.findViewById(R.id.tickStepGuardian);
-        stepGuardianLabel = r.findViewById(R.id.tvStepGuardian);
-        stepGuardianInfoBtn = r.findViewById(R.id.btnStepGuardianInfo);
-        stepGuardianOpenBtn = r.findViewById(R.id.btnStepGuardianOpen);
-        cardNewFeatures = r.findViewById(R.id.cardNewFeatures);
-        newFeaturesTitle = r.findViewById(R.id.tvNewFeaturesTitle);
-        newFeaturesProgress = r.findViewById(R.id.tvNewFeaturesProgress);
-        newFeaturesDismissBtn = r.findViewById(R.id.btnNewFeaturesDismiss);
-        newFeaturesRowsContainer = r.findViewById(R.id.layoutNewFeaturesRows);
+        cardHomeChecklist = r.findViewById(R.id.cardHomeChecklist);
         cardStatus = r.findViewById(R.id.cardHomeStatus);
         cardStopTest = r.findViewById(R.id.cardHomeStopTest);
         cardEntranceDone = false;
-        gettingStartedCompleteScheduled = false;
-        newFeaturesCompleteScheduled = false;
-        renderedNewFeaturesPrev = -1L;
-        renderedNewFeaturesCurr = -1L;
-        newFeatureRows.clear();
         rvApps = r.findViewById(R.id.rvHomeApps);
         rvGrey = r.findViewById(R.id.rvGreylistTrackers);
         status = r.findViewById(R.id.tvLockdownStatus);
@@ -252,52 +172,7 @@ public class HomeFragment extends Fragment {
                     InfoPopover.show(greyInfoBtn, R.string.info_greylist_title, R.string.info_greylist_body)
             );
         }
-        if (getStartedDismissBtn != null) {
-            getStartedDismissBtn.setOnClickListener(v -> {
-                cancelGettingStartedComplete();
-                PrefsManager.markGettingStartedDismissed(requireContext());
-                collapseHomeCard(cardGetStarted);
-                AppToast.info(getView(), getString(R.string.get_started_dismissed_toast));
-            });
-        }
-        if (newFeaturesDismissBtn != null) {
-            newFeaturesDismissBtn.setOnClickListener(v -> {
-                cancelNewFeaturesComplete();
-                PrefsManager.markNewFeaturesDismissed(requireContext());
-                collapseHomeCard(cardNewFeatures);
-            });
-        }
-        if (stepTiersOpenBtn != null) {
-            stepTiersOpenBtn.setOnClickListener(v -> {
-                if (getActivity() instanceof MainActivity) {
-                    ((MainActivity) getActivity()).switchFragment(1);
-                }
-            });
-        }
-        if (stepRoutineOpenBtn != null) {
-            stepRoutineOpenBtn.setOnClickListener(v -> {
-                if (getActivity() instanceof MainActivity) {
-                    ((MainActivity) getActivity()).switchFragment(2);
-                }
-            });
-        }
-        if (stepGuardianOpenBtn != null) {
-            stepGuardianOpenBtn.setOnClickListener(v -> {
-                if (getActivity() instanceof MainActivity) {
-                    ((MainActivity) getActivity()).openGuardianSetup();
-                }
-            });
-        }
-        if (stepGuardianInfoBtn != null) {
-            stepGuardianInfoBtn.setOnClickListener(v ->
-                    InfoPopover.show(stepGuardianInfoBtn, R.string.info_guardian_title, R.string.info_guardian_body)
-            );
-        }
-        AnimUtils.attachPress(
-                toggleLockdown, previewStopButton, goToTiers, seeMore, greySeeMore, greyInfoBtn,
-                getStartedDismissBtn, stepTiersOpenBtn, stepRoutineOpenBtn, stepGuardianOpenBtn,
-                stepGuardianInfoBtn, newFeaturesDismissBtn
-        );
+        AnimUtils.attachPress(toggleLockdown, previewStopButton, goToTiers, seeMore, greySeeMore, greyInfoBtn);
 
         rvApps.setLayoutManager(new GridLayoutManager(requireContext(), 4));
         rvApps.setItemAnimator(null);
@@ -310,8 +185,7 @@ public class HomeFragment extends Fragment {
         rvGrey.setAdapter(grey);
 
         applyBrandingAndCopy();
-        refreshGettingStartedCard(false);
-        refreshNewFeaturesCard(false);
+        refreshChecklistCard(false);
         DebugLog.add("Perf: HomeFragment.onCreateView " + (SystemClock.elapsedRealtime() - t0) + "ms");
         return r;
     }
@@ -347,25 +221,6 @@ public class HomeFragment extends Fragment {
         ThemePaletteManager.applyAccentBackground(badge, 12);
         ThemePaletteManager.applyAccentText(goToTiers, greySeeMore);
         ThemePaletteManager.applyNeutralOutline(seeMore, 14);
-        ThemePaletteManager.applyAccentOutline(stepTiersOpenBtn, 1, 10);
-        ThemePaletteManager.applyAccentOutline(stepRoutineOpenBtn, 1, 10);
-        ThemePaletteManager.applyAccentOutline(stepGuardianOpenBtn, 1, 10);
-
-        if (getStartedTitle != null) getStartedTitle.setText(R.string.get_started_title);
-        if (getStartedAllSet != null) getStartedAllSet.setText(R.string.get_started_all_set);
-        if (stepTiersLabel != null) stepTiersLabel.setText(R.string.get_started_step_tiers);
-        if (stepRoutineLabel != null) stepRoutineLabel.setText(R.string.get_started_step_routine);
-        if (stepGuardianLabel != null) stepGuardianLabel.setText(R.string.get_started_step_guardian);
-        if (stepTiersOpenBtn != null) stepTiersOpenBtn.setText(R.string.get_started_open);
-        if (stepRoutineOpenBtn != null) stepRoutineOpenBtn.setText(R.string.get_started_open);
-        if (stepGuardianOpenBtn != null) stepGuardianOpenBtn.setText(R.string.get_started_open);
-        if (newFeaturesTitle != null) newFeaturesTitle.setText(R.string.new_features_title);
-        for (NewFeatureRowHolder holder : newFeatureRows) {
-            ThemePaletteManager.applyAccentOutline(holder.openBtn, 1, 10);
-            holder.titleView.setText(holder.entry.titleRes);
-            holder.descView.setText(holder.entry.descRes);
-            holder.openBtn.setText(R.string.get_started_open);
-        }
 
         appsHeader.setText(R.string.home_installed_apps);
         goToTiers.setText(R.string.btn_edit_tiers);
@@ -376,138 +231,178 @@ public class HomeFragment extends Fragment {
         greyDesc.setText(R.string.greylist_trackers_desc);
     }
 
-    private void cancelGettingStartedComplete() {
-        gettingStartedCompleteScheduled = false;
-        handler.removeCallbacks(completeGettingStartedRunnable);
-    }
-
-    private void cancelNewFeaturesComplete() {
-        newFeaturesCompleteScheduled = false;
-        handler.removeCallbacks(completeNewFeaturesRunnable);
-    }
-
-    private void collapseHomeCard(@Nullable View cardView) {
-        if (cardView == null || cardView.getVisibility() == View.GONE) return;
-        Context ctx = getContext();
-        if (ctx != null && AnimUtils.areAnimationsEnabled(ctx)
-                && layoutHomeContent != null && layoutHomeContent.isLaidOut()) {
-            TransitionManager.endTransitions(layoutHomeContent);
-            TransitionSet transition = new TransitionSet()
-                    .setOrdering(TransitionSet.ORDERING_TOGETHER)
-                    .addTransition(new Fade(Fade.OUT))
-                    .addTransition(new ChangeBounds())
-                    .setDuration(260L)
-                    .setInterpolator(AnimUtils.FAST_OUT_SLOW_IN);
-            TransitionManager.beginDelayedTransition(layoutHomeContent, transition);
-        }
-        cardView.setVisibility(View.GONE);
-    }
-
-    private void refreshNewFeaturesCard(boolean allowAnimations) {
-        if (!isAdded() || cardNewFeatures == null || newFeaturesRowsContainer == null) return;
+    private void refreshChecklistCard(boolean allowAnimations) {
+        if (!isAdded() || cardHomeChecklist == null) return;
         Context ctx = requireContext();
-        if (!PrefsManager.isNewFeaturesVisible(ctx)) {
-            cancelNewFeaturesComplete();
-            cardNewFeatures.setVisibility(View.GONE);
+
+        if (PrefsManager.isGettingStartedVisible(ctx)) {
+            bindGettingStartedChecklist(ctx, allowAnimations);
             return;
         }
+
+        if (PrefsManager.isNewFeaturesVisible(ctx)) {
+            bindNewFeaturesChecklist(ctx, allowAnimations);
+            return;
+        }
+
+        cardHomeChecklist.hide();
+    }
+
+    private void bindGettingStartedChecklist(@NonNull Context ctx, boolean allowAnimations) {
+        List<ChecklistItem> items = Arrays.asList(
+                new ChecklistItem(
+                        "tiers",
+                        R.string.get_started_step_tiers,
+                        () -> {
+                            if (getActivity() instanceof MainActivity) {
+                                ((MainActivity) getActivity()).switchFragment(1);
+                            }
+                        },
+                        PrefsManager::hasChangedTier
+                ),
+                new ChecklistItem(
+                        "routine",
+                        R.string.get_started_step_routine,
+                        () -> {
+                            if (getActivity() instanceof MainActivity) {
+                                ((MainActivity) getActivity()).switchFragment(2);
+                            }
+                        },
+                        PrefsManager::isGettingStartedRoutineDone
+                ),
+                new ChecklistItem(
+                        "guardian",
+                        R.string.get_started_step_guardian,
+                        0,
+                        R.string.info_guardian_title,
+                        R.string.info_guardian_body,
+                        () -> {
+                            if (getActivity() instanceof MainActivity) {
+                                ((MainActivity) getActivity()).openGuardianSetup();
+                            }
+                        },
+                        ParentControlManager::hasPin
+                )
+        );
+
+        cardHomeChecklist.bind(
+                CARD_GET_STARTED,
+                getString(R.string.get_started_title),
+                getString(R.string.get_started_dismiss_a11y),
+                getString(R.string.get_started_all_set),
+                GET_STARTED_DONE_HOLD_MS,
+                items,
+                new ChecklistCard.Callbacks() {
+                    @Override
+                    public boolean isItemSeen(@NonNull String itemId) {
+                        return PrefsManager.isGettingStartedStepSeen(ctx, stepBitForId(itemId));
+                    }
+
+                    @Override
+                    public void markItemSeen(@NonNull String itemId) {
+                        PrefsManager.markGettingStartedStepSeen(ctx, stepBitForId(itemId));
+                    }
+
+                    @Override
+                    public void onDismiss(@NonNull String cardId) {
+                        if (!isAdded()) return;
+                        PrefsManager.markGettingStartedDismissed(requireContext());
+                        AppToast.info(getView(), getString(R.string.get_started_dismissed_toast));
+                        collapseAndShowNextChecklist();
+                    }
+
+                    @Override
+                    public void onComplete(@NonNull String cardId) {
+                        if (!isAdded()) return;
+                        PrefsManager.markGettingStartedCompleted(requireContext());
+                        collapseAndShowNextChecklist();
+                    }
+                },
+                allowAnimations
+        );
+    }
+
+    private void bindNewFeaturesChecklist(@NonNull Context ctx, boolean allowAnimations) {
         long prev = PrefsManager.getNewFeaturesPreviousVersion(ctx);
         long curr = PrefsManager.getNewFeaturesCurrentVersion(ctx);
-        List<NewFeatures.FeatureEntry> items = NewFeatures.getForRange(prev, curr);
-        if (items.isEmpty()) {
-            cancelNewFeaturesComplete();
-            cardNewFeatures.setVisibility(View.GONE);
+        List<NewFeatures.FeatureEntry> entries = NewFeatures.getForRange(prev, curr);
+        if (entries.isEmpty()) {
+            cardHomeChecklist.hide();
             return;
         }
-        cardNewFeatures.setVisibility(View.VISIBLE);
 
-        if (renderedNewFeaturesPrev != prev || renderedNewFeaturesCurr != curr || newFeatureRows.isEmpty()) {
-            renderedNewFeaturesPrev = prev;
-            renderedNewFeaturesCurr = curr;
-            newFeatureRows.clear();
-            newFeaturesRowsContainer.removeAllViews();
-            LayoutInflater inflater = LayoutInflater.from(ctx);
-            for (NewFeatures.FeatureEntry entry : items) {
-                View row = inflater.inflate(R.layout.item_new_feature_row, newFeaturesRowsContainer, false);
-                View circleView = row.findViewById(R.id.circleNewFeature);
-                SuccessTickView tickView = row.findViewById(R.id.tickNewFeature);
-                TextView titleView = row.findViewById(R.id.tvNewFeatureTitle);
-                TextView descView = row.findViewById(R.id.tvNewFeatureDesc);
-                MaterialButton openBtn = row.findViewById(R.id.btnNewFeatureOpen);
-
-                titleView.setText(entry.titleRes);
-                descView.setText(entry.descRes);
-                openBtn.setText(R.string.get_started_open);
-                ThemePaletteManager.applyAccentOutline(openBtn, 1, 10);
-                AnimUtils.attachPress(openBtn);
-                openBtn.setOnClickListener(v -> onOpenNewFeatureTarget(entry));
-
-                newFeaturesRowsContainer.addView(row);
-                newFeatureRows.add(new NewFeatureRowHolder(entry, circleView, tickView, titleView, descView, openBtn));
-            }
+        List<ChecklistItem> items = new ArrayList<>(entries.size());
+        for (NewFeatures.FeatureEntry entry : entries) {
+            items.add(new ChecklistItem(
+                    entry.id,
+                    entry.titleRes,
+                    entry.descRes,
+                    0,
+                    0,
+                    () -> onOpenNewFeatureTarget(entry),
+                    entry::isDone
+            ));
         }
 
-        int checkedCount = 0;
-        for (NewFeatureRowHolder holder : newFeatureRows) {
-            boolean checked = PrefsManager.isNewFeatureChecked(ctx, holder.entry.id);
-            if (checked) {
-                checkedCount++;
-                holder.circleView.setVisibility(View.GONE);
-                holder.tickView.setVisibility(View.VISIBLE);
-                boolean newlyChecked = !PrefsManager.isNewFeatureSeen(ctx, holder.entry.id);
-                if (newlyChecked) {
-                    PrefsManager.markNewFeatureSeen(ctx, holder.entry.id);
-                    if (allowAnimations && AnimUtils.areAnimationsEnabled(ctx)) {
-                        if (holder.tickView.isAttachedToWindow()) {
-                            holder.tickView.play();
-                        } else {
-                            holder.tickView.post(holder.tickView::play);
-                        }
-                    } else {
-                        holder.tickView.showCompleted();
+        cardHomeChecklist.bind(
+                CARD_NEW_FEATURES_PREFIX + prev + "_" + curr,
+                getString(R.string.new_features_title),
+                getString(R.string.new_features_dismiss_a11y),
+                null,
+                NEW_FEATURES_DONE_HOLD_MS,
+                items,
+                new ChecklistCard.Callbacks() {
+                    @Override
+                    public boolean isItemSeen(@NonNull String itemId) {
+                        return PrefsManager.isNewFeatureSeen(ctx, itemId);
                     }
-                } else {
-                    holder.tickView.showCompleted();
-                }
-                holder.titleView.setAlpha(0.65f);
-                holder.descView.setAlpha(0.65f);
-                holder.openBtn.setVisibility(View.GONE);
-            } else {
-                holder.circleView.setVisibility(View.VISIBLE);
-                holder.tickView.reset();
-                holder.tickView.setVisibility(View.GONE);
-                holder.titleView.setAlpha(1f);
-                holder.descView.setAlpha(1f);
-                holder.openBtn.setVisibility(View.VISIBLE);
-            }
-        }
 
-        int total = newFeatureRows.size();
-        String progressText = getString(
-                R.string.get_started_progress,
-                BengaliDateFormat.digits(ctx, String.valueOf(checkedCount)),
-                BengaliDateFormat.digits(ctx, String.valueOf(total))
+                    @Override
+                    public void markItemSeen(@NonNull String itemId) {
+                        PrefsManager.markNewFeatureSeen(ctx, itemId);
+                    }
+
+                    @Override
+                    public void onDismiss(@NonNull String cardId) {
+                        if (!isAdded()) return;
+                        PrefsManager.markNewFeaturesDismissed(requireContext());
+                        cardHomeChecklist.collapse(null);
+                    }
+
+                    @Override
+                    public void onComplete(@NonNull String cardId) {
+                        if (!isAdded()) return;
+                        PrefsManager.markNewFeaturesCompleted(requireContext());
+                        cardHomeChecklist.collapse(null);
+                    }
+                },
+                allowAnimations
         );
-        if (newFeaturesProgress != null) {
-            if (allowAnimations) {
-                AnimUtils.setTextSmooth(newFeaturesProgress, progressText);
-            } else {
-                newFeaturesProgress.setText(progressText);
-            }
-        }
+    }
 
-        if (checkedCount >= total) {
-            if (!AnimUtils.areAnimationsEnabled(ctx)) {
-                cancelNewFeaturesComplete();
-                PrefsManager.markNewFeaturesCompleted(ctx);
-                cardNewFeatures.setVisibility(View.GONE);
-            } else if (!newFeaturesCompleteScheduled) {
-                newFeaturesCompleteScheduled = true;
-                handler.removeCallbacks(completeNewFeaturesRunnable);
-                handler.postDelayed(completeNewFeaturesRunnable, NEW_FEATURES_DONE_HOLD_MS);
+    private void collapseAndShowNextChecklist() {
+        if (cardHomeChecklist == null) return;
+        cardHomeChecklist.collapse(() -> {
+            if (!isAdded() || getView() == null) return;
+            refreshChecklistCard(true);
+            if (cardHomeChecklist != null
+                    && cardHomeChecklist.getVisibility() == View.VISIBLE
+                    && AnimUtils.areAnimationsEnabled(requireContext())) {
+                AnimUtils.cardEntrance(cardHomeChecklist, 0);
             }
-        } else {
-            cancelNewFeaturesComplete();
+        });
+    }
+
+    private static int stepBitForId(@NonNull String id) {
+        switch (id) {
+            case "tiers":
+                return STEP_BIT_TIERS;
+            case "routine":
+                return STEP_BIT_ROUTINE;
+            case "guardian":
+                return STEP_BIT_GUARDIAN;
+            default:
+                return 0;
         }
     }
 
@@ -517,7 +412,7 @@ public class HomeFragment extends Fragment {
         switch (entry.targetScreen) {
             case HOME:
                 PrefsManager.markNewFeatureChecked(ctx, entry.id);
-                refreshNewFeaturesCard(true);
+                refreshChecklistCard(true);
                 scrollHomeToGreylist();
                 break;
             case ROUTINE:
@@ -549,107 +444,6 @@ public class HomeFragment extends Fragment {
             scroll.smoothScrollTo(0, targetY);
         } else {
             scroll.scrollTo(0, targetY);
-        }
-    }
-
-    private void refreshGettingStartedCard(boolean allowAnimations) {
-        if (!isAdded() || cardGetStarted == null) return;
-        Context ctx = requireContext();
-        if (!PrefsManager.isGettingStartedVisible(ctx)) {
-            cancelGettingStartedComplete();
-            cardGetStarted.setVisibility(View.GONE);
-            return;
-        }
-        cardGetStarted.setVisibility(View.VISIBLE);
-
-        boolean step1Done = PrefsManager.hasChangedTier(ctx);
-        boolean step2Done = PrefsManager.isGettingStartedRoutineDone(ctx);
-        boolean step3Done = ParentControlManager.hasPin(ctx);
-
-        bindGettingStartedStep(ctx, STEP_BIT_TIERS, step1Done,
-                circleStepTiers, tickStepTiers, stepTiersLabel, stepTiersOpenBtn, allowAnimations);
-        bindGettingStartedStep(ctx, STEP_BIT_ROUTINE, step2Done,
-                circleStepRoutine, tickStepRoutine, stepRoutineLabel, stepRoutineOpenBtn, allowAnimations);
-        bindGettingStartedStep(ctx, STEP_BIT_GUARDIAN, step3Done,
-                circleStepGuardian, tickStepGuardian, stepGuardianLabel, stepGuardianOpenBtn, allowAnimations);
-
-        int doneCount = (step1Done ? 1 : 0) + (step2Done ? 1 : 0) + (step3Done ? 1 : 0);
-        String progressText = getString(
-                R.string.get_started_progress,
-                BengaliDateFormat.digits(ctx, String.valueOf(doneCount)),
-                BengaliDateFormat.digits(ctx, "3")
-        );
-        if (getStartedProgress != null) {
-            if (allowAnimations) {
-                AnimUtils.setTextSmooth(getStartedProgress, progressText);
-            } else {
-                getStartedProgress.setText(progressText);
-            }
-        }
-
-        if (doneCount == 3) {
-            if (getStartedAllSet != null && getStartedAllSet.getVisibility() != View.VISIBLE) {
-                getStartedAllSet.setVisibility(View.VISIBLE);
-                if (allowAnimations && AnimUtils.areAnimationsEnabled(ctx)) {
-                    AnimUtils.fadeInSlideUp(getStartedAllSet, 0);
-                } else {
-                    getStartedAllSet.setAlpha(1f);
-                    getStartedAllSet.setTranslationY(0f);
-                }
-            }
-            if (!gettingStartedCompleteScheduled) {
-                gettingStartedCompleteScheduled = true;
-                handler.removeCallbacks(completeGettingStartedRunnable);
-                handler.postDelayed(completeGettingStartedRunnable, GET_STARTED_DONE_HOLD_MS);
-            }
-        } else {
-            cancelGettingStartedComplete();
-            if (getStartedAllSet != null) {
-                getStartedAllSet.setVisibility(View.GONE);
-            }
-        }
-    }
-
-    private void bindGettingStartedStep(
-            Context ctx,
-            int stepBit,
-            boolean done,
-            @Nullable View circleView,
-            @Nullable SuccessTickView tickView,
-            @Nullable TextView labelView,
-            @Nullable MaterialButton openBtn,
-            boolean allowAnimations
-    ) {
-        if (done) {
-            if (circleView != null) circleView.setVisibility(View.GONE);
-            if (tickView != null) {
-                tickView.setVisibility(View.VISIBLE);
-                boolean newlyCompleted = !PrefsManager.isGettingStartedStepSeen(ctx, stepBit);
-                if (newlyCompleted) {
-                    PrefsManager.markGettingStartedStepSeen(ctx, stepBit);
-                    if (allowAnimations && AnimUtils.areAnimationsEnabled(ctx)) {
-                        if (tickView.isAttachedToWindow()) {
-                            tickView.play();
-                        } else {
-                            tickView.post(tickView::play);
-                        }
-                    } else {
-                        tickView.showCompleted();
-                    }
-                } else {
-                    tickView.showCompleted();
-                }
-            }
-            if (labelView != null) labelView.setAlpha(0.65f);
-            if (openBtn != null) openBtn.setVisibility(View.GONE);
-        } else {
-            if (circleView != null) circleView.setVisibility(View.VISIBLE);
-            if (tickView != null) {
-                tickView.reset();
-                tickView.setVisibility(View.GONE);
-            }
-            if (labelView != null) labelView.setAlpha(1f);
-            if (openBtn != null) openBtn.setVisibility(View.VISIBLE);
         }
     }
 
@@ -790,7 +584,7 @@ public class HomeFragment extends Fragment {
             toggleLockdown.setAlpha(edit ? 1f : 0.45f);
         }
         if (isAdded() && getView() != null) {
-            refreshGettingStartedCard(true);
+            refreshChecklistCard(true);
         }
     }
 
@@ -798,12 +592,8 @@ public class HomeFragment extends Fragment {
         if (cardEntranceDone || !isAdded()) return;
         cardEntranceDone = true;
         int delay = 0;
-        if (cardGetStarted != null && cardGetStarted.getVisibility() == View.VISIBLE) {
-            AnimUtils.cardEntrance(cardGetStarted, delay);
-            delay += 40;
-        }
-        if (cardNewFeatures != null && cardNewFeatures.getVisibility() == View.VISIBLE) {
-            AnimUtils.cardEntrance(cardNewFeatures, delay);
+        if (cardHomeChecklist != null && cardHomeChecklist.getVisibility() == View.VISIBLE) {
+            AnimUtils.cardEntrance(cardHomeChecklist, delay);
             delay += 40;
         }
         AnimUtils.cardEntrance(cardStatus, delay);
@@ -823,8 +613,7 @@ public class HomeFragment extends Fragment {
         super.onHiddenChanged(hidden);
         if (!hidden && isAdded() && getView() != null) {
             lastNextUpdate = 0L;
-            refreshGettingStartedCard(true);
-            refreshNewFeaturesCard(true);
+            refreshChecklistCard(true);
             refreshApps();
             updateStatus();
             playCardEntranceOnce();
@@ -832,8 +621,9 @@ public class HomeFragment extends Fragment {
             handler.postDelayed(refreshTick, 1000L);
         } else if (hidden) {
             InfoPopover.dismiss();
-            cancelGettingStartedComplete();
-            cancelNewFeaturesComplete();
+            if (cardHomeChecklist != null) {
+                cardHomeChecklist.cancelPendingWork();
+            }
             handler.removeCallbacks(refreshTick);
         }
     }
@@ -856,7 +646,6 @@ public class HomeFragment extends Fragment {
         }
         applyBrandingAndCopy();
         refreshAccess();
-        refreshNewFeaturesCard(true);
         lastNextUpdate = 0L;
         refreshApps();
         updateStatus();
@@ -870,8 +659,9 @@ public class HomeFragment extends Fragment {
         handler.removeCallbacks(refreshTick);
         handler.removeCallbacks(refreshRoutineRunnable);
         handler.removeCallbacks(refreshTiersRunnable);
-        cancelGettingStartedComplete();
-        cancelNewFeaturesComplete();
+        if (cardHomeChecklist != null) {
+            cardHomeChecklist.cancelPendingWork();
+        }
         if (routinePrefs != null) {
             routinePrefs.unregisterOnSharedPreferenceChangeListener(routinePrefsListener);
         }
@@ -884,8 +674,9 @@ public class HomeFragment extends Fragment {
     @Override
     public void onDestroyView() {
         InfoPopover.dismiss();
-        cancelGettingStartedComplete();
-        cancelNewFeaturesComplete();
+        if (cardHomeChecklist != null) {
+            cardHomeChecklist.cancelPendingWork();
+        }
         if (scrollRevealHelper != null) {
             scrollRevealHelper.unregister();
             scrollRevealHelper = null;

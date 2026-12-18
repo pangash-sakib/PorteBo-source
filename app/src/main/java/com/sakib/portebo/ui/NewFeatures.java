@@ -1,8 +1,11 @@
 package com.sakib.portebo.ui;
 
+import android.content.Context;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import com.sakib.portebo.R;
+import com.sakib.portebo.data.PrefsManager;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -21,6 +24,7 @@ public final class NewFeatures {
         @StringRes public final int titleRes;
         @StringRes public final int descRes;
         @NonNull public final TargetScreen targetScreen;
+        @Nullable public final ChecklistItem.DoneCheck stateCheck;
 
         public FeatureEntry(
                 @NonNull String id,
@@ -29,11 +33,30 @@ public final class NewFeatures {
                 @StringRes int descRes,
                 @NonNull TargetScreen targetScreen
         ) {
+            this(id, introducedIn, titleRes, descRes, targetScreen, null);
+        }
+
+        public FeatureEntry(
+                @NonNull String id,
+                long introducedIn,
+                @StringRes int titleRes,
+                @StringRes int descRes,
+                @NonNull TargetScreen targetScreen,
+                @Nullable ChecklistItem.DoneCheck stateCheck
+        ) {
             this.id = id;
             this.introducedIn = introducedIn;
             this.titleRes = titleRes;
             this.descRes = descRes;
             this.targetScreen = targetScreen;
+            this.stateCheck = stateCheck;
+        }
+
+        public boolean isDone(@NonNull Context context) {
+            if (stateCheck != null) {
+                return stateCheck.isDone(context);
+            }
+            return PrefsManager.isNewFeatureChecked(context, id);
         }
     }
 
@@ -43,14 +66,16 @@ public final class NewFeatures {
                     41L,
                     R.string.new_feat_eye_comfort_title,
                     R.string.new_feat_eye_comfort_desc,
-                    TargetScreen.SETTINGS
+                    TargetScreen.SETTINGS,
+                    PrefsManager::hasUsedEyeComfort
             ),
             new FeatureEntry(
                     "scheduled_lockdown",
                     41L,
                     R.string.new_feat_scheduled_lockdown_title,
                     R.string.new_feat_scheduled_lockdown_desc,
-                    TargetScreen.ROUTINE
+                    TargetScreen.ROUTINE,
+                    PrefsManager::hasScheduledLockdown
             ),
             new FeatureEntry(
                     "doomscroll_cooldown",

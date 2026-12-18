@@ -245,6 +245,9 @@ public class SettingsFragment extends Fragment {
                     .edit()
                     .putBoolean("eye_comfort_enabled", next)
                     .apply();
+            if (next) {
+                PrefsManager.markEyeComfortUsed(requireContext());
+            }
             updateEyeComfortButton();
             ThemePaletteManager.applyEyeComfortOverlay(requireActivity(), true);
         });
