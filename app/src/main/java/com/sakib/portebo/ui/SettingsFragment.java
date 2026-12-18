@@ -85,7 +85,7 @@ public class SettingsFragment extends Fragment {
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
     private MaterialButton allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn;
     private MaterialButton devDebugBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn;
-    private MaterialButton sendFeedbackBtn, privacyPolicyBtn, collapseAboutBtn, checkUpdatesBtn, replayTipsBtn;
+    private MaterialButton sendFeedbackBtn, privacyPolicyBtn, collapseAboutBtn, checkUpdatesBtn;
     private ScrollView lastCrashScroll;
     private TextView settingsTitle, settingsSubtitle, themeDesc, langDesc;
     private TextView appColorTitle, appColorDesc, permTitle, permDesc, permLockedBadge, mutePermLabel;
@@ -130,12 +130,11 @@ public class SettingsFragment extends Fragment {
         setupDevTools();
         setupAboutAndFeedback(v);
         setupUpdateCheck();
-        setupReplayTips();
         AnimUtils.attachPress(
                 eyeComfortBtn, themeToggle, englishBtn, banglaBtn, chooseColorBtn,
                 allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn,
                 devDebugBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn,
-                collapseAboutBtn, sendFeedbackBtn, privacyPolicyBtn, checkUpdatesBtn, replayTipsBtn, versionPill, footerInstagram
+                collapseAboutBtn, sendFeedbackBtn, privacyPolicyBtn, checkUpdatesBtn, versionPill, footerInstagram
         );
         applyBrandingAndCopy();
         refreshPermissionStatus();
@@ -232,7 +231,6 @@ public class SettingsFragment extends Fragment {
         privacyPolicyBtn = v.findViewById(R.id.btnPrivacyPolicy);
         collapseAboutBtn = v.findViewById(R.id.btnCollapseAbout);
         checkUpdatesBtn = v.findViewById(R.id.btnCheckUpdates);
-        replayTipsBtn = v.findViewById(R.id.btnReplayTips);
         footerInstagram = v.findViewById(R.id.tvFooterInstagram);
     }
 
@@ -567,20 +565,6 @@ public class SettingsFragment extends Fragment {
         chevron.setContentDescription(getString(expanded ? R.string.btn_collapse : R.string.a11y_expand));
     }
 
-    private void setupReplayTips() {
-        if (replayTipsBtn == null) return;
-        replayTipsBtn.setOnClickListener(v -> {
-            TipManager.resetSeenTips(requireContext());
-            String msg = getString(R.string.tips_replayed_message);
-            View anchor = getView();
-            if (anchor != null) {
-                SuccessSnackbar.show(anchor, msg);
-            } else if (getActivity() != null) {
-                AppToast.success(getActivity(), msg);
-            }
-        });
-    }
-
     private void setupUpdateCheck() {
         checkUpdatesBtn.setOnClickListener(v -> {
             checkUpdatesBtn.setEnabled(false);
@@ -630,7 +614,6 @@ public class SettingsFragment extends Fragment {
         }
         ThemePaletteManager.applyNeutralOutline(collapseAboutBtn, 12);
         ThemePaletteManager.applyAccentBackground(checkUpdatesBtn, 14);
-        ThemePaletteManager.applyNeutralOutline(replayTipsBtn, 14);
         ThemePaletteManager.applyAccentText(versionPill, footerInstagram);
 
         settingsTitle.setText(R.string.settings_title);
@@ -704,9 +687,6 @@ public class SettingsFragment extends Fragment {
         }
         collapseAboutBtn.setText(R.string.btn_collapse);
         checkUpdatesBtn.setText(R.string.settings_btn_check_updates);
-        if (replayTipsBtn != null) {
-            replayTipsBtn.setText(R.string.settings_btn_replay_tips);
-        }
 
         updateEyeComfortButton();
         updateLanguageButtons();
@@ -1480,23 +1460,12 @@ public class SettingsFragment extends Fragment {
     }
 
     @Override
-    public void onHiddenChanged(boolean hidden) {
-        super.onHiddenChanged(hidden);
-        if (!hidden && isAdded() && getView() != null && getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).onScreenContentReady(TipManager.Screen.SETTINGS);
-        }
-    }
-
-    @Override
     public void onResume() {
         super.onResume();
         if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()
                 && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || isAccessibilityEnabled())) {
             restrictedSettingsDialog.dismiss();
             restrictedSettingsDialog = null;
-        }
-        if (!isHidden() && getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).onScreenContentReady(TipManager.Screen.SETTINGS);
         }
         if (skipNextResumeRefresh) {
             skipNextResumeRefresh = false;

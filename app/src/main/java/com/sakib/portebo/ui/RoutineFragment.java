@@ -18,6 +18,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
@@ -159,6 +160,7 @@ public class RoutineFragment extends Fragment {
     private final Paint swipeBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF swipeBgRect = new RectF();
     private TextView noCancelTitle, noCancelDesc, dailyTitle, dailyDesc, quickTitle, quickDesc, examTitle, examDesc;
+    private ImageButton dailyInfoBtn, quickInfoBtn, examInfoBtn;
     private MaterialButton saveRoutineBtn, lock1hBtn, lock2hBtn, lock4hBtn, addExamBtn;
     @Nullable
     private AnimUtils.ScrollRevealHelper scrollRevealHelper;
@@ -174,10 +176,13 @@ public class RoutineFragment extends Fragment {
         noCancelTitle = rootView.findViewById(R.id.tvNoCancelTitle);
         noCancelDesc = rootView.findViewById(R.id.tvNoCancelDesc);
         dailyTitle = rootView.findViewById(R.id.tvDailyRoutineTitle);
+        dailyInfoBtn = rootView.findViewById(R.id.btnDailyRoutineInfo);
         dailyDesc = rootView.findViewById(R.id.tvDailyRoutineDesc);
         quickTitle = rootView.findViewById(R.id.tvQuickLockTitle);
+        quickInfoBtn = rootView.findViewById(R.id.btnQuickLockInfo);
         quickDesc = rootView.findViewById(R.id.tvQuickLockDesc);
         examTitle = rootView.findViewById(R.id.tvExamRoutineTitle);
+        examInfoBtn = rootView.findViewById(R.id.btnExamRoutineInfo);
         examDesc = rootView.findViewById(R.id.tvExamRoutineDesc);
         saveRoutineBtn = rootView.findViewById(R.id.btnSaveRoutine);
         lock1hBtn = rootView.findViewById(R.id.btnLock1Hour);
@@ -354,7 +359,22 @@ public class RoutineFragment extends Fragment {
             SuccessSnackbar.show(rootView, snackText);
         });
         addExamBtn.setOnClickListener(v -> showAdd());
-        AnimUtils.attachPress(saveRoutineBtn, lock1hBtn, lock2hBtn, lock4hBtn, addExamBtn, start, end);
+        if (dailyInfoBtn != null) {
+            dailyInfoBtn.setOnClickListener(v ->
+                    InfoPopover.show(dailyInfoBtn, R.string.info_daily_routine_title, R.string.info_daily_routine_body)
+            );
+        }
+        if (quickInfoBtn != null) {
+            quickInfoBtn.setOnClickListener(v ->
+                    InfoPopover.show(quickInfoBtn, R.string.info_quick_lock_title, R.string.info_quick_lock_body)
+            );
+        }
+        if (examInfoBtn != null) {
+            examInfoBtn.setOnClickListener(v ->
+                    InfoPopover.show(examInfoBtn, R.string.info_exam_routine_title, R.string.info_exam_routine_body)
+            );
+        }
+        AnimUtils.attachPress(saveRoutineBtn, lock1hBtn, lock2hBtn, lock4hBtn, addExamBtn, start, end, dailyInfoBtn, quickInfoBtn, examInfoBtn);
         applyBrandingAndCopy();
         applyAccess();
         DebugLog.add("Perf: RoutineFragment.onCreateView " + (SystemClock.elapsedRealtime() - t0) + "ms");
@@ -1338,8 +1358,8 @@ public class RoutineFragment extends Fragment {
     @Override
     public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
-        if (!hidden && isAdded() && getView() != null && getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).onScreenContentReady(TipManager.Screen.ROUTINE);
+        if (hidden) {
+            InfoPopover.dismiss();
         }
     }
 
@@ -1365,9 +1385,6 @@ public class RoutineFragment extends Fragment {
         }
         applyBrandingAndCopy();
         applyAccess();
-        if (!isHidden() && getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).onScreenContentReady(TipManager.Screen.ROUTINE);
-        }
     }
 
     @Override
@@ -1398,6 +1415,7 @@ public class RoutineFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        InfoPopover.dismiss();
         if (scrollRevealHelper != null) {
             scrollRevealHelper.unregister();
             scrollRevealHelper = null;

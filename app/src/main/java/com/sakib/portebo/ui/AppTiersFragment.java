@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
@@ -47,6 +48,7 @@ public class AppTiersFragment extends Fragment {
     private ProgressBar progressBar;
     private AppTierAdapter adapter;
     private TextView title, all, w, g, b;
+    private ImageButton infoBtn;
     private int whiteCount, greyCount, blackCount;
     private int loadGen = 0;
     private long appliedDataVersion = -1L;
@@ -69,6 +71,7 @@ public class AppTiersFragment extends Fragment {
         firstDrawLogged = false;
         View r = i.inflate(R.layout.fragment_app_tiers, c, false);
         title = r.findViewById(R.id.tvAppTiersTitle);
+        infoBtn = r.findViewById(R.id.btnAppTiersInfo);
         list = r.findViewById(R.id.rvAppTiers);
         progressBar = r.findViewById(R.id.progressAppTiers);
         all = r.findViewById(R.id.tvCountAll);
@@ -93,7 +96,12 @@ public class AppTiersFragment extends Fragment {
         w.setOnClickListener(v -> selectTier(AppItem.Tier.WHITELIST));
         g.setOnClickListener(v -> selectTier(AppItem.Tier.GREYLIST));
         b.setOnClickListener(v -> selectTier(AppItem.Tier.BLACKLIST));
-        AnimUtils.attachPress(addAppButton, all, w, g, b);
+        if (infoBtn != null) {
+            infoBtn.setOnClickListener(v ->
+                    InfoPopover.show(infoBtn, R.string.info_tiers_title, R.string.info_tiers_body)
+            );
+        }
+        AnimUtils.attachPress(addAppButton, all, w, g, b, infoBtn);
 
         search.addTextChangedListener(new TextWatcher() {
             @Override
@@ -169,6 +177,7 @@ public class AppTiersFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        InfoPopover.dismiss();
         mainHandler.removeCallbacksAndMessages(null);
         progressBar = null;
         super.onDestroyView();
@@ -177,7 +186,9 @@ public class AppTiersFragment extends Fragment {
     @Override
     public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
-        if (!hidden && isAdded() && getView() != null) {
+        if (hidden) {
+            InfoPopover.dismiss();
+        } else if (isAdded() && getView() != null) {
             applyBrandingAndCopy();
             applyFilterHighlights();
             applyAccess();
@@ -247,9 +258,6 @@ public class AppTiersFragment extends Fragment {
                     if (progressBar != null && (AppTierManager.isInitialized() || !apps.isEmpty())) {
                         progressBar.setVisibility(View.GONE);
                     }
-                    if (!isHidden() && getActivity() instanceof MainActivity) {
-                        ((MainActivity) getActivity()).onScreenContentReady(TipManager.Screen.APP_TIERS);
-                    }
                 });
             });
         });
@@ -274,9 +282,6 @@ public class AppTiersFragment extends Fragment {
         adapter.setTierFilter(tier);
         applyFilterHighlights();
         drawCounts(AppTierManager.getAllApps().size());
-        if (tier == AppItem.Tier.GREYLIST && !isHidden() && getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).onScreenContentReady(TipManager.Screen.APP_TIERS);
-        }
     }
 
     private void applyFilterHighlights() {

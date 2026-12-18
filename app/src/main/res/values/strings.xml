@@ -708,13 +708,16 @@
     <!-- FIX30 -->
     <string name="a11y_wheel_period">AM or PM</string>
 
-    <!-- FIX34 -->
-    <string name="tip_btn_got_it">Got it</string>
-    <string name="tip_guardian_pin">Long-press the app logo anytime to set or enter your Guardian PIN.</string>
-    <string name="tip_tiers_overview">Whitelist stays open, Greylist sets a daily limit, and Blacklist blocks during lockdown.</string>
-    <string name="tip_greylist_quota">Set each Greylist app\'s daily time limit here. Its timer pauses whenever you leave the app.</string>
-    <string name="tip_routine_modes">Daily routine repeats every day, Scheduled Lockdown runs on set dates, and Quick lockdown starts right away.</string>
-    <string name="tip_eye_comfort">Tap here to turn on Eye Comfort for warmer, softer screen colors.</string>
-    <string name="settings_btn_replay_tips">Replay tips</string>
-    <string name="tips_replayed_message">Tips reset. Visit each screen to see them again.</string>
+    <!-- FIX34b -->
+    <string name="a11y_more_info">More info</string>
+    <string name="info_tiers_title">App rules</string>
+    <string name="info_tiers_body">Whitelist stays open anytime. Greylist sets a daily limit; Blacklist blocks the app. Rules run only during an active lockdown.</string>
+    <string name="info_greylist_title">Greylist timers</string>
+    <string name="info_greylist_body">Counts daily limit and blocks the app when used up. The floating timer and Doomscroll check run only while open in lockdown.</string>
+    <string name="info_daily_routine_title">Daily routine</string>
+    <string name="info_daily_routine_body">Repeats daily between your start and end times. Deleting stops future repeats, without ending an active lock screen or Quick lockdown.</string>
+    <string name="info_quick_lock_title">Quick lockdown</string>
+    <string name="info_quick_lock_body">Starts a 1, 2, or 4-hour lockdown right away. Once started, it cannot be canceled or deleted until the timer ends.</string>
+    <string name="info_exam_routine_title">Scheduled Lockdown</string>
+    <string name="info_exam_routine_body">Runs across set start and end dates, with optional Exam Mode. Deleting removes the schedule without stopping an active lock screen.</string>
 </resources>

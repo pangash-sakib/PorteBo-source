@@ -12,6 +12,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.widget.ImageButton;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -51,6 +52,7 @@ public class HomeFragment extends Fragment {
     private GreylistMonitorAdapter grey;
     private TextView status, diagnostic, nextLockdown;
     private TextView appsHeader, goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
+    private ImageButton greyInfoBtn;
     private View badge, cardStatus, cardStopTest;
     private MaterialButton toggleLockdown, seeMore, previewStopButton;
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
@@ -120,6 +122,7 @@ public class HomeFragment extends Fragment {
         stopTitle = r.findViewById(R.id.tvStopTestTitle);
         stopSubtitle = r.findViewById(R.id.tvStopTestSubtitle);
         greyTitle = r.findViewById(R.id.tvGreylistTitle);
+        greyInfoBtn = r.findViewById(R.id.btnGreylistInfo);
         greyDesc = r.findViewById(R.id.tvGreylistDesc);
         greySeeMore = r.findViewById(R.id.btnGreylistSeeMore);
 
@@ -150,7 +153,12 @@ public class HomeFragment extends Fragment {
             greyExpanded = !greyExpanded;
             showGreyApps();
         });
-        AnimUtils.attachPress(toggleLockdown, previewStopButton, goToTiers, seeMore, greySeeMore);
+        if (greyInfoBtn != null) {
+            greyInfoBtn.setOnClickListener(v ->
+                    InfoPopover.show(greyInfoBtn, R.string.info_greylist_title, R.string.info_greylist_body)
+            );
+        }
+        AnimUtils.attachPress(toggleLockdown, previewStopButton, goToTiers, seeMore, greySeeMore, greyInfoBtn);
 
         rvApps.setLayoutManager(new GridLayoutManager(requireContext(), 4));
         rvApps.setItemAnimator(null);
@@ -372,6 +380,7 @@ public class HomeFragment extends Fragment {
             handler.removeCallbacks(refreshTick);
             handler.postDelayed(refreshTick, 1000L);
         } else if (hidden) {
+            InfoPopover.dismiss();
             handler.removeCallbacks(refreshTick);
         }
     }
@@ -418,6 +427,7 @@ public class HomeFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        InfoPopover.dismiss();
         if (scrollRevealHelper != null) {
             scrollRevealHelper.unregister();
             scrollRevealHelper = null;
