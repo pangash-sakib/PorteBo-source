@@ -12,8 +12,10 @@ import com.sakib.portebo.R;
 import com.sakib.portebo.model.DailyRoutine;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.ui.LanguageManager;
+import com.sakib.portebo.ui.NewFeatures;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 
@@ -482,5 +484,136 @@ public final class PrefsManager {
             prefs.edit().putBoolean("getting_started_routine_done", true).apply();
         }
         return done;
+    }
+
+    public static void resetGettingStarted(Context context) {
+        init(context);
+        if (prefs != null) {
+            prefs.edit()
+                    .putBoolean("onboarding_baseline_recorded", true)
+                    .putBoolean("getting_started_eligible", true)
+                    .putBoolean("getting_started_dismissed", false)
+                    .putBoolean("getting_started_completed", false)
+                    .putInt("getting_started_step_mask", 0)
+                    .apply();
+        }
+    }
+
+    public static void captureUpdateForNewFeatures(
+            Context context,
+            long previousLastSeenCode,
+            long currentVersionCode,
+            boolean freshInstall
+    ) {
+        init(context);
+        if (prefs == null || currentVersionCode <= 0L) return;
+        long capturedCurr = prefs.getLong("new_features_captured_curr_version", -1L);
+        if (capturedCurr >= currentVersionCode) {
+            return;
+        }
+        SharedPreferences.Editor editor = prefs.edit()
+                .putLong("new_features_captured_curr_version", currentVersionCode);
+        if (!freshInstall && previousLastSeenCode > 0L && previousLastSeenCode < currentVersionCode) {
+            editor.putLong("new_features_prev_version", previousLastSeenCode)
+                    .putLong("new_features_curr_version", currentVersionCode)
+                    .putBoolean("new_features_dismissed", false)
+                    .putBoolean("new_features_completed", false)
+                    .putString("new_features_checked_ids", "")
+                    .putString("new_features_seen_ids", "");
+        } else {
+            editor.putLong("new_features_prev_version", -1L)
+                    .putLong("new_features_curr_version", -1L)
+                    .putBoolean("new_features_dismissed", false)
+                    .putBoolean("new_features_completed", false)
+                    .putString("new_features_checked_ids", "")
+                    .putString("new_features_seen_ids", "");
+        }
+        editor.apply();
+    }
+
+    public static long getNewFeaturesPreviousVersion(Context context) {
+        init(context);
+        return prefs != null ? prefs.getLong("new_features_prev_version", -1L) : -1L;
+    }
+
+    public static long getNewFeaturesCurrentVersion(Context context) {
+        init(context);
+        return prefs != null ? prefs.getLong("new_features_curr_version", -1L) : -1L;
+    }
+
+    public static boolean isNewFeaturesVisible(Context context) {
+        init(context);
+        if (prefs == null) return false;
+        if (prefs.getBoolean("new_features_dismissed", false)
+                || prefs.getBoolean("new_features_completed", false)) {
+            return false;
+        }
+        long prev = prefs.getLong("new_features_prev_version", -1L);
+        long curr = prefs.getLong("new_features_curr_version", -1L);
+        return !NewFeatures.getForRange(prev, curr).isEmpty();
+    }
+
+    public static void markNewFeaturesDismissed(Context context) {
+        init(context);
+        if (prefs != null) {
+            prefs.edit().putBoolean("new_features_dismissed", true).apply();
+        }
+    }
+
+    public static void markNewFeaturesCompleted(Context context) {
+        init(context);
+        if (prefs != null) {
+            prefs.edit().putBoolean("new_features_completed", true).apply();
+        }
+    }
+
+    private static boolean hasIdToken(String key, String id) {
+        if (prefs == null || id == null || id.isEmpty()) return false;
+        String stored = prefs.getString(key, "");
+        return stored != null && stored.contains("|" + id + "|");
+    }
+
+    private static void addIdToken(String key, String id) {
+        if (prefs == null || id == null || id.isEmpty()) return;
+        String stored = prefs.getString(key, "");
+        if (stored == null) stored = "";
+        String token = "|" + id + "|";
+        if (!stored.contains(token)) {
+            String next = stored.isEmpty() ? token : (stored + id + "|");
+            prefs.edit().putString(key, next).apply();
+        }
+    }
+
+    public static boolean isNewFeatureChecked(Context context, String id) {
+        init(context);
+        return hasIdToken("new_features_checked_ids", id);
+    }
+
+    public static void markNewFeatureChecked(Context context, String id) {
+        init(context);
+        addIdToken("new_features_checked_ids", id);
+    }
+
+    public static void markNewFeatureTargetOpened(Context context, NewFeatures.TargetScreen targetScreen) {
+        init(context);
+        if (prefs == null || targetScreen == null || !isNewFeaturesVisible(context)) return;
+        long prev = getNewFeaturesPreviousVersion(context);
+        long curr = getNewFeaturesCurrentVersion(context);
+        List<NewFeatures.FeatureEntry> items = NewFeatures.getForRange(prev, curr);
+        for (NewFeatures.FeatureEntry entry : items) {
+            if (entry.targetScreen == targetScreen) {
+                addIdToken("new_features_checked_ids", entry.id);
+            }
+        }
+    }
+
+    public static boolean isNewFeatureSeen(Context context, String id) {
+        init(context);
+        return hasIdToken("new_features_seen_ids", id);
+    }
+
+    public static void markNewFeatureSeen(Context context, String id) {
+        init(context);
+        addIdToken("new_features_seen_ids", id);
     }
 }

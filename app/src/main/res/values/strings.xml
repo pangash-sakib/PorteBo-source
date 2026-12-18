@@ -731,4 +731,20 @@
     <string name="get_started_step_guardian">Set a Guardian PIN (optional)</string>
     <string name="info_guardian_title">Guardian PIN</string>
     <string name="info_guardian_body">Locks App Tiers, Routines, and Settings with a PIN. Long-press the Porte Bo! logo in the top bar anytime to set up or unlock it.</string>
+    <string name="new_features_title">New in this version</string>
+    <string name="new_features_dismiss_a11y">Dismiss new features</string>
+    <string name="new_feat_eye_comfort_title">Eye Comfort</string>
+    <string name="new_feat_eye_comfort_desc">Softens screen colors for evening study in Settings</string>
+    <string name="new_feat_scheduled_lockdown_title">Scheduled lockdown</string>
+    <string name="new_feat_scheduled_lockdown_desc">Plan multi-day study schedules and Exam Mode</string>
+    <string name="new_feat_doomscroll_cooldown_title">Doomscroll cooldown</string>
+    <string name="new_feat_doomscroll_cooldown_desc">Greylist check-ins pause apps briefly after Yes</string>
+    <string name="new_feat_lockdown_warning_title">5-minute lockdown warning notification</string>
+    <string name="new_feat_lockdown_warning_desc">Notifies you 5 minutes before a routine begins</string>
+    <string name="new_feat_swipe_undo_title">Swipe to delete with Undo</string>
+    <string name="new_feat_swipe_undo_desc">Swipe any routine card to remove it, with Undo</string>
+    <string name="new_feat_privacy_terms_title">Privacy and Terms</string>
+    <string name="new_feat_privacy_terms_desc">See how Porte Bo! keeps all permissions offline</string>
+    <string name="settings_show_getting_started">Show getting started again</string>
+    <string name="settings_show_getting_started_toast">Getting started card will show on Home</string>
 </resources>

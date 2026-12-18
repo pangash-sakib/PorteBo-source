@@ -730,4 +730,20 @@
     <string name="get_started_step_guardian">Guardian PIN সেট করো (ঐচ্ছিক)</string>
     <string name="info_guardian_title">Guardian PIN</string>
     <string name="info_guardian_body">একটি PIN দিয়ে App তালিকা, রুটিন ও Settings লক করে রাখে। সেট বা আনলক করতে যেকোনো সময় ওপরের Porte Bo! লোগোতে লং-প্রেস করো।</string>
+    <string name="new_features_title">এই ভার্সনে নতুন</string>
+    <string name="new_features_dismiss_a11y">নতুন ফিচার কার্ড বন্ধ করো</string>
+    <string name="new_feat_eye_comfort_title">Eye Comfort</string>
+    <string name="new_feat_eye_comfort_desc">রাতের পড়াশোনার জন্য Settings-এ চোখের আরামদায়ক রং</string>
+    <string name="new_feat_scheduled_lockdown_title">Scheduled lockdown</string>
+    <string name="new_feat_scheduled_lockdown_desc">একাধিক দিনের রুটিন ও Exam Mode সেট করো</string>
+    <string name="new_feat_doomscroll_cooldown_title">Doomscroll cooldown</string>
+    <string name="new_feat_doomscroll_cooldown_desc">Greylist চেক-ইনে Yes দিলে অ্যাপ কিছুক্ষণ বিরতি নেয়</string>
+    <string name="new_feat_lockdown_warning_title">৫-মিনিট আগে Lockdown নোটিফিকেশন</string>
+    <string name="new_feat_lockdown_warning_desc">রুটিন শুরুর ৫ মিনিট আগে জানিয়ে দেয়</string>
+    <string name="new_feat_swipe_undo_title">Swipe করে ডিলিট ও Undo</string>
+    <string name="new_feat_swipe_undo_desc">রুটিন কার্ড স্লাইড করে মুছে ফেলো ও Undo করো</string>
+    <string name="new_feat_privacy_terms_title">Privacy ও Terms</string>
+    <string name="new_feat_privacy_terms_desc">Porte Bo! অফলাইনে অনুমতি কীভাবে ব্যবহার করে দেখো</string>
+    <string name="settings_show_getting_started">আবার শুরু করার কার্ড দেখাও</string>
+    <string name="settings_show_getting_started_toast">Home-এ শুরু করার কার্ড আবার দেখাবে</string>
 </resources>

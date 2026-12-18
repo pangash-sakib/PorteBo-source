@@ -85,7 +85,7 @@ public class SettingsFragment extends Fragment {
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
     private MaterialButton allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn;
     private MaterialButton devDebugBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn;
-    private MaterialButton sendFeedbackBtn, privacyPolicyBtn, collapseAboutBtn, checkUpdatesBtn;
+    private MaterialButton sendFeedbackBtn, privacyPolicyBtn, collapseAboutBtn, checkUpdatesBtn, showGettingStartedBtn;
     private ScrollView lastCrashScroll;
     private TextView settingsTitle, settingsSubtitle, themeDesc, langDesc;
     private TextView appColorTitle, appColorDesc, permTitle, permDesc, permLockedBadge, mutePermLabel;
@@ -134,7 +134,7 @@ public class SettingsFragment extends Fragment {
                 eyeComfortBtn, themeToggle, englishBtn, banglaBtn, chooseColorBtn,
                 allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn,
                 devDebugBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn,
-                collapseAboutBtn, sendFeedbackBtn, privacyPolicyBtn, checkUpdatesBtn, versionPill, footerInstagram
+                collapseAboutBtn, sendFeedbackBtn, privacyPolicyBtn, checkUpdatesBtn, showGettingStartedBtn, versionPill, footerInstagram
         );
         applyBrandingAndCopy();
         refreshPermissionStatus();
@@ -231,6 +231,7 @@ public class SettingsFragment extends Fragment {
         privacyPolicyBtn = v.findViewById(R.id.btnPrivacyPolicy);
         collapseAboutBtn = v.findViewById(R.id.btnCollapseAbout);
         checkUpdatesBtn = v.findViewById(R.id.btnCheckUpdates);
+        showGettingStartedBtn = v.findViewById(R.id.btnShowGettingStarted);
         footerInstagram = v.findViewById(R.id.tvFooterInstagram);
     }
 
@@ -541,6 +542,13 @@ public class SettingsFragment extends Fragment {
         if (privacyPolicyBtn != null) {
             privacyPolicyBtn.setOnClickListener(v -> openPrivacyActivity());
         }
+        if (showGettingStartedBtn != null) {
+            showGettingStartedBtn.setOnClickListener(v -> {
+                PrefsManager.resetGettingStarted(requireContext());
+                AnimUtils.showButtonSuccess(showGettingStartedBtn, 0);
+                AppToast.success(getView(), getString(R.string.settings_show_getting_started_toast));
+            });
+        }
     }
 
     private void openPrivacyActivity() {
@@ -614,6 +622,9 @@ public class SettingsFragment extends Fragment {
         }
         ThemePaletteManager.applyNeutralOutline(collapseAboutBtn, 12);
         ThemePaletteManager.applyAccentBackground(checkUpdatesBtn, 14);
+        if (showGettingStartedBtn != null) {
+            ThemePaletteManager.applyNeutralOutline(showGettingStartedBtn, 14);
+        }
         ThemePaletteManager.applyAccentText(versionPill, footerInstagram);
 
         settingsTitle.setText(R.string.settings_title);
@@ -687,6 +698,9 @@ public class SettingsFragment extends Fragment {
         }
         collapseAboutBtn.setText(R.string.btn_collapse);
         checkUpdatesBtn.setText(R.string.settings_btn_check_updates);
+        if (showGettingStartedBtn != null) {
+            showGettingStartedBtn.setText(R.string.settings_show_getting_started);
+        }
 
         updateEyeComfortButton();
         updateLanguageButtons();

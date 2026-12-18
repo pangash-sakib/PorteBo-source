@@ -15,8 +15,10 @@ import android.transition.TransitionSet;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -56,6 +58,7 @@ public class HomeFragment extends Fragment {
     private static final int STEP_BIT_ROUTINE = 1 << 1;
     private static final int STEP_BIT_GUARDIAN = 1 << 2;
     private static final long GET_STARTED_DONE_HOLD_MS = 2000L;
+    private static final long NEW_FEATURES_DONE_HOLD_MS = 1200L;
 
     private RecyclerView rvApps, rvGrey;
     private HomeAppAdapter home;
@@ -64,15 +67,46 @@ public class HomeFragment extends Fragment {
     private TextView appsHeader, goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
     private TextView getStartedTitle, getStartedProgress, getStartedAllSet;
     private TextView stepTiersLabel, stepRoutineLabel, stepGuardianLabel;
-    private ImageButton greyInfoBtn, getStartedDismissBtn, stepGuardianInfoBtn;
+    private TextView newFeaturesTitle, newFeaturesProgress;
+    private ImageButton greyInfoBtn, getStartedDismissBtn, stepGuardianInfoBtn, newFeaturesDismissBtn;
     private ViewGroup layoutHomeContent;
-    private View badge, cardGetStarted, cardStatus, cardStopTest;
+    private LinearLayout newFeaturesRowsContainer;
+    private View badge, cardGetStarted, cardNewFeatures, cardStatus, cardStopTest;
     private View circleStepTiers, circleStepRoutine, circleStepGuardian;
     private SuccessTickView tickStepTiers, tickStepRoutine, tickStepGuardian;
     private MaterialButton toggleLockdown, seeMore, previewStopButton;
     private MaterialButton stepTiersOpenBtn, stepRoutineOpenBtn, stepGuardianOpenBtn;
+    private final List<NewFeatureRowHolder> newFeatureRows = new ArrayList<>();
+    private long renderedNewFeaturesPrev = -1L;
+    private long renderedNewFeaturesCurr = -1L;
     private boolean gettingStartedCompleteScheduled = false;
+    private boolean newFeaturesCompleteScheduled = false;
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+
+    private static final class NewFeatureRowHolder {
+        final NewFeatures.FeatureEntry entry;
+        final View circleView;
+        final SuccessTickView tickView;
+        final TextView titleView;
+        final TextView descView;
+        final MaterialButton openBtn;
+
+        NewFeatureRowHolder(
+                NewFeatures.FeatureEntry entry,
+                View circleView,
+                SuccessTickView tickView,
+                TextView titleView,
+                TextView descView,
+                MaterialButton openBtn
+        ) {
+            this.entry = entry;
+            this.circleView = circleView;
+            this.tickView = tickView;
+            this.titleView = titleView;
+            this.descView = descView;
+            this.openBtn = openBtn;
+        }
+    }
 
     private boolean expanded, greyExpanded, cardEntranceDone, firstDrawLogged;
     private long lastNextUpdate;
@@ -87,7 +121,13 @@ public class HomeFragment extends Fragment {
         gettingStartedCompleteScheduled = false;
         if (!isAdded() || getView() == null || cardGetStarted == null) return;
         PrefsManager.markGettingStartedCompleted(requireContext());
-        collapseGettingStartedCard();
+        collapseHomeCard(cardGetStarted);
+    };
+    private final Runnable completeNewFeaturesRunnable = () -> {
+        newFeaturesCompleteScheduled = false;
+        if (!isAdded() || getView() == null || cardNewFeatures == null) return;
+        PrefsManager.markNewFeaturesCompleted(requireContext());
+        collapseHomeCard(cardNewFeatures);
     };
     private final Runnable refreshRoutineRunnable = () -> {
         if (!isAdded() || getView() == null) return;
@@ -149,10 +189,19 @@ public class HomeFragment extends Fragment {
         stepGuardianLabel = r.findViewById(R.id.tvStepGuardian);
         stepGuardianInfoBtn = r.findViewById(R.id.btnStepGuardianInfo);
         stepGuardianOpenBtn = r.findViewById(R.id.btnStepGuardianOpen);
+        cardNewFeatures = r.findViewById(R.id.cardNewFeatures);
+        newFeaturesTitle = r.findViewById(R.id.tvNewFeaturesTitle);
+        newFeaturesProgress = r.findViewById(R.id.tvNewFeaturesProgress);
+        newFeaturesDismissBtn = r.findViewById(R.id.btnNewFeaturesDismiss);
+        newFeaturesRowsContainer = r.findViewById(R.id.layoutNewFeaturesRows);
         cardStatus = r.findViewById(R.id.cardHomeStatus);
         cardStopTest = r.findViewById(R.id.cardHomeStopTest);
         cardEntranceDone = false;
         gettingStartedCompleteScheduled = false;
+        newFeaturesCompleteScheduled = false;
+        renderedNewFeaturesPrev = -1L;
+        renderedNewFeaturesCurr = -1L;
+        newFeatureRows.clear();
         rvApps = r.findViewById(R.id.rvHomeApps);
         rvGrey = r.findViewById(R.id.rvGreylistTrackers);
         status = r.findViewById(R.id.tvLockdownStatus);
@@ -207,8 +256,15 @@ public class HomeFragment extends Fragment {
             getStartedDismissBtn.setOnClickListener(v -> {
                 cancelGettingStartedComplete();
                 PrefsManager.markGettingStartedDismissed(requireContext());
-                collapseGettingStartedCard();
+                collapseHomeCard(cardGetStarted);
                 AppToast.info(getView(), getString(R.string.get_started_dismissed_toast));
+            });
+        }
+        if (newFeaturesDismissBtn != null) {
+            newFeaturesDismissBtn.setOnClickListener(v -> {
+                cancelNewFeaturesComplete();
+                PrefsManager.markNewFeaturesDismissed(requireContext());
+                collapseHomeCard(cardNewFeatures);
             });
         }
         if (stepTiersOpenBtn != null) {
@@ -239,7 +295,8 @@ public class HomeFragment extends Fragment {
         }
         AnimUtils.attachPress(
                 toggleLockdown, previewStopButton, goToTiers, seeMore, greySeeMore, greyInfoBtn,
-                getStartedDismissBtn, stepTiersOpenBtn, stepRoutineOpenBtn, stepGuardianOpenBtn, stepGuardianInfoBtn
+                getStartedDismissBtn, stepTiersOpenBtn, stepRoutineOpenBtn, stepGuardianOpenBtn,
+                stepGuardianInfoBtn, newFeaturesDismissBtn
         );
 
         rvApps.setLayoutManager(new GridLayoutManager(requireContext(), 4));
@@ -254,6 +311,7 @@ public class HomeFragment extends Fragment {
 
         applyBrandingAndCopy();
         refreshGettingStartedCard(false);
+        refreshNewFeaturesCard(false);
         DebugLog.add("Perf: HomeFragment.onCreateView " + (SystemClock.elapsedRealtime() - t0) + "ms");
         return r;
     }
@@ -301,6 +359,13 @@ public class HomeFragment extends Fragment {
         if (stepTiersOpenBtn != null) stepTiersOpenBtn.setText(R.string.get_started_open);
         if (stepRoutineOpenBtn != null) stepRoutineOpenBtn.setText(R.string.get_started_open);
         if (stepGuardianOpenBtn != null) stepGuardianOpenBtn.setText(R.string.get_started_open);
+        if (newFeaturesTitle != null) newFeaturesTitle.setText(R.string.new_features_title);
+        for (NewFeatureRowHolder holder : newFeatureRows) {
+            ThemePaletteManager.applyAccentOutline(holder.openBtn, 1, 10);
+            holder.titleView.setText(holder.entry.titleRes);
+            holder.descView.setText(holder.entry.descRes);
+            holder.openBtn.setText(R.string.get_started_open);
+        }
 
         appsHeader.setText(R.string.home_installed_apps);
         goToTiers.setText(R.string.btn_edit_tiers);
@@ -316,8 +381,13 @@ public class HomeFragment extends Fragment {
         handler.removeCallbacks(completeGettingStartedRunnable);
     }
 
-    private void collapseGettingStartedCard() {
-        if (cardGetStarted == null || cardGetStarted.getVisibility() == View.GONE) return;
+    private void cancelNewFeaturesComplete() {
+        newFeaturesCompleteScheduled = false;
+        handler.removeCallbacks(completeNewFeaturesRunnable);
+    }
+
+    private void collapseHomeCard(@Nullable View cardView) {
+        if (cardView == null || cardView.getVisibility() == View.GONE) return;
         Context ctx = getContext();
         if (ctx != null && AnimUtils.areAnimationsEnabled(ctx)
                 && layoutHomeContent != null && layoutHomeContent.isLaidOut()) {
@@ -330,7 +400,156 @@ public class HomeFragment extends Fragment {
                     .setInterpolator(AnimUtils.FAST_OUT_SLOW_IN);
             TransitionManager.beginDelayedTransition(layoutHomeContent, transition);
         }
-        cardGetStarted.setVisibility(View.GONE);
+        cardView.setVisibility(View.GONE);
+    }
+
+    private void refreshNewFeaturesCard(boolean allowAnimations) {
+        if (!isAdded() || cardNewFeatures == null || newFeaturesRowsContainer == null) return;
+        Context ctx = requireContext();
+        if (!PrefsManager.isNewFeaturesVisible(ctx)) {
+            cancelNewFeaturesComplete();
+            cardNewFeatures.setVisibility(View.GONE);
+            return;
+        }
+        long prev = PrefsManager.getNewFeaturesPreviousVersion(ctx);
+        long curr = PrefsManager.getNewFeaturesCurrentVersion(ctx);
+        List<NewFeatures.FeatureEntry> items = NewFeatures.getForRange(prev, curr);
+        if (items.isEmpty()) {
+            cancelNewFeaturesComplete();
+            cardNewFeatures.setVisibility(View.GONE);
+            return;
+        }
+        cardNewFeatures.setVisibility(View.VISIBLE);
+
+        if (renderedNewFeaturesPrev != prev || renderedNewFeaturesCurr != curr || newFeatureRows.isEmpty()) {
+            renderedNewFeaturesPrev = prev;
+            renderedNewFeaturesCurr = curr;
+            newFeatureRows.clear();
+            newFeaturesRowsContainer.removeAllViews();
+            LayoutInflater inflater = LayoutInflater.from(ctx);
+            for (NewFeatures.FeatureEntry entry : items) {
+                View row = inflater.inflate(R.layout.item_new_feature_row, newFeaturesRowsContainer, false);
+                View circleView = row.findViewById(R.id.circleNewFeature);
+                SuccessTickView tickView = row.findViewById(R.id.tickNewFeature);
+                TextView titleView = row.findViewById(R.id.tvNewFeatureTitle);
+                TextView descView = row.findViewById(R.id.tvNewFeatureDesc);
+                MaterialButton openBtn = row.findViewById(R.id.btnNewFeatureOpen);
+
+                titleView.setText(entry.titleRes);
+                descView.setText(entry.descRes);
+                openBtn.setText(R.string.get_started_open);
+                ThemePaletteManager.applyAccentOutline(openBtn, 1, 10);
+                AnimUtils.attachPress(openBtn);
+                openBtn.setOnClickListener(v -> onOpenNewFeatureTarget(entry));
+
+                newFeaturesRowsContainer.addView(row);
+                newFeatureRows.add(new NewFeatureRowHolder(entry, circleView, tickView, titleView, descView, openBtn));
+            }
+        }
+
+        int checkedCount = 0;
+        for (NewFeatureRowHolder holder : newFeatureRows) {
+            boolean checked = PrefsManager.isNewFeatureChecked(ctx, holder.entry.id);
+            if (checked) {
+                checkedCount++;
+                holder.circleView.setVisibility(View.GONE);
+                holder.tickView.setVisibility(View.VISIBLE);
+                boolean newlyChecked = !PrefsManager.isNewFeatureSeen(ctx, holder.entry.id);
+                if (newlyChecked) {
+                    PrefsManager.markNewFeatureSeen(ctx, holder.entry.id);
+                    if (allowAnimations && AnimUtils.areAnimationsEnabled(ctx)) {
+                        if (holder.tickView.isAttachedToWindow()) {
+                            holder.tickView.play();
+                        } else {
+                            holder.tickView.post(holder.tickView::play);
+                        }
+                    } else {
+                        holder.tickView.showCompleted();
+                    }
+                } else {
+                    holder.tickView.showCompleted();
+                }
+                holder.titleView.setAlpha(0.65f);
+                holder.descView.setAlpha(0.65f);
+                holder.openBtn.setVisibility(View.GONE);
+            } else {
+                holder.circleView.setVisibility(View.VISIBLE);
+                holder.tickView.reset();
+                holder.tickView.setVisibility(View.GONE);
+                holder.titleView.setAlpha(1f);
+                holder.descView.setAlpha(1f);
+                holder.openBtn.setVisibility(View.VISIBLE);
+            }
+        }
+
+        int total = newFeatureRows.size();
+        String progressText = getString(
+                R.string.get_started_progress,
+                BengaliDateFormat.digits(ctx, String.valueOf(checkedCount)),
+                BengaliDateFormat.digits(ctx, String.valueOf(total))
+        );
+        if (newFeaturesProgress != null) {
+            if (allowAnimations) {
+                AnimUtils.setTextSmooth(newFeaturesProgress, progressText);
+            } else {
+                newFeaturesProgress.setText(progressText);
+            }
+        }
+
+        if (checkedCount >= total) {
+            if (!AnimUtils.areAnimationsEnabled(ctx)) {
+                cancelNewFeaturesComplete();
+                PrefsManager.markNewFeaturesCompleted(ctx);
+                cardNewFeatures.setVisibility(View.GONE);
+            } else if (!newFeaturesCompleteScheduled) {
+                newFeaturesCompleteScheduled = true;
+                handler.removeCallbacks(completeNewFeaturesRunnable);
+                handler.postDelayed(completeNewFeaturesRunnable, NEW_FEATURES_DONE_HOLD_MS);
+            }
+        } else {
+            cancelNewFeaturesComplete();
+        }
+    }
+
+    private void onOpenNewFeatureTarget(NewFeatures.FeatureEntry entry) {
+        if (!isAdded() || entry == null) return;
+        Context ctx = requireContext();
+        switch (entry.targetScreen) {
+            case HOME:
+                PrefsManager.markNewFeatureChecked(ctx, entry.id);
+                refreshNewFeaturesCard(true);
+                scrollHomeToGreylist();
+                break;
+            case ROUTINE:
+                if (getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).switchFragment(2);
+                }
+                break;
+            case SETTINGS:
+                if (getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).switchFragment(3);
+                }
+                break;
+        }
+    }
+
+    private void scrollHomeToGreylist() {
+        View root = getView();
+        if (!(root instanceof NestedScrollView) || greyTitle == null) return;
+        NestedScrollView scroll = (NestedScrollView) root;
+        int y = 0;
+        View current = greyTitle;
+        while (current != null && current != scroll) {
+            y += current.getTop();
+            ViewParent p = current.getParent();
+            current = p instanceof View ? (View) p : null;
+        }
+        int targetY = Math.max(0, y - ThemePaletteManager.dpToPx(requireContext(), 16));
+        if (AnimUtils.areAnimationsEnabled(requireContext())) {
+            scroll.smoothScrollTo(0, targetY);
+        } else {
+            scroll.scrollTo(0, targetY);
+        }
     }
 
     private void refreshGettingStartedCard(boolean allowAnimations) {
@@ -578,12 +797,16 @@ public class HomeFragment extends Fragment {
     private void playCardEntranceOnce() {
         if (cardEntranceDone || !isAdded()) return;
         cardEntranceDone = true;
+        int delay = 0;
         if (cardGetStarted != null && cardGetStarted.getVisibility() == View.VISIBLE) {
-            AnimUtils.cardEntrance(cardGetStarted, 0);
-            AnimUtils.cardEntrance(cardStatus, 40);
-        } else {
-            AnimUtils.cardEntrance(cardStatus, 0);
+            AnimUtils.cardEntrance(cardGetStarted, delay);
+            delay += 40;
         }
+        if (cardNewFeatures != null && cardNewFeatures.getVisibility() == View.VISIBLE) {
+            AnimUtils.cardEntrance(cardNewFeatures, delay);
+            delay += 40;
+        }
+        AnimUtils.cardEntrance(cardStatus, delay);
         if (scrollRevealHelper != null) {
             scrollRevealHelper.whenFirstLayoutReady(() -> {
                 if (isAdded() && scrollRevealHelper != null && scrollRevealHelper.isRevealed(cardStopTest)) {
@@ -601,6 +824,7 @@ public class HomeFragment extends Fragment {
         if (!hidden && isAdded() && getView() != null) {
             lastNextUpdate = 0L;
             refreshGettingStartedCard(true);
+            refreshNewFeaturesCard(true);
             refreshApps();
             updateStatus();
             playCardEntranceOnce();
@@ -609,6 +833,7 @@ public class HomeFragment extends Fragment {
         } else if (hidden) {
             InfoPopover.dismiss();
             cancelGettingStartedComplete();
+            cancelNewFeaturesComplete();
             handler.removeCallbacks(refreshTick);
         }
     }
@@ -631,6 +856,7 @@ public class HomeFragment extends Fragment {
         }
         applyBrandingAndCopy();
         refreshAccess();
+        refreshNewFeaturesCard(true);
         lastNextUpdate = 0L;
         refreshApps();
         updateStatus();
@@ -645,6 +871,7 @@ public class HomeFragment extends Fragment {
         handler.removeCallbacks(refreshRoutineRunnable);
         handler.removeCallbacks(refreshTiersRunnable);
         cancelGettingStartedComplete();
+        cancelNewFeaturesComplete();
         if (routinePrefs != null) {
             routinePrefs.unregisterOnSharedPreferenceChangeListener(routinePrefsListener);
         }
@@ -658,6 +885,7 @@ public class HomeFragment extends Fragment {
     public void onDestroyView() {
         InfoPopover.dismiss();
         cancelGettingStartedComplete();
+        cancelNewFeaturesComplete();
         if (scrollRevealHelper != null) {
             scrollRevealHelper.unregister();
             scrollRevealHelper = null;

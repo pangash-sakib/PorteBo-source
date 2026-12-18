@@ -153,7 +153,11 @@ public class MainActivity extends PaletteActivity {
                 + (recreateTriggeredElapsedMs > 0L ? " sinceRecreate=" + (onCreateStartMs - recreateTriggeredElapsedMs) + "ms" : ""));
 
         PrefsManager.init(this);
-        PrefsManager.initOnboardingBaseline(this, isFreshInstall());
+        boolean freshInstall = isFreshInstall();
+        long currentVersionCode = UpdateManager.getInstalledVersionCode(this);
+        long previousLastSeenCode = PrefsManager.getLastSeenVersionCode(this);
+        PrefsManager.initOnboardingBaseline(this, freshInstall);
+        PrefsManager.captureUpdateForNewFeatures(this, previousLastSeenCode, currentVersionCode, freshInstall);
         AppCompatDelegate.setDefaultNightMode(
                 PrefsManager.isDarkMode()
                         ? AppCompatDelegate.MODE_NIGHT_YES
@@ -1333,6 +1337,11 @@ public class MainActivity extends PaletteActivity {
         }
         transaction.commitNow();
         currentTab = index;
+        if (index == 2) {
+            PrefsManager.markNewFeatureTargetOpened(this, NewFeatures.TargetScreen.ROUTINE);
+        } else if (index == 3) {
+            PrefsManager.markNewFeatureTargetOpened(this, NewFeatures.TargetScreen.SETTINGS);
+        }
         if (index != 0) {
             homeBellSwungThisShow = false;
         }
