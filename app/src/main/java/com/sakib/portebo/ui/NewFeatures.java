@@ -11,6 +11,26 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+/**
+ * Registry of features highlighted in the Home "New in this version" checklist card after an update.
+ *
+ * How to add a new entry:
+ * 1. Pick a unique, stable {@code id} (snake_case, e.g. {@code "focus_timer"}). Never reuse or rename
+ *    an id that has already shipped, because seen/checked state is persisted by id.
+ * 2. Set {@code introducedIn} to the {@code versionCode} (from {@code app/build.gradle}) of the
+ *    release where the feature first ships. An entry is shown only when the user updates from a
+ *    version below {@code introducedIn} to a version at or above it.
+ * 3. Add matching English and Bengali strings in {@code res/values/strings.xml} and
+ *    {@code res/values-bn/strings.xml} for {@code titleRes} and {@code descRes}.
+ * 4. Choose {@code targetScreen} ({@code HOME}, {@code ROUTINE}, or {@code SETTINGS}) so the row's
+ *    "Open" button navigates to the right place.
+ * 5. Optional state check: pass a {@link ChecklistItem.DoneCheck} as the 6th constructor argument
+ *    (e.g. {@code PrefsManager::hasUsedEyeComfort}) to mark the item done based on real app state.
+ *    If omitted ({@code null}), the item ticks automatically when the user opens its target screen.
+ *
+ * If an update range contains no entries here, Home shows the compact dismissible "Updated to vX"
+ * card instead, linking to {@link NotificationsActivity} once per version.
+ */
 public final class NewFeatures {
     public enum TargetScreen {
         HOME,

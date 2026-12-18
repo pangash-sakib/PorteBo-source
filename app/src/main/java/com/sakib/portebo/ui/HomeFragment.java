@@ -3,11 +3,16 @@ package com.sakib.portebo.ui;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.transition.ChangeBounds;
+import android.transition.Fade;
+import android.transition.TransitionManager;
+import android.transition.TransitionSet;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,6 +37,7 @@ import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.ui.adapter.GreylistMonitorAdapter;
 import com.sakib.portebo.ui.adapter.HomeAppAdapter;
+import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.AppToast;
 import com.sakib.portebo.util.BengaliDateFormat;
@@ -62,10 +68,12 @@ public class HomeFragment extends Fragment {
     private GreylistMonitorAdapter grey;
     private TextView status, diagnostic, nextLockdown;
     private TextView appsHeader, goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
-    private ImageButton greyInfoBtn;
+    private TextView updatedNoticeTitle;
+    private ImageButton greyInfoBtn, updatedNoticeDismissBtn;
     private ChecklistCard cardHomeChecklist;
+    private View cardUpdatedNotice;
     private View badge, cardStatus, cardStopTest;
-    private MaterialButton toggleLockdown, seeMore, previewStopButton;
+    private MaterialButton toggleLockdown, seeMore, previewStopButton, updatedSeeWhatsNewBtn;
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
 
     private boolean expanded, greyExpanded, cardEntranceDone, firstDrawLogged;
@@ -119,6 +127,10 @@ public class HomeFragment extends Fragment {
         firstDrawLogged = false;
         View r = inflater.inflate(R.layout.fragment_home, container, false);
         cardHomeChecklist = r.findViewById(R.id.cardHomeChecklist);
+        cardUpdatedNotice = r.findViewById(R.id.cardUpdatedNotice);
+        updatedNoticeTitle = r.findViewById(R.id.tvUpdatedNoticeTitle);
+        updatedNoticeDismissBtn = r.findViewById(R.id.btnUpdatedNoticeDismiss);
+        updatedSeeWhatsNewBtn = r.findViewById(R.id.btnUpdatedSeeWhatsNew);
         cardStatus = r.findViewById(R.id.cardHomeStatus);
         cardStopTest = r.findViewById(R.id.cardHomeStopTest);
         cardEntranceDone = false;
@@ -172,7 +184,32 @@ public class HomeFragment extends Fragment {
                     InfoPopover.show(greyInfoBtn, R.string.info_greylist_title, R.string.info_greylist_body)
             );
         }
-        AnimUtils.attachPress(toggleLockdown, previewStopButton, goToTiers, seeMore, greySeeMore, greyInfoBtn);
+        if (updatedNoticeDismissBtn != null) {
+            updatedNoticeDismissBtn.setOnClickListener(v -> {
+                if (!isAdded()) return;
+                PrefsManager.markUpdatedNoticeDismissed(requireContext());
+                collapseUpdatedNoticeCard();
+            });
+        }
+        if (updatedSeeWhatsNewBtn != null) {
+            updatedSeeWhatsNewBtn.setOnClickListener(v -> {
+                if (!isAdded()) return;
+                PrefsManager.markUpdatedNoticeDismissed(requireContext());
+                collapseUpdatedNoticeCard();
+                startActivity(new Intent(requireContext(), NotificationsActivity.class));
+                if (!AnimUtils.areAnimationsEnabled(requireContext()) && getActivity() != null) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        getActivity().overrideActivityTransition(MainActivity.OVERRIDE_TRANSITION_OPEN, 0, 0);
+                    } else {
+                        getActivity().overridePendingTransition(0, 0);
+                    }
+                }
+            });
+        }
+        AnimUtils.attachPress(
+                toggleLockdown, previewStopButton, goToTiers, seeMore, greySeeMore, greyInfoBtn,
+                updatedNoticeDismissBtn, updatedSeeWhatsNewBtn
+        );
 
         rvApps.setLayoutManager(new GridLayoutManager(requireContext(), 4));
         rvApps.setItemAnimator(null);
@@ -221,7 +258,14 @@ public class HomeFragment extends Fragment {
         ThemePaletteManager.applyAccentBackground(badge, 12);
         ThemePaletteManager.applyAccentText(goToTiers, greySeeMore);
         ThemePaletteManager.applyNeutralOutline(seeMore, 14);
+        ThemePaletteManager.applyAccentOutline(updatedSeeWhatsNewBtn, 1, 10);
 
+        if (updatedNoticeTitle != null && isAdded()) {
+            updatedNoticeTitle.setText(formatUpdatedNoticeTitle(requireContext()));
+        }
+        if (updatedSeeWhatsNewBtn != null) {
+            updatedSeeWhatsNewBtn.setText(R.string.updated_notice_see_whats_new);
+        }
         appsHeader.setText(R.string.home_installed_apps);
         goToTiers.setText(R.string.btn_edit_tiers);
         stopTitle.setText(R.string.home_stop_screen_test_title);
@@ -236,16 +280,62 @@ public class HomeFragment extends Fragment {
         Context ctx = requireContext();
 
         if (PrefsManager.isGettingStartedVisible(ctx)) {
+            if (cardUpdatedNotice != null) cardUpdatedNotice.setVisibility(View.GONE);
             bindGettingStartedChecklist(ctx, allowAnimations);
             return;
         }
 
         if (PrefsManager.isNewFeaturesVisible(ctx)) {
+            if (cardUpdatedNotice != null) cardUpdatedNotice.setVisibility(View.GONE);
             bindNewFeaturesChecklist(ctx, allowAnimations);
             return;
         }
 
         cardHomeChecklist.hide();
+        if (cardUpdatedNotice != null) {
+            if (PrefsManager.isUpdatedNoticeVisible(ctx)) {
+                if (updatedNoticeTitle != null) {
+                    updatedNoticeTitle.setText(formatUpdatedNoticeTitle(ctx));
+                }
+                if (updatedSeeWhatsNewBtn != null) {
+                    updatedSeeWhatsNewBtn.setText(R.string.updated_notice_see_whats_new);
+                    ThemePaletteManager.applyAccentOutline(updatedSeeWhatsNewBtn, 1, 10);
+                }
+                cardUpdatedNotice.setVisibility(View.VISIBLE);
+            } else {
+                cardUpdatedNotice.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private String formatUpdatedNoticeTitle(@NonNull Context ctx) {
+        String rawVersion = UpdateManager.getCurrentVersionName(ctx);
+        String cleanVersion = rawVersion == null ? "" : rawVersion.trim().replaceFirst("^[vV]", "");
+        if (cleanVersion.isEmpty()) {
+            cleanVersion = "1.0";
+        }
+        return ctx.getString(R.string.updated_notice_title, BengaliDateFormat.digits(ctx, cleanVersion));
+    }
+
+    private void collapseUpdatedNoticeCard() {
+        if (cardUpdatedNotice == null || cardUpdatedNotice.getVisibility() == View.GONE) return;
+        Context ctx = getContext();
+        ViewParent parent = cardUpdatedNotice.getParent();
+        if (ctx != null
+                && AnimUtils.areAnimationsEnabled(ctx)
+                && parent instanceof ViewGroup
+                && ((ViewGroup) parent).isLaidOut()) {
+            ViewGroup container = (ViewGroup) parent;
+            TransitionManager.endTransitions(container);
+            TransitionSet transition = new TransitionSet()
+                    .setOrdering(TransitionSet.ORDERING_TOGETHER)
+                    .addTransition(new Fade(Fade.OUT))
+                    .addTransition(new ChangeBounds())
+                    .setDuration(260L)
+                    .setInterpolator(AnimUtils.FAST_OUT_SLOW_IN);
+            TransitionManager.beginDelayedTransition(container, transition);
+        }
+        cardUpdatedNotice.setVisibility(View.GONE);
     }
 
     private void bindGettingStartedChecklist(@NonNull Context ctx, boolean allowAnimations) {
@@ -385,10 +475,11 @@ public class HomeFragment extends Fragment {
         cardHomeChecklist.collapse(() -> {
             if (!isAdded() || getView() == null) return;
             refreshChecklistCard(true);
-            if (cardHomeChecklist != null
-                    && cardHomeChecklist.getVisibility() == View.VISIBLE
-                    && AnimUtils.areAnimationsEnabled(requireContext())) {
+            if (!AnimUtils.areAnimationsEnabled(requireContext())) return;
+            if (cardHomeChecklist != null && cardHomeChecklist.getVisibility() == View.VISIBLE) {
                 AnimUtils.cardEntrance(cardHomeChecklist, 0);
+            } else if (cardUpdatedNotice != null && cardUpdatedNotice.getVisibility() == View.VISIBLE) {
+                AnimUtils.cardEntrance(cardUpdatedNotice, 0);
             }
         });
     }
@@ -594,6 +685,9 @@ public class HomeFragment extends Fragment {
         int delay = 0;
         if (cardHomeChecklist != null && cardHomeChecklist.getVisibility() == View.VISIBLE) {
             AnimUtils.cardEntrance(cardHomeChecklist, delay);
+            delay += 40;
+        } else if (cardUpdatedNotice != null && cardUpdatedNotice.getVisibility() == View.VISIBLE) {
+            AnimUtils.cardEntrance(cardUpdatedNotice, delay);
             delay += 40;
         }
         AnimUtils.cardEntrance(cardStatus, delay);

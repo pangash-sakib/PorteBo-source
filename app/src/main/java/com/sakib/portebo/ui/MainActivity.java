@@ -32,7 +32,6 @@ import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -103,7 +102,6 @@ public class MainActivity extends PaletteActivity {
     private boolean startupModalsChecked = false;
     private AlertDialog restrictedSettingsDialog;
     private AlertDialog pendingInstallDialog;
-    private AlertDialog whatsNewDialog;
     private AlertDialog tiersReminderDialog;
     private AlertDialog setupCompleteDialog;
     private boolean checkingSetupComplete = false;
@@ -158,6 +156,9 @@ public class MainActivity extends PaletteActivity {
         long previousLastSeenCode = PrefsManager.getLastSeenVersionCode(this);
         PrefsManager.initOnboardingBaseline(this, freshInstall);
         PrefsManager.captureUpdateForNewFeatures(this, previousLastSeenCode, currentVersionCode, freshInstall);
+        if (previousLastSeenCode < 0L || currentVersionCode > previousLastSeenCode) {
+            PrefsManager.setLastSeenVersionCode(this, currentVersionCode);
+        }
         AppCompatDelegate.setDefaultNightMode(
                 PrefsManager.isDarkMode()
                         ? AppCompatDelegate.MODE_NIGHT_YES
@@ -580,7 +581,6 @@ public class MainActivity extends PaletteActivity {
     private boolean isAnyStartupDialogShowing() {
         return (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing())
                 || (pendingInstallDialog != null && pendingInstallDialog.isShowing())
-                || (whatsNewDialog != null && whatsNewDialog.isShowing())
                 || (tiersReminderDialog != null && tiersReminderDialog.isShowing())
                 || (setupCompleteDialog != null && setupCompleteDialog.isShowing());
     }
@@ -594,9 +594,6 @@ public class MainActivity extends PaletteActivity {
             return;
         }
         startupModalsChecked = true;
-        if (maybeShowWhatsNewModal()) {
-            return;
-        }
         if (!PrefsManager.isSetupCompleteShown(this)) {
             maybeCheckSetupCompleteDialog(true);
             return;
@@ -611,138 +608,6 @@ public class MainActivity extends PaletteActivity {
         } catch (Exception ignored) {
             return true;
         }
-    }
-
-    private boolean maybeShowWhatsNewModal() {
-        long currentCode = UpdateManager.getInstalledVersionCode(this);
-        long lastSeenCode = PrefsManager.getLastSeenVersionCode(this);
-        if (lastSeenCode < 0L) {
-            PrefsManager.setLastSeenVersionCode(this, currentCode);
-            if (isFreshInstall()) {
-                return false;
-            }
-        } else if (currentCode <= lastSeenCode) {
-            return false;
-        } else {
-            PrefsManager.setLastSeenVersionCode(this, currentCode);
-        }
-
-        String rawVersion = UpdateManager.getCurrentVersionName(this);
-        String cleanVersion = rawVersion == null ? "" : rawVersion.trim().replaceFirst("^[vV]", "");
-        if (cleanVersion.isEmpty()) {
-            cleanVersion = "1.0";
-        }
-        String notes = MessageManager.getReleaseNotesForVersion(this, cleanVersion);
-        showWhatsNewDialog(cleanVersion, notes);
-        return true;
-    }
-
-    private void showWhatsNewDialog(String cleanVersion, String notes) {
-        if (isFinishing() || isDestroyed() || isAnyStartupDialogShowing()) {
-            return;
-        }
-
-        int pad = ThemePaletteManager.dpToPx(this, 20);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad);
-
-        TextView title = new TextView(this);
-        title.setText(getString(R.string.whats_new_title, BengaliDateFormat.digits(this, cleanVersion)));
-        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        title.setTextSize(18f);
-        title.setTypeface(null, Typeface.BOLD);
-        root.addView(title);
-
-        final int maxNotesHeightPx = ThemePaletteManager.dpToPx(this, 240);
-        ScrollView notesScroll = new ScrollView(this) {
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                int maxSpec = View.MeasureSpec.makeMeasureSpec(maxNotesHeightPx, View.MeasureSpec.AT_MOST);
-                super.onMeasure(widthMeasureSpec, maxSpec);
-            }
-        };
-        notesScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        scrollLp.topMargin = ThemePaletteManager.dpToPx(this, 10);
-
-        TextView message = new TextView(this);
-        String bodyText = (notes == null || notes.trim().isEmpty())
-                ? getString(R.string.whats_new_generic_body)
-                : notes.trim();
-        message.setText(bodyText);
-        message.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        message.setTextSize(13f);
-        message.setLineSpacing(0f, 1.25f);
-        notesScroll.addView(message, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
-        root.addView(notesScroll, scrollLp);
-
-        MaterialButton gotItBtn = new MaterialButton(this);
-        gotItBtn.setAllCaps(false);
-        gotItBtn.setText(R.string.whats_new_btn_got_it);
-        gotItBtn.setTextColor(Color.WHITE);
-        ThemePaletteManager.applyAccentBackground(gotItBtn, 14);
-        LinearLayout.LayoutParams gotItLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ThemePaletteManager.dpToPx(this, 44)
-        );
-        gotItLp.topMargin = ThemePaletteManager.dpToPx(this, 16);
-        root.addView(gotItBtn, gotItLp);
-
-        MaterialButton seeAllBtn = new MaterialButton(this);
-        seeAllBtn.setAllCaps(false);
-        seeAllBtn.setText(R.string.whats_new_btn_see_all);
-        ThemePaletteManager.applyNeutralOutline(seeAllBtn, 14);
-        AnimUtils.attachPress(gotItBtn, seeAllBtn);
-        LinearLayout.LayoutParams seeAllLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ThemePaletteManager.dpToPx(this, 42)
-        );
-        seeAllLp.topMargin = ThemePaletteManager.dpToPx(this, 10);
-        root.addView(seeAllBtn, seeAllLp);
-
-        AlertDialog dialog = new MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_PorteBo_Dialog)
-                .setView(root)
-                .create();
-
-        gotItBtn.setOnClickListener(v -> {
-            dialog.dismiss();
-            whatsNewDialog = null;
-            maybeCheckSetupCompleteDialog(false);
-        });
-
-        seeAllBtn.setOnClickListener(v -> {
-            dialog.dismiss();
-            whatsNewDialog = null;
-            startActivity(new Intent(MainActivity.this, NotificationsActivity.class));
-            if (!AnimUtils.areAnimationsEnabled(MainActivity.this)) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0);
-                } else {
-                    overridePendingTransition(0, 0);
-                }
-            }
-        });
-
-        dialog.setOnCancelListener(d -> {
-            whatsNewDialog = null;
-            maybeCheckSetupCompleteDialog(false);
-        });
-        dialog.setOnDismissListener(d -> {
-            if (whatsNewDialog == dialog) {
-                whatsNewDialog = null;
-            }
-        });
-
-        ThemePaletteManager.styleDialog(dialog, this);
-        dialog.show();
-        whatsNewDialog = dialog;
     }
 
     private void maybeCheckSetupCompleteDialog(boolean fallbackToTiersReminder) {
@@ -873,7 +738,7 @@ public class MainActivity extends PaletteActivity {
             return;
         }
         if (currentTab == 1
-                || PrefsManager.isGettingStartedVisible(this)
+                || PrefsManager.isAnyHomeCardVisible(this)
                 || PrefsManager.hasChangedTier(this)
                 || PrefsManager.getTiersReminderCount(this) >= 3
                 || PrefsManager.wasTiersReminderShownToday(this)
@@ -891,7 +756,7 @@ public class MainActivity extends PaletteActivity {
                 return;
             }
             if (currentTab == 1
-                    || PrefsManager.isGettingStartedVisible(MainActivity.this)
+                    || PrefsManager.isAnyHomeCardVisible(MainActivity.this)
                     || PrefsManager.hasChangedTier(MainActivity.this)
                     || PrefsManager.getTiersReminderCount(MainActivity.this) >= 3
                     || PrefsManager.wasTiersReminderShownToday(MainActivity.this)
@@ -1632,10 +1497,6 @@ public class MainActivity extends PaletteActivity {
             pendingInstallDialog.dismiss();
         }
         pendingInstallDialog = null;
-        if (whatsNewDialog != null && whatsNewDialog.isShowing()) {
-            whatsNewDialog.dismiss();
-        }
-        whatsNewDialog = null;
         if (tiersReminderDialog != null && tiersReminderDialog.isShowing()) {
             tiersReminderDialog.dismiss();
         }

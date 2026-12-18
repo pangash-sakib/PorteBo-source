@@ -594,6 +594,35 @@ public final class PrefsManager {
         }
     }
 
+    public static boolean isUpdatedNoticeVisible(Context context) {
+        init(context);
+        if (prefs == null) return false;
+        long prev = prefs.getLong("new_features_prev_version", -1L);
+        long curr = prefs.getLong("new_features_curr_version", -1L);
+        if (prev <= 0L || curr <= prev) {
+            return false;
+        }
+        if (!NewFeatures.getForRange(prev, curr).isEmpty()) {
+            return false;
+        }
+        return prefs.getLong("updated_notice_dismissed_version", -1L) != curr;
+    }
+
+    public static void markUpdatedNoticeDismissed(Context context) {
+        init(context);
+        if (prefs == null) return;
+        long curr = prefs.getLong("new_features_curr_version", -1L);
+        if (curr > 0L) {
+            prefs.edit().putLong("updated_notice_dismissed_version", curr).apply();
+        }
+    }
+
+    public static boolean isAnyHomeCardVisible(Context context) {
+        return isGettingStartedVisible(context)
+                || isNewFeaturesVisible(context)
+                || isUpdatedNoticeVisible(context);
+    }
+
     private static boolean hasIdToken(String key, String id) {
         if (prefs == null || id == null || id.isEmpty()) return false;
         String stored = prefs.getString(key, "");
