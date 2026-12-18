@@ -706,4 +706,14 @@
     <string name="a11y_wheel_minute">মিনিট</string>
     <!-- FIX30 -->
     <string name="a11y_wheel_period">AM বা PM</string>
+
+    <!-- FIX34 -->
+    <string name="tip_btn_got_it">বুঝেছি</string>
+    <string name="tip_guardian_pin">যেকোনো সময় অ্যাপের লোগোতে চাপ দিয়ে ধরে রেখে Guardian PIN সেট বা ব্যবহার করো।</string>
+    <string name="tip_tiers_overview">Whitelist সবসময় খোলা থাকে, Greylist-এ দৈনিক সীমা থাকে, আর Blacklist লকডাউনে বন্ধ থাকে।</string>
+    <string name="tip_greylist_quota">এখানে প্রতিটি Greylist অ্যাপের দৈনিক সময় সীমা সেট করো। অ্যাপ থেকে বের হলে টাইমার থেমে থাকে।</string>
+    <string name="tip_routine_modes">ডেইলি Routine প্রতিদিন চলে, Scheduled Lockdown নির্দিষ্ট তারিখে চলে, আর কুইক Lockdown সাথে সাথে শুরু হয়।</string>
+    <string name="tip_eye_comfort">চোখের আরামের জন্য উষ্ণ ও কোমল রঙ চালু করতে এখানে ট্যাপ করো।</string>
+    <string name="settings_btn_replay_tips">টিপস আবার দেখাও</string>
+    <string name="tips_replayed_message">টিপস রিসেট হয়েছে। প্রতিটি স্ক্রিনে গেলে আবার দেখাবে।</string>
 </resources>

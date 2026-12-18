@@ -707,4 +707,14 @@
     <string name="a11y_wheel_minute">Minute</string>
     <!-- FIX30 -->
     <string name="a11y_wheel_period">AM or PM</string>
+
+    <!-- FIX34 -->
+    <string name="tip_btn_got_it">Got it</string>
+    <string name="tip_guardian_pin">Long-press the app logo anytime to set or enter your Guardian PIN.</string>
+    <string name="tip_tiers_overview">Whitelist stays open, Greylist sets a daily limit, and Blacklist blocks during lockdown.</string>
+    <string name="tip_greylist_quota">Set each Greylist app\'s daily time limit here. Its timer pauses whenever you leave the app.</string>
+    <string name="tip_routine_modes">Daily routine repeats every day, Scheduled Lockdown runs on set dates, and Quick lockdown starts right away.</string>
+    <string name="tip_eye_comfort">Tap here to turn on Eye Comfort for warmer, softer screen colors.</string>
+    <string name="settings_btn_replay_tips">Replay tips</string>
+    <string name="tips_replayed_message">Tips reset. Visit each screen to see them again.</string>
 </resources>

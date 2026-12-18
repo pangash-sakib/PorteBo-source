@@ -247,6 +247,9 @@ public class AppTiersFragment extends Fragment {
                     if (progressBar != null && (AppTierManager.isInitialized() || !apps.isEmpty())) {
                         progressBar.setVisibility(View.GONE);
                     }
+                    if (!isHidden() && getActivity() instanceof MainActivity) {
+                        ((MainActivity) getActivity()).onScreenContentReady(TipManager.Screen.APP_TIERS);
+                    }
                 });
             });
         });
@@ -271,6 +274,9 @@ public class AppTiersFragment extends Fragment {
         adapter.setTierFilter(tier);
         applyFilterHighlights();
         drawCounts(AppTierManager.getAllApps().size());
+        if (tier == AppItem.Tier.GREYLIST && !isHidden() && getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).onScreenContentReady(TipManager.Screen.APP_TIERS);
+        }
     }
 
     private void applyFilterHighlights() {

@@ -107,6 +107,8 @@ public class MainActivity extends PaletteActivity {
     private AlertDialog tiersReminderDialog;
     private AlertDialog setupCompleteDialog;
     private boolean checkingSetupComplete = false;
+    private boolean checkingTiersReminder = false;
+    private boolean activityResumed = false;
     private boolean privacyGateLaunched = false;
     private boolean releasesRefreshScheduled = false;
 
@@ -152,6 +154,7 @@ public class MainActivity extends PaletteActivity {
                 + (recreateTriggeredElapsedMs > 0L ? " sinceRecreate=" + (onCreateStartMs - recreateTriggeredElapsedMs) + "ms" : ""));
 
         PrefsManager.init(this);
+        TipManager.init(this);
         AppCompatDelegate.setDefaultNightMode(
                 PrefsManager.isDarkMode()
                         ? AppCompatDelegate.MODE_NIGHT_YES
@@ -315,6 +318,7 @@ public class MainActivity extends PaletteActivity {
             }
             activeOverlayBitmap = null;
         }
+        schedulePendingTipCheck();
     }
 
     @Nullable
@@ -743,6 +747,9 @@ public class MainActivity extends PaletteActivity {
         if (checkingSetupComplete || isFinishing() || isDestroyed()
                 || awaitingNotificationPermission || isAnyStartupDialogShowing()
                 || PrefsManager.isSetupCompleteShown(this)) {
+            if (!checkingSetupComplete) {
+                schedulePendingTipCheck();
+            }
             return;
         }
         if (getSupportFragmentManager().isStateSaved()) {
@@ -759,12 +766,15 @@ public class MainActivity extends PaletteActivity {
                 if (isFinishing() || isDestroyed() || awaitingNotificationPermission
                         || isAnyStartupDialogShowing() || getSupportFragmentManager().isStateSaved()
                         || PrefsManager.isSetupCompleteShown(MainActivity.this)) {
+                    schedulePendingTipCheck();
                     return;
                 }
                 if (allEnabled) {
                     showSetupCompleteDialog();
                 } else if (fallbackToTiersReminder) {
                     maybeCheckTiersReminder();
+                } else {
+                    schedulePendingTipCheck();
                 }
             });
         });
@@ -853,6 +863,7 @@ public class MainActivity extends PaletteActivity {
             if (setupCompleteDialog == dialog) {
                 setupCompleteDialog = null;
             }
+            schedulePendingTipCheck();
         });
 
         ThemePaletteManager.styleDialog(dialog, this);
@@ -863,7 +874,7 @@ public class MainActivity extends PaletteActivity {
     }
 
     private void maybeCheckTiersReminder() {
-        if (isFinishing() || isDestroyed() || isAnyStartupDialogShowing()) {
+        if (checkingTiersReminder || isFinishing() || isDestroyed() || isAnyStartupDialogShowing()) {
             return;
         }
         if (currentTab == 1
@@ -871,11 +882,15 @@ public class MainActivity extends PaletteActivity {
                 || PrefsManager.getTiersReminderCount(this) >= 3
                 || PrefsManager.wasTiersReminderShownToday(this)
                 || LockdownManager.isLockdownActive(this)) {
+            schedulePendingTipCheck();
             return;
         }
+        checkingTiersReminder = true;
         final Context appCtx = getApplicationContext();
         AppTierManager.getAllAppsAsync(appCtx, apps -> {
+            checkingTiersReminder = false;
             if (isFinishing() || isDestroyed() || awaitingNotificationPermission || isAnyStartupDialogShowing()) {
+                schedulePendingTipCheck();
                 return;
             }
             if (getSupportFragmentManager().isStateSaved()) {
@@ -886,15 +901,18 @@ public class MainActivity extends PaletteActivity {
                     || PrefsManager.getTiersReminderCount(MainActivity.this) >= 3
                     || PrefsManager.wasTiersReminderShownToday(MainActivity.this)
                     || LockdownManager.isLockdownActive(MainActivity.this)) {
+                schedulePendingTipCheck();
                 return;
             }
             if (apps == null || apps.isEmpty()) {
+                schedulePendingTipCheck();
                 return;
             }
             for (AppItem item : apps) {
                 if (item != null && (item.getTier() == AppItem.Tier.GREYLIST
                         || item.getTier() == AppItem.Tier.BLACKLIST)) {
                     PrefsManager.markTierChanged(MainActivity.this);
+                    schedulePendingTipCheck();
                     return;
                 }
             }
@@ -976,6 +994,7 @@ public class MainActivity extends PaletteActivity {
             if (tiersReminderDialog == dialog) {
                 tiersReminderDialog = null;
             }
+            schedulePendingTipCheck();
         });
 
         ThemePaletteManager.styleDialog(dialog, this);
@@ -1333,6 +1352,46 @@ public class MainActivity extends PaletteActivity {
         if (index == 0) {
             maybeSwingBellForHome();
         }
+        TipManager.onScreenVisited(this, screenForTab(index), shouldAnimate);
+    }
+
+    public TipManager.Screen getCurrentScreen() {
+        return screenForTab(currentTab);
+    }
+
+    private TipManager.Screen screenForTab(int index) {
+        switch (index) {
+            case 1: return TipManager.Screen.APP_TIERS;
+            case 2: return TipManager.Screen.ROUTINE;
+            case 3: return TipManager.Screen.SETTINGS;
+            default: return TipManager.Screen.HOME;
+        }
+    }
+
+    public boolean canShowInContextTips() {
+        return activityResumed
+                && !isFinishing()
+                && !isDestroyed()
+                && PrefsManager.isPrivacyAccepted(this)
+                && !awaitingNotificationPermission
+                && !checkingSetupComplete
+                && !checkingTiersReminder
+                && !isAnyStartupDialogShowing()
+                && activeOverlayView == null
+                && !captureInProgress;
+    }
+
+    public void schedulePendingTipCheck() {
+        if (!canShowInContextTips()) {
+            return;
+        }
+        TipManager.scheduleCheckForScreen(this, getCurrentScreen());
+    }
+
+    public void onScreenContentReady(TipManager.Screen screen) {
+        if (screen != null && screen == getCurrentScreen() && canShowInContextTips()) {
+            TipManager.scheduleCheckForScreen(this, screen);
+        }
     }
 
     private void animateTabViews(
@@ -1545,6 +1604,7 @@ public class MainActivity extends PaletteActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        activityResumed = true;
         if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()
                 && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
                 || SettingsFragment.isAccessibilityEnabled(this))) {
@@ -1566,10 +1626,13 @@ public class MainActivity extends PaletteActivity {
         updatePrivacyGateContentVisibility(true);
         checkPendingUpdateInstall();
         maybeCheckSetupCompleteDialog(false);
+        schedulePendingTipCheck();
     }
 
     @Override
     protected void onPause() {
+        activityResumed = false;
+        TipManager.dismissActiveTip(this, false);
         homeBellSwungThisShow = false;
         flushTabExitAnimations();
         super.onPause();
@@ -1578,6 +1641,10 @@ public class MainActivity extends PaletteActivity {
     @Override
     protected void onStop() {
         privacyGateLaunched = false;
+        TipManager.dismissActiveTip(this, false);
+        if (!isChangingConfigurations()) {
+            TipManager.onAppBackgrounded();
+        }
         super.onStop();
         if (ParentControlManager.isEnabled(this)) {
             ParentControlManager.lock();
@@ -1636,6 +1703,7 @@ public class MainActivity extends PaletteActivity {
             sPendingCaptureToken++;
             clearPendingRecreateBitmap();
         }
+        TipManager.dismissActiveTip(this, false);
         cleanupActiveOverlay();
         badgeHandler.removeCallbacks(badgeRefresh);
         guardianHandler.removeCallbacks(guardianExpiry);

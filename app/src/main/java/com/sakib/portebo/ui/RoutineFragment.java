@@ -1336,6 +1336,14 @@ public class RoutineFragment extends Fragment {
     }
 
     @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!hidden && isAdded() && getView() != null && getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).onScreenContentReady(TipManager.Screen.ROUTINE);
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         if (prefs != null) {
@@ -1357,6 +1365,9 @@ public class RoutineFragment extends Fragment {
         }
         applyBrandingAndCopy();
         applyAccess();
+        if (!isHidden() && getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).onScreenContentReady(TipManager.Screen.ROUTINE);
+        }
     }
 
     @Override
