@@ -17,10 +17,12 @@ import android.os.SystemClock;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.DisplayCutout;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.Interpolator;
 import android.view.animation.OvershootInterpolator;
@@ -46,15 +48,15 @@ public final class OverlayManager {
     private static final long BLOCK_HOLD_MS = 5_000L;
     private static final long BLOCK_FAILSAFE_MS = 6_000L;
     private static final long BLOCK_FADE_MS = 150L;
-    private static final long ISLAND_ENTER_MS = 280L;
+    private static final long ISLAND_ENTER_MS = 300L;
     private static final long ISLAND_CONTENT_FADE_MS = 150L;
-    private static final long ISLAND_CONTENT_DELAY_MS = 130L;
+    private static final long ISLAND_CONTENT_DELAY_MS = 150L;
     private static final long ISLAND_EXIT_MS = 160L;
     private static final long ISLAND_EXIT_CONTENT_MS = 90L;
     private static final int ISLAND_PILL_WIDTH_DP = 120;
     private static final int ISLAND_PILL_HEIGHT_DP = 32;
     private static final int ISLAND_PILL_RADIUS_DP = 16;
-    private static final int ISLAND_TOP_MARGIN_DP = 16;
+    private static final int ISLAND_TOP_MARGIN_DP = 8;
     private static final int BLOCK_CARD_RADIUS_DP = 20;
     private static final Interpolator ISLAND_ENTER_INTERPOLATOR = new OvershootInterpolator(1.05f);
 
@@ -71,6 +73,10 @@ public final class OverlayManager {
     private boolean doomscrollFadingOut;
     private ValueAnimator blockCornerAnimator;
     private ValueAnimator doomscrollCornerAnimator;
+    private ValueAnimator blockBackdropAnimator;
+    private ValueAnimator doomscrollBackdropAnimator;
+    private int blockBackdropAlpha = -1;
+    private int doomscrollBackdropAlpha = -1;
     private ViewTreeObserver.OnPreDrawListener blockPreDrawListener;
     private View blockPreDrawTarget;
     private ViewTreeObserver.OnPreDrawListener doomscrollPreDrawListener;
@@ -336,6 +342,55 @@ public final class OverlayManager {
         return mutated instanceof GradientDrawable ? (GradientDrawable) mutated : null;
     }
 
+    private Drawable getMutableBackdrop(View root) {
+        if (root == null) return null;
+        Drawable d = root.getBackground();
+        if (d == null) return null;
+        Drawable mutated = d.mutate();
+        if (mutated != d) {
+            root.setBackground(mutated);
+        }
+        return mutated;
+    }
+
+    private int getBackdropTargetAlpha(boolean isBlock, View root) {
+        Drawable bg = getMutableBackdrop(root);
+        if (bg == null) return 255;
+        if (isBlock) {
+            if (blockBackdropAlpha < 0) {
+                blockBackdropAlpha = bg.getAlpha();
+            }
+            return blockBackdropAlpha;
+        }
+        if (doomscrollBackdropAlpha < 0) {
+            doomscrollBackdropAlpha = bg.getAlpha();
+        }
+        return doomscrollBackdropAlpha;
+    }
+
+    private int resolveTopInsetPx(View root) {
+        int inset = 0;
+        if (root != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            WindowInsets wi = root.getRootWindowInsets();
+            if (wi != null) {
+                inset = Math.max(inset, wi.getSystemWindowInsetTop());
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    DisplayCutout cutout = wi.getDisplayCutout();
+                    if (cutout != null) {
+                        inset = Math.max(inset, cutout.getSafeInsetTop());
+                    }
+                }
+            }
+        }
+        if (inset <= 0) {
+            int resId = appContext.getResources().getIdentifier("status_bar_height", "dimen", "android");
+            if (resId > 0) {
+                inset = appContext.getResources().getDimensionPixelSize(resId);
+            }
+        }
+        return Math.max(0, inset);
+    }
+
     private void cancelBlockAnimations() {
         if (blockPreDrawListener != null) {
             if (blockPreDrawTarget != null) {
@@ -350,6 +405,13 @@ public final class OverlayManager {
         if (blockCornerAnimator != null) {
             ValueAnimator a = blockCornerAnimator;
             blockCornerAnimator = null;
+            a.removeAllUpdateListeners();
+            a.removeAllListeners();
+            a.cancel();
+        }
+        if (blockBackdropAnimator != null) {
+            ValueAnimator a = blockBackdropAnimator;
+            blockBackdropAnimator = null;
             a.removeAllUpdateListeners();
             a.removeAllListeners();
             a.cancel();
@@ -372,6 +434,13 @@ public final class OverlayManager {
         if (doomscrollCornerAnimator != null) {
             ValueAnimator a = doomscrollCornerAnimator;
             doomscrollCornerAnimator = null;
+            a.removeAllUpdateListeners();
+            a.removeAllListeners();
+            a.cancel();
+        }
+        if (doomscrollBackdropAnimator != null) {
+            ValueAnimator a = doomscrollBackdropAnimator;
+            doomscrollBackdropAnimator = null;
             a.removeAllUpdateListeners();
             a.removeAllListeners();
             a.cancel();
@@ -399,9 +468,18 @@ public final class OverlayManager {
 
     private void resetIslandViewState(View root, int cardId, int contentId, float endRadiusPx) {
         if (root == null) return;
+        root.setAlpha(1f);
+        Drawable backdrop = getMutableBackdrop(root);
+        if (backdrop != null) {
+            backdrop.setAlpha(getBackdropTargetAlpha(cardId == R.id.overlayBlockCard, root));
+        }
         View card = root.findViewById(cardId);
         View content = root.findViewById(contentId);
         if (card != null) {
+            if (card.getWidth() > 0) {
+                card.setPivotX(card.getWidth() / 2f);
+                card.setPivotY(0f);
+            }
             card.setScaleX(1f);
             card.setScaleY(1f);
             card.setTranslationY(0f);
@@ -465,6 +543,11 @@ public final class OverlayManager {
             final int gen
     ) {
         root.setAlpha(1f);
+        final Drawable backdrop = getMutableBackdrop(root);
+        final int targetBackdropAlpha = getBackdropTargetAlpha(isBlock, root);
+        if (backdrop != null) {
+            backdrop.setAlpha(0);
+        }
         card.setAlpha(0f);
         if (content != null) content.setAlpha(0f);
         if (root instanceof ViewGroup) {
@@ -512,14 +595,14 @@ public final class OverlayManager {
                 float pillW = ThemePaletteManager.dpToPx(appContext, ISLAND_PILL_WIDTH_DP);
                 float pillH = ThemePaletteManager.dpToPx(appContext, ISLAND_PILL_HEIGHT_DP);
                 float pillRadiusPx = ThemePaletteManager.dpToPx(appContext, ISLAND_PILL_RADIUS_DP);
-                float pillTopPx = ThemePaletteManager.dpToPx(appContext, ISLAND_TOP_MARGIN_DP);
+                float pillTopPx = resolveTopInsetPx(root) + ThemePaletteManager.dpToPx(appContext, ISLAND_TOP_MARGIN_DP);
 
                 float startScaleX = Math.min(1f, Math.max(0.05f, pillW / cardW));
                 float startScaleY = Math.min(1f, Math.max(0.05f, pillH / cardH));
-                float cardCenterY = card.getTop() + (cardH / 2f);
-                float pillCenterY = pillTopPx + (pillH / 2f);
-                float startTranslationY = pillCenterY - cardCenterY;
+                float startTranslationY = -(card.getTop() - pillTopPx);
 
+                card.setPivotX(cardW / 2f);
+                card.setPivotY(0f);
                 card.setScaleX(startScaleX);
                 card.setScaleY(startScaleY);
                 card.setTranslationY(startTranslationY);
@@ -585,6 +668,39 @@ public final class OverlayManager {
                     cornerAnim.start();
                 }
 
+                if (backdrop != null) {
+                    final ValueAnimator dimAnim = ValueAnimator.ofInt(0, targetBackdropAlpha);
+                    dimAnim.setDuration(ISLAND_ENTER_MS);
+                    dimAnim.setInterpolator(AnimUtils.DECELERATE);
+                    dimAnim.addUpdateListener(anim -> backdrop.setAlpha((int) anim.getAnimatedValue()));
+                    dimAnim.addListener(new AnimatorListenerAdapter() {
+                        private boolean canceled;
+
+                        @Override
+                        public void onAnimationCancel(Animator animation) {
+                            canceled = true;
+                        }
+
+                        @Override
+                        public void onAnimationEnd(Animator animation) {
+                            if (isBlock && blockBackdropAnimator == animation) {
+                                blockBackdropAnimator = null;
+                            } else if (!isBlock && doomscrollBackdropAnimator == animation) {
+                                doomscrollBackdropAnimator = null;
+                            }
+                            if (!canceled) {
+                                backdrop.setAlpha(targetBackdropAlpha);
+                            }
+                        }
+                    });
+                    if (isBlock) {
+                        blockBackdropAnimator = dimAnim;
+                    } else {
+                        doomscrollBackdropAnimator = dimAnim;
+                    }
+                    dimAnim.start();
+                }
+
                 fadeOverlayChildren(root, card, content, true, ISLAND_CONTENT_FADE_MS, ISLAND_CONTENT_DELAY_MS);
                 return true;
             }
@@ -610,27 +726,62 @@ public final class OverlayManager {
     ) {
         fadeOverlayChildren(root, card, content, false, ISLAND_EXIT_CONTENT_MS, 0L);
 
+        final Drawable backdrop = getMutableBackdrop(root);
+        if (backdrop != null) {
+            final ValueAnimator dimAnim = ValueAnimator.ofInt(backdrop.getAlpha(), 0);
+            dimAnim.setDuration(ISLAND_EXIT_MS);
+            dimAnim.setInterpolator(AnimUtils.ACCELERATE);
+            dimAnim.addUpdateListener(anim -> backdrop.setAlpha((int) anim.getAnimatedValue()));
+            dimAnim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (isBlock && blockBackdropAnimator == animation) {
+                        blockBackdropAnimator = null;
+                    } else if (!isBlock && doomscrollBackdropAnimator == animation) {
+                        doomscrollBackdropAnimator = null;
+                    }
+                }
+            });
+            if (isBlock) {
+                blockBackdropAnimator = dimAnim;
+            } else {
+                doomscrollBackdropAnimator = dimAnim;
+            }
+            dimAnim.start();
+        }
+
         int cardW = card.getWidth();
         int cardH = card.getHeight();
         if (cardW > 0 && cardH > 0) {
             float pillW = ThemePaletteManager.dpToPx(appContext, ISLAND_PILL_WIDTH_DP);
             float pillH = ThemePaletteManager.dpToPx(appContext, ISLAND_PILL_HEIGHT_DP);
             float pillRadiusPx = ThemePaletteManager.dpToPx(appContext, ISLAND_PILL_RADIUS_DP);
-            float pillTopPx = ThemePaletteManager.dpToPx(appContext, ISLAND_TOP_MARGIN_DP);
+            float pillTopPx = resolveTopInsetPx(root) + ThemePaletteManager.dpToPx(appContext, ISLAND_TOP_MARGIN_DP);
 
             float endScaleX = Math.min(1f, Math.max(0.05f, pillW / cardW));
             float endScaleY = Math.min(1f, Math.max(0.05f, pillH / cardH));
-            float cardCenterY = card.getTop() + (cardH / 2f);
-            float pillCenterY = pillTopPx + (pillH / 2f);
-            float endTranslationY = pillCenterY - cardCenterY;
+            float endTranslationY = -(card.getTop() - pillTopPx);
+
+            card.setPivotX(cardW / 2f);
+            card.setPivotY(0f);
 
             card.animate()
                     .scaleX(endScaleX)
                     .scaleY(endScaleY)
                     .translationY(endTranslationY)
+                    .alpha(0f)
                     .setStartDelay(0L)
                     .setDuration(ISLAND_EXIT_MS)
                     .setInterpolator(AnimUtils.ACCELERATE)
+                    .withEndAction(() -> {
+                        if (isBlock) {
+                            if (gen == blockGen || blockFadingOut) {
+                                onEnd.run();
+                            }
+                        } else if (gen == doomscrollGen) {
+                            onEnd.run();
+                        }
+                    })
                     .start();
 
             final GradientDrawable bg = getMutableCardBackground(card);
@@ -664,6 +815,7 @@ public final class OverlayManager {
                 }
                 cornerAnim.start();
             }
+            return;
         }
 
         root.animate()
