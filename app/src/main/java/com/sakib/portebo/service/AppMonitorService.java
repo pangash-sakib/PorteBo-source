@@ -36,6 +36,7 @@ public class AppMonitorService extends AccessibilityService {
     private static final long DOOMSCROLL_YES_COOLDOWN_MS = 15_000L;
     private static final long HOME_EXIT_GRACE_MS = 550L;
     private static final long STALE_REPLACE_MS = 200L;
+    private static final long STALE_ACTIVE_EXIT_MS = 300L;
     private static final long REOPEN_GUARD_MS = 600L;
     private static final long CHECKPOINT_INTERVAL_MS = 20_000L;
 
@@ -57,6 +58,7 @@ public class AppMonitorService extends AccessibilityService {
     private String retriedRawPkg;
     private volatile String lastWindowEventPkg;
     private long pendingSetAtMs;
+    private long lastActivePkgEventMs;
     private long closingUntilMs;
     private long reopenGuardUntilMs;
     private boolean closingReopenSeen;
@@ -411,6 +413,9 @@ public class AppMonitorService extends AccessibilityService {
             boolean activeDoomOk = doomscrollPaused && doomscrollPkg != null
                     && rootPkg.equals(doomscrollPkg) && overlays.isDoomscrollVisible();
             if (activeBubbleOk || activeDoomOk) {
+                if (activeBubbleOk && activeApp != null && activeApp.getTier() == AppItem.Tier.GREYLIST) {
+                    lastActivePkgEventMs = now;
+                }
                 DebugLog.add("IGNORE reason=active_ui package=" + rootPkg);
                 return;
             }
@@ -447,6 +452,12 @@ public class AppMonitorService extends AccessibilityService {
 
         DebugLog.add("EVENT type=" + AccessibilityEvent.eventTypeToString(type) + " package=" + pkg);
 
+        if (activeApp != null && activePkg != null && !doomscrollPaused
+                && activeApp.getTier() == AppItem.Tier.GREYLIST
+                && pkg.equals(activePkg)) {
+            lastActivePkgEventMs = now;
+        }
+
         boolean activeUiMissing = (pkg.equals(activePkg) && !doomscrollPaused && !overlays.isFloatingBubbleVisible())
                 || (doomscrollPaused && pkg.equals(doomscrollPkg) && !overlays.isDoomscrollVisible());
         boolean sameAsActive = !activeUiMissing && (pkg.equals(activePkg) || pkg.equals(doomscrollPkg));
@@ -459,6 +470,17 @@ public class AppMonitorService extends AccessibilityService {
             }
             DebugLog.add("IGNORE reason=active_session package=" + pkg + " pending=" + pendingPkg);
             return;
+        }
+        if (activeApp != null && activePkg != null && !doomscrollPaused
+                && activeApp.getTier() == AppItem.Tier.GREYLIST
+                && !pkg.equals(activePkg)
+                && lastActivePkgEventMs > 0L
+                && isLauncherOrHomeOrSystemUiOrTransient(pkg)) {
+            long sinceActiveMs = now - lastActivePkgEventMs;
+            if (sinceActiveMs >= 0L && sinceActiveMs <= STALE_ACTIVE_EXIT_MS) {
+                DebugLog.add("ACTIVE keep pkg=" + activePkg + " ignored next=" + pkg + " after " + sinceActiveMs + "ms");
+                return;
+            }
         }
         if (!pkg.equals(pendingPkg) || type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             if (pendingPkg != null && !pkg.equals(pendingPkg)) {
@@ -784,6 +806,7 @@ public class AppMonitorService extends AccessibilityService {
         activePkg = pkg;
         activeDay = PrefsManager.getCurrentDayKey();
         sessionStartTime = now;
+        lastActivePkgEventMs = now;
         doomscrollPaused = false;
         doomscrollPkg = null;
 
@@ -996,6 +1019,7 @@ public class AppMonitorService extends AccessibilityService {
             activeApp = null;
             activePkg = null;
             activeDay = null;
+            lastActivePkgEventMs = 0L;
         }
 
         clearPersistedSession();
