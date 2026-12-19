@@ -422,8 +422,19 @@ public class HomeFragment extends Fragment {
             return;
         }
 
+        String cardId = CARD_NEW_FEATURES_PREFIX + prev + "_" + curr;
+        boolean firstAppearance = !cardId.equals(cardHomeChecklist.getBoundCardId());
         List<ChecklistItem> items = new ArrayList<>(entries.size());
         for (NewFeatures.FeatureEntry entry : entries) {
+            boolean seen = PrefsManager.isNewFeatureSeen(ctx, entry.id);
+            boolean dismissing = cardHomeChecklist.isDismissingItem(entry.id);
+            if (seen && !dismissing) {
+                continue;
+            }
+            if (firstAppearance && !seen && entry.isDone(ctx)) {
+                PrefsManager.markNewFeatureSeen(ctx, entry.id);
+                continue;
+            }
             items.add(new ChecklistItem(
                     entry.id,
                     entry.titleRes,
@@ -435,8 +446,14 @@ public class HomeFragment extends Fragment {
             ));
         }
 
+        if (items.isEmpty()) {
+            PrefsManager.markNewFeaturesCompleted(ctx);
+            cardHomeChecklist.hide();
+            return;
+        }
+
         cardHomeChecklist.bind(
-                CARD_NEW_FEATURES_PREFIX + prev + "_" + curr,
+                cardId,
                 getString(R.string.new_features_title),
                 getString(R.string.new_features_dismiss_a11y),
                 null,
@@ -467,7 +484,9 @@ public class HomeFragment extends Fragment {
                         cardHomeChecklist.collapse(null);
                     }
                 },
-                allowAnimations
+                allowAnimations,
+                false,
+                true
         );
     }
 
