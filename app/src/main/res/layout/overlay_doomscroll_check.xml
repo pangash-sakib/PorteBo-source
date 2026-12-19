@@ -5,19 +5,19 @@
     android:layout_height="match_parent"
     android:background="#E6000000"
     android:gravity="center"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:orientation="vertical"
     android:padding="24dp">
 
-    <com.google.android.material.card.MaterialCardView
+    <FrameLayout
+        android:id="@+id/overlayDoomscrollCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:cardBackgroundColor="#0D1117"
-        app:cardCornerRadius="@dimen/radius_card_doomscroll"
-        app:cardElevation="0dp"
-        app:strokeColor="#1E293B"
-        app:strokeWidth="1dp">
+        android:background="@drawable/bg_overlay_doomscroll_card">
 
         <LinearLayout
+            android:id="@+id/overlayDoomscrollCardContent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
@@ -107,5 +107,5 @@
                     app:cornerRadius="@dimen/radius_card_doomscroll_inner_22" />
             </LinearLayout>
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+    </FrameLayout>
 </LinearLayout>

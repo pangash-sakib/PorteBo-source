@@ -5,6 +5,8 @@
     android:layout_height="match_parent"
     android:background="@color/bg_pure_black"
     android:gravity="center"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:orientation="vertical"
     android:padding="32dp">
 
@@ -27,17 +29,15 @@
         android:textSize="21sp"
         android:textStyle="bold" />
 
-    <com.google.android.material.card.MaterialCardView
+    <FrameLayout
+        android:id="@+id/overlayBlockCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="24dp"
-        app:cardBackgroundColor="#0D1117"
-        app:cardCornerRadius="20dp"
-        app:cardElevation="0dp"
-        app:strokeColor="#2A161B"
-        app:strokeWidth="1dp">
+        android:background="@drawable/bg_overlay_block_card">
 
         <LinearLayout
+            android:id="@+id/overlayBlockCardContent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
@@ -75,7 +75,7 @@
                 android:textSize="12sp"
                 android:visibility="gone" />
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+    </FrameLayout>
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnCloseBlockedApp"
