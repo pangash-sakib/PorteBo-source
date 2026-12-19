@@ -42,20 +42,46 @@
             app:tint="@color/text_secondary" />
     </LinearLayout>
 
-    <LinearLayout
-        android:id="@+id/layoutChecklistRows"
+    <FrameLayout
+        android:id="@+id/layoutChecklistBody"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:orientation="vertical" />
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
-    <TextView
-        android:id="@+id/tvChecklistAllSet"
+        <LinearLayout
+            android:id="@+id/layoutChecklistRows"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/layoutChecklistAllSet"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:textColor="@color/text_primary"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <com.sakib.portebo.util.SuccessTickView
+            android:id="@+id/tickChecklistAllSet"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginEnd="8dp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvChecklistAllSet"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 </LinearLayout>

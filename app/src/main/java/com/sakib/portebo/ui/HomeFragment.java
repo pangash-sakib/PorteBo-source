@@ -276,7 +276,7 @@ public class HomeFragment extends Fragment {
     }
 
     private void refreshChecklistCard(boolean allowAnimations) {
-        if (!isAdded() || cardHomeChecklist == null) return;
+        if (!isAdded() || cardHomeChecklist == null || isHidden()) return;
         Context ctx = requireContext();
 
         if (PrefsManager.isGettingStartedVisible(ctx)) {
@@ -408,7 +408,8 @@ public class HomeFragment extends Fragment {
                         collapseAndShowNextChecklist();
                     }
                 },
-                allowAnimations
+                allowAnimations,
+                true
         );
     }
 
