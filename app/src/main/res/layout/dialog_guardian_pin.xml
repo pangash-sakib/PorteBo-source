@@ -97,6 +97,33 @@
             android:textSize="18sp" />
     </com.google.android.material.textfield.TextInputLayout>
 
+    <!-- FIX41 -->
+    <LinearLayout
+        android:id="@+id/layoutGuardianLockout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvGuardianLockoutCountdown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:textColor="@color/tier_blacklist"
+            android:textSize="12.5sp" />
+
+        <ProgressBar
+            android:id="@+id/pbGuardianLockout"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="6dp"
+            android:max="30000"
+            android:progressDrawable="@drawable/bg_progress_horizontal" />
+    </LinearLayout>
+
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/tilGuardianPinConfirm"
         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"

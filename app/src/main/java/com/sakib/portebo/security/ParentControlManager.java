@@ -2,7 +2,9 @@ package com.sakib.portebo.security;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Base64;
 import android.widget.Toast;
 
@@ -75,6 +77,8 @@ public final class ParentControlManager {
                     .putString(PIN_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
                     .putInt("failed_attempts", 0)
                     .remove("lockout_until")
+                    .remove("lockout_until_elapsed")
+                    .remove("lockout_boot_count")
                     .apply();
             return true;
         } catch (Exception e) {
@@ -92,7 +96,12 @@ public final class ParentControlManager {
             byte[] expected = Base64.decode(p.getString(PIN_HASH, ""), Base64.NO_WRAP);
             byte[] actual = derive(pin.toCharArray(), salt);
             if (MessageDigest.isEqual(expected, actual)) {
-                p.edit().putInt("failed_attempts", 0).remove("lockout_until").apply();
+                p.edit()
+                        .putInt("failed_attempts", 0)
+                        .remove("lockout_until")
+                        .remove("lockout_until_elapsed")
+                        .remove("lockout_boot_count")
+                        .apply();
                 return true;
             }
         } catch (Exception ignored) {
@@ -101,7 +110,9 @@ public final class ParentControlManager {
         SharedPreferences.Editor edit = p.edit();
         if (failures >= MAX_FAILED_ATTEMPTS) {
             edit.putInt("failed_attempts", 0)
-                    .putLong("lockout_until", System.currentTimeMillis() + LOCKOUT_MS);
+                    .remove("lockout_until")
+                    .putLong("lockout_until_elapsed", SystemClock.elapsedRealtime() + LOCKOUT_MS)
+                    .putInt("lockout_boot_count", currentBootCount(context));
         } else {
             edit.putInt("failed_attempts", failures);
         }
@@ -121,16 +132,45 @@ public final class ParentControlManager {
         }
     }
 
+    public static long getLockoutDurationMs() {
+        return LOCKOUT_MS;
+    }
+
     public static long lockoutRemainingMs(Context context) {
         if (context == null) {
             return 0L;
         }
-        long until = prefs(context).getLong("lockout_until", 0L);
-        long remaining = until - System.currentTimeMillis();
-        if (remaining <= 0L && until != 0L) {
-            prefs(context).edit().remove("lockout_until").apply();
+        SharedPreferences p = prefs(context);
+        long untilElapsed = p.getLong("lockout_until_elapsed", 0L);
+        if (untilElapsed == 0L) {
+            return 0L;
         }
-        return Math.max(0L, remaining);
+        long nowElapsed = SystemClock.elapsedRealtime();
+        int savedBoot = p.getInt("lockout_boot_count", -1);
+        int nowBoot = currentBootCount(context);
+        boolean rebooted = (savedBoot != -1 && nowBoot != -1 && savedBoot != nowBoot)
+                || untilElapsed > nowElapsed + LOCKOUT_MS;
+        long remaining = untilElapsed - nowElapsed;
+        if (rebooted || remaining <= 0L) {
+            p.edit()
+                    .remove("lockout_until")
+                    .remove("lockout_until_elapsed")
+                    .remove("lockout_boot_count")
+                    .apply();
+            return 0L;
+        }
+        return remaining;
+    }
+
+    private static int currentBootCount(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return -1;
+        }
+        try {
+            return Settings.Global.getInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        } catch (Exception ignored) {
+            return -1;
+        }
     }
 
     public static void unlock() {

@@ -389,6 +389,8 @@
     <string name="guardian_lockout_wait_error">আর %1$s সেকেন্ড অপেক্ষা করো।</string>
     <!-- FIX25 -->
     <string name="guardian_lockout_started_error">৫ বার ভুল হয়েছে। ৩০ সেকেন্ড পরে আবার চেষ্টা করো।</string>
+    <!-- FIX41 -->
+    <string name="guardian_lockout_countdown">%1$s সেকেন্ড পরে আবার চেষ্টা করো</string>
     <!-- FIX25 -->
     <string name="guardian_incorrect_pin_error">PIN মেলেনি।</string>
     <!-- FIX25 -->

@@ -390,6 +390,8 @@
     <string name="guardian_lockout_wait_error">Wait %1$s seconds before trying again.</string>
     <!-- FIX25 -->
     <string name="guardian_lockout_started_error">5 wrong attempts. Try again after 30 seconds.</string>
+    <!-- FIX41 -->
+    <string name="guardian_lockout_countdown">Try again in %1$s s</string>
     <!-- FIX25 -->
     <string name="guardian_incorrect_pin_error">Incorrect PIN.</string>
     <!-- FIX25 -->
