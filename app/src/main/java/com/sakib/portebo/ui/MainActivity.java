@@ -443,13 +443,21 @@ public class MainActivity extends PaletteActivity {
 
     private void maybeShowRestrictedSettingsDialog() {
         if (isFinishing() || isDestroyed() || restrictedDialogDismissed) {
+            DebugLog.add("POPUP suppressed reason="
+                    + (restrictedDialogDismissed ? "user_dismissed" : "finishing_or_destroyed")
+                    + " src=MainActivity");
             return;
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-                || SettingsFragment.isAccessibilityEnabled(this)) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            DebugLog.add("POPUP suppressed reason=pre_api33 src=MainActivity");
+            return;
+        }
+        if (SettingsFragment.isAccessibilityEnabled(this)) {
+            DebugLog.add("POPUP suppressed reason=acc_enabled src=MainActivity");
             return;
         }
         if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
+            DebugLog.add("POPUP suppressed reason=already_showing src=MainActivity");
             return;
         }
         restrictedSettingsDialog = SettingsFragment.showRestrictedSettingsDialog(
@@ -1435,6 +1443,7 @@ public class MainActivity extends PaletteActivity {
         if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()
                 && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
                 || SettingsFragment.isAccessibilityEnabled(this))) {
+            DebugLog.add("POPUP dismissed reason=enabled_on_resume src=MainActivity");
             restrictedSettingsDialog.dismiss();
             restrictedSettingsDialog = null;
         }

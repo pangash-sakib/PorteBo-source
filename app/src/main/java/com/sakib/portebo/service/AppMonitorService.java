@@ -210,6 +210,7 @@ public class AppMonitorService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        DebugLog.add("ACC_SVC onServiceConnected elapsed=" + SystemClock.elapsedRealtime() + "ms");
         screenInteractive = isScreenOnAndUnlocked();
         registerScreenStateReceiver();
         new Thread(() -> {
@@ -220,6 +221,7 @@ public class AppMonitorService extends AccessibilityService {
             recoverPersistedSession();
             handler.post(() -> {
                 ready = true;
+                DebugLog.add("ACC_SVC ready=true elapsed=" + SystemClock.elapsedRealtime() + "ms");
                 if (screenInteractive) {
                     checkImmediateForegroundLock(this);
                     if (pendingPkg != null) onStableForeground();
@@ -1145,6 +1147,7 @@ public class AppMonitorService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
+        DebugLog.add("ACC_SVC onInterrupt elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
         pauseActiveGreylistSession(true);
         clearDoomscrollPause();
@@ -1153,6 +1156,7 @@ public class AppMonitorService extends AccessibilityService {
 
     @Override
     public boolean onUnbind(Intent intent) {
+        DebugLog.add("ACC_SVC onUnbind elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
         pauseActiveGreylistSession(true);
         clearDoomscrollPause();
@@ -1162,6 +1166,7 @@ public class AppMonitorService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        DebugLog.add("ACC_SVC onDestroy elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
         pauseActiveGreylistSession(true);
         clearDoomscrollPause();
@@ -1178,5 +1183,10 @@ public class AppMonitorService extends AccessibilityService {
 
     public static AppMonitorService getInstance() {
         return instance;
+    }
+
+    public static boolean isInstanceReady() {
+        AppMonitorService s = instance;
+        return s != null && s.ready;
     }
 }

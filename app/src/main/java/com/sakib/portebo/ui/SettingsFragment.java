@@ -360,11 +360,13 @@ public class SettingsFragment extends Fragment {
             if (!ParentControlManager.requireEditAccess(requireContext())) return;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isAccessibilityEnabled()) {
                 if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
+                    DebugLog.add("POPUP suppressed reason=already_showing src=SettingsFragment.btn");
                     return;
                 }
                 restrictedSettingsDialog = showRestrictedSettingsDialog(requireContext(), null);
                 return;
             }
+            DebugLog.add("POPUP suppressed reason=acc_enabled_or_pre33 src=SettingsFragment.btn");
             openSettingsIntent(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
         });
         allowOverlayBtn.setOnClickListener(v -> {
@@ -764,42 +766,80 @@ public class SettingsFragment extends Fragment {
     }
 
     public static boolean isAccessibilityEnabled(Context context) {
-        if (context == null) return false;
+        boolean instanceNonNull = AppMonitorService.getInstance() != null;
+        boolean instanceReady = AppMonitorService.isInstanceReady();
+        if (context == null) {
+            DebugLog.add("ACC_CHECK result=false settingsListed=false accInt=-1 rawLen=-1 instanceNonNull="
+                    + instanceNonNull + " instanceReady=" + instanceReady + " reason=null_context");
+            return false;
+        }
+        int accessibilityEnabled = -1;
+        String enabledServices = null;
+        boolean settingsListed = false;
+        String err = null;
         try {
-            int accessibilityEnabled = Settings.Secure.getInt(
+            accessibilityEnabled = Settings.Secure.getInt(
                     context.getContentResolver(),
                     Settings.Secure.ACCESSIBILITY_ENABLED,
                     0
             );
-            if (accessibilityEnabled != 1) {
-                return false;
-            }
-            String enabledServices = Settings.Secure.getString(
+            enabledServices = Settings.Secure.getString(
                     context.getContentResolver(),
                     Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
             );
-            if (enabledServices == null || enabledServices.trim().isEmpty()) {
-                return false;
-            }
-            ComponentName expectedComponent = new ComponentName(context, AppMonitorService.class);
-            TextUtils.SimpleStringSplitter splitter = new TextUtils.SimpleStringSplitter(':');
-            splitter.setString(enabledServices);
-            while (splitter.hasNext()) {
-                String serviceStr = splitter.next();
-                ComponentName enabledComponent = ComponentName.unflattenFromString(serviceStr);
-                if (enabledComponent != null && enabledComponent.equals(expectedComponent)) {
-                    return true;
+            if (accessibilityEnabled == 1 && enabledServices != null && !enabledServices.trim().isEmpty()) {
+                ComponentName expectedComponent = new ComponentName(context, AppMonitorService.class);
+                TextUtils.SimpleStringSplitter splitter = new TextUtils.SimpleStringSplitter(':');
+                splitter.setString(enabledServices);
+                while (splitter.hasNext()) {
+                    String serviceStr = splitter.next();
+                    ComponentName enabledComponent = ComponentName.unflattenFromString(serviceStr);
+                    if (enabledComponent != null && enabledComponent.equals(expectedComponent)) {
+                        settingsListed = true;
+                        break;
+                    }
                 }
             }
-        } catch (Exception ignored) { }
-        return false;
+        } catch (Exception e) {
+            err = e.getClass().getSimpleName();
+        }
+        int rawLen = enabledServices == null ? -1 : enabledServices.length();
+        String extra = "";
+        if (!settingsListed) {
+            if (err != null) {
+                extra = " err=" + err;
+            } else if (enabledServices != null) {
+                String sample = enabledServices.length() > 140
+                        ? enabledServices.substring(0, 140) + "..."
+                        : enabledServices;
+                extra = " raw=" + sample;
+            } else {
+                extra = " raw=null";
+            }
+        }
+        DebugLog.add("ACC_CHECK result=" + settingsListed
+                + " settingsListed=" + settingsListed
+                + " accInt=" + accessibilityEnabled
+                + " rawLen=" + rawLen
+                + " instanceNonNull=" + instanceNonNull
+                + " instanceReady=" + instanceReady
+                + " elapsed=" + SystemClock.elapsedRealtime() + "ms"
+                + extra);
+        return settingsListed;
     }
 
     @Nullable
     public static AlertDialog showRestrictedSettingsDialog(Context context, @Nullable Runnable onUserDismiss) {
-        if (context == null
-                || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-                || isAccessibilityEnabled(context)) {
+        if (context == null) {
+            DebugLog.add("POPUP suppressed reason=null_context src=showRestrictedSettingsDialog");
+            return null;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            DebugLog.add("POPUP suppressed reason=pre_api33 src=showRestrictedSettingsDialog");
+            return null;
+        }
+        if (isAccessibilityEnabled(context)) {
+            DebugLog.add("POPUP suppressed reason=acc_enabled src=showRestrictedSettingsDialog");
             return null;
         }
         int pad = ThemePaletteManager.dpToPx(context, 20);
@@ -886,6 +926,8 @@ public class SettingsFragment extends Fragment {
 
         ThemePaletteManager.styleDialog(dialog, context);
         dialog.show();
+        DebugLog.add("POPUP shown reason=acc_disabled src=showRestrictedSettingsDialog"
+                + " instanceReady=" + AppMonitorService.isInstanceReady());
         return dialog;
     }
 
@@ -1481,6 +1523,7 @@ public class SettingsFragment extends Fragment {
         super.onResume();
         if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()
                 && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || isAccessibilityEnabled())) {
+            DebugLog.add("POPUP dismissed reason=enabled_on_resume src=SettingsFragment");
             restrictedSettingsDialog.dismiss();
             restrictedSettingsDialog = null;
         }
