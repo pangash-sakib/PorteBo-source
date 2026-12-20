@@ -1,19 +1,13 @@
 package com.sakib.portebo.ui;
 
-import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.DialogInterface;
-import android.graphics.PorterDuff;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.LayerDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.animation.LinearInterpolator;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
@@ -110,8 +104,6 @@ public final class GuardianAccessController {
         int lockoutColor = ThemePaletteManager.resolveColorForTheme(
                 activity, ContextCompat.getColor(activity, R.color.tier_blacklist));
         views.lockoutText.setTextColor(lockoutColor);
-        views.lockoutBar.setMax((int) ParentControlManager.getLockoutDurationMs());
-        tintLockoutBar(views.lockoutBar, lockoutColor);
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_PorteBo_Dialog)
                 .setView(views.root, 0, 0, 0, 0)
@@ -123,16 +115,11 @@ public final class GuardianAccessController {
         final boolean[] inLockout = {false};
         final Handler lockoutHandler = new Handler(Looper.getMainLooper());
         final Runnable[] lockoutTick = new Runnable[1];
-        final ValueAnimator[] lockoutBarAnim = new ValueAnimator[1];
 
         final Runnable cancelLockoutTimers = () -> {
             if (lockoutTick[0] != null) {
                 lockoutHandler.removeCallbacks(lockoutTick[0]);
                 lockoutTick[0] = null;
-            }
-            if (lockoutBarAnim[0] != null) {
-                lockoutBarAnim[0].cancel();
-                lockoutBarAnim[0] = null;
             }
         };
 
@@ -184,23 +171,6 @@ public final class GuardianAccessController {
                 views.pinLayout.setAlpha(0.45f);
                 positiveBtn.setAlpha(0.45f);
                 views.lockoutContainer.setVisibility(View.VISIBLE);
-                views.lockoutBar.setProgress((int) initialRemaining);
-
-                final boolean animateBar = AnimUtils.areAnimationsEnabled(activity);
-                if (animateBar) {
-                    ValueAnimator anim = ValueAnimator.ofInt((int) initialRemaining, 0);
-                    anim.setDuration(initialRemaining);
-                    anim.setInterpolator(new LinearInterpolator());
-                    anim.addUpdateListener(a -> {
-                        if (!dialog.isShowing() || activity.isFinishing() || activity.isDestroyed()) {
-                            a.cancel();
-                            return;
-                        }
-                        views.lockoutBar.setProgress((Integer) a.getAnimatedValue());
-                    });
-                    lockoutBarAnim[0] = anim;
-                    anim.start();
-                }
 
                 lockoutTick[0] = new Runnable() {
                     @Override
@@ -219,9 +189,6 @@ public final class GuardianAccessController {
                                 R.string.guardian_lockout_countdown,
                                 BengaliDateFormat.digits(activity, String.valueOf(secs))
                         ));
-                        if (!animateBar) {
-                            views.lockoutBar.setProgress((int) remaining);
-                        }
                         long delayMs = Math.max(50L, ((remaining - 1L) % 1000L) + 1L);
                         lockoutHandler.postDelayed(this, delayMs);
                     }
@@ -270,19 +237,6 @@ public final class GuardianAccessController {
             });
         });
         showGuardianDialog(dialog);
-    }
-
-    private void tintLockoutBar(ProgressBar bar, int color) {
-        Drawable progressDrawable = bar.getProgressDrawable();
-        if (progressDrawable == null) return;
-        Drawable mutated = progressDrawable.mutate();
-        if (mutated instanceof LayerDrawable) {
-            Drawable progressLayer = ((LayerDrawable) mutated).findDrawableByLayerId(android.R.id.progress);
-            if (progressLayer != null) {
-                progressLayer.mutate().setColorFilter(color, PorterDuff.Mode.SRC_IN);
-            }
-        }
-        bar.setProgressDrawable(mutated);
     }
 
     private void showGuardianMenu() {
@@ -437,7 +391,6 @@ public final class GuardianAccessController {
         TextInputEditText confirm = root.findViewById(R.id.etGuardianPinConfirm);
         View lockoutContainer = root.findViewById(R.id.layoutGuardianLockout);
         TextView lockoutText = root.findViewById(R.id.tvGuardianLockoutCountdown);
-        ProgressBar lockoutBar = root.findViewById(R.id.pbGuardianLockout);
         titleView.setText(title);
         if (message == null || message.isEmpty()) messageView.setVisibility(View.GONE);
         else messageView.setText(message);
@@ -449,7 +402,7 @@ public final class GuardianAccessController {
         watchForErrorClear(pin, pinLayout);
         if (showConfirm) watchForErrorClear(confirm, confirmLayout);
         return new PinDialog(root, lockView, pinLayout, pin, confirmLayout, confirm,
-                lockoutContainer, lockoutText, lockoutBar);
+                lockoutContainer, lockoutText);
     }
 
     private void watchForErrorClear(TextInputEditText input, TextInputLayout layout) {
@@ -482,11 +435,10 @@ public final class GuardianAccessController {
         final TextInputEditText pin, confirm;
         final View lockoutContainer;
         final TextView lockoutText;
-        final ProgressBar lockoutBar;
 
         PinDialog(View root, GuardianLockView lockView, TextInputLayout pinLayout, TextInputEditText pin,
                   TextInputLayout confirmLayout, TextInputEditText confirm,
-                  View lockoutContainer, TextView lockoutText, ProgressBar lockoutBar) {
+                  View lockoutContainer, TextView lockoutText) {
             this.root = root;
             this.lockView = lockView;
             this.pinLayout = pinLayout;
@@ -495,7 +447,6 @@ public final class GuardianAccessController {
             this.confirm = confirm;
             this.lockoutContainer = lockoutContainer;
             this.lockoutText = lockoutText;
-            this.lockoutBar = lockoutBar;
         }
     }
 }
