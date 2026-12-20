@@ -320,7 +320,7 @@ public class HomeFragment extends Fragment {
         if (usagePermBody != null) usagePermBody.setText(R.string.usage_perm_body);
         if (btnAllowUsageAccess != null) btnAllowUsageAccess.setText(R.string.usage_perm_btn);
         if (usageEmptyText != null) usageEmptyText.setText(R.string.usage_empty);
-        if (usagePieView != null) usagePieView.refreshThemeColors();
+        if (usagePieView != null) usagePieView.refreshTextAndTrackColors();
         styleUsagePeriodIndicator(periodToIndex(currentUsagePeriod));
         goToTiers.setText(R.string.btn_edit_tiers);
         stopTitle.setText(R.string.home_stop_screen_test_title);
@@ -829,29 +829,30 @@ public class HomeFragment extends Fragment {
 
         showUsageState(usageStateContent);
         Context ctx = requireContext();
-        int[] sliceColors = UsagePieView.resolveSliceColors(ctx);
+        int appCount = report.apps.size();
+        int topCount = Math.min(UsagePieView.TOP_APP_SLICES, appCount);
 
         float[] shares = new float[UsagePieView.MAX_SLICES];
-        int appCount = report.apps.size();
-        int sliceCount;
-        if (appCount <= 5) {
-            sliceCount = appCount;
-            for (int i = 0; i < appCount; i++) {
-                shares[i] = report.apps.get(i).share;
-            }
-        } else {
-            sliceCount = UsagePieView.MAX_SLICES;
-            float topSum = 0f;
-            for (int i = 0; i < 5; i++) {
-                float s = report.apps.get(i).share;
-                shares[i] = s;
-                topSum += s;
-            }
-            shares[UsagePieView.OTHERS_INDEX] = Math.max(0f, 1f - topSum);
+        int[] rawColors = new int[UsagePieView.TOP_APP_SLICES];
+        float topSum = 0f;
+        for (int i = 0; i < topCount; i++) {
+            UsageRepository.AppUsage u = report.apps.get(i);
+            shares[i] = u.share;
+            rawColors[i] = u.iconColor;
+            topSum += u.share;
         }
 
+        float othersShare = Math.max(0f, 1f - topSum);
+        boolean includeOthers = (appCount > UsagePieView.TOP_APP_SLICES) && (othersShare >= 0.01f);
+        int sliceCount = includeOthers ? UsagePieView.MAX_SLICES : topCount;
+        if (includeOthers) {
+            shares[UsagePieView.OTHERS_INDEX] = othersShare;
+        }
+
+        int[] sliceColors = UsagePieView.resolveAppSliceColors(ctx, rawColors, topCount, includeOthers);
         if (usagePieView != null) {
-            usagePieView.refreshThemeColors();
+            usagePieView.refreshTextAndTrackColors();
+            usagePieView.setSliceColors(sliceColors);
             usagePieView.setData(
                     shares,
                     sliceCount,
@@ -862,7 +863,7 @@ public class HomeFragment extends Fragment {
         }
 
         updateDataSinceText(ctx, report);
-        bindUsageRows(ctx, report, sliceColors);
+        bindUsageRows(ctx, report, sliceColors, topCount, includeOthers);
     }
 
     private void updateDataSinceText(@NonNull Context ctx, @NonNull UsageRepository.UsageReport report) {
@@ -896,13 +897,26 @@ public class HomeFragment extends Fragment {
                     .setInterpolator(AnimUtils.DECELERATE);
             TransitionManager.beginDelayedTransition(cardUsageDashboard, set);
         }
-        bindUsageRows(requireContext(), currentUsageReport, UsagePieView.resolveSliceColors(requireContext()));
+        Context ctx = requireContext();
+        int appCount = currentUsageReport.apps.size();
+        int topCount = Math.min(UsagePieView.TOP_APP_SLICES, appCount);
+        int[] rawColors = new int[UsagePieView.TOP_APP_SLICES];
+        float topSum = 0f;
+        for (int i = 0; i < topCount; i++) {
+            rawColors[i] = currentUsageReport.apps.get(i).iconColor;
+            topSum += currentUsageReport.apps.get(i).share;
+        }
+        boolean includeOthers = (appCount > UsagePieView.TOP_APP_SLICES) && ((1f - topSum) >= 0.01f);
+        int[] sliceColors = UsagePieView.resolveAppSliceColors(ctx, rawColors, topCount, includeOthers);
+        bindUsageRows(ctx, currentUsageReport, sliceColors, topCount, includeOthers);
     }
 
     private void bindUsageRows(
             @NonNull Context ctx,
             @NonNull UsageRepository.UsageReport report,
-            @NonNull int[] sliceColors
+            @NonNull int[] sliceColors,
+            int topCount,
+            boolean includeOthers
     ) {
         if (llUsageRows == null) return;
         List<UsageRepository.AppUsage> apps = report.apps;
@@ -915,6 +929,7 @@ public class HomeFragment extends Fragment {
         int selectedSlice = usagePieView == null ? -1 : usagePieView.getSelectedSlice();
         int selectedBg = ColorUtils.setAlphaComponent(
                 ThemePaletteManager.resolvePrimaryColor(ctx), PrefsManager.isDarkMode() ? 32 : 20);
+        int othersColor = UsagePieView.resolveOthersColor(ctx);
 
         while (usageRowPool.size() < visibleCount) {
             View rowView = inflater.inflate(R.layout.item_usage_row, llUsageRows, false);
@@ -931,14 +946,29 @@ public class HomeFragment extends Fragment {
             }
             holder.root.setVisibility(View.VISIBLE);
             UsageRepository.AppUsage item = apps.get(i);
-            final int sliceIndex = (i < 5) ? i : (totalApps > 5 ? UsagePieView.OTHERS_INDEX : i);
-            final int sliceColor = sliceColors[Math.min(sliceIndex, UsagePieView.MAX_SLICES - 1)];
+            final int sliceIndex;
+            final int sliceColor;
+            if (i < topCount) {
+                sliceIndex = i;
+                sliceColor = sliceColors[i];
+            } else if (includeOthers) {
+                sliceIndex = UsagePieView.OTHERS_INDEX;
+                sliceColor = othersColor;
+            } else {
+                sliceIndex = -1;
+                sliceColor = UsagePieView.resolveReadableAppColor(ctx, item.iconColor);
+            }
 
             holder.name.setText(item.label);
             int pct = Math.round(item.share * 100f);
             holder.percent.setText(BengaliDateFormat.digits(ctx, pct + "%"));
             holder.time.setText(formatUsageDuration(ctx, item.foregroundMs));
             UsageRepository.loadIcon(ctx, item.packageName, holder.icon);
+
+            GradientDrawable dotBg = new GradientDrawable();
+            dotBg.setShape(GradientDrawable.OVAL);
+            dotBg.setColor(sliceColor);
+            holder.dot.setBackground(dotBg);
 
             GradientDrawable fillBg = new GradientDrawable();
             fillBg.setShape(GradientDrawable.RECTANGLE);
@@ -949,15 +979,15 @@ public class HomeFragment extends Fragment {
             final float ratio = Math.max(0.03f, Math.min(1f, item.share / maxShare));
             holder.updateBarRatio(ratio);
 
-            if (selectedSlice == sliceIndex) {
+            if (sliceIndex >= 0 && selectedSlice == sliceIndex) {
                 holder.root.setBackgroundColor(selectedBg);
             } else {
                 holder.root.setBackgroundResource(0);
             }
             holder.root.setOnClickListener(v -> {
-                if (usagePieView == null) return;
+                if (usagePieView == null || sliceIndex < 0) return;
                 usagePieView.setSelectedSlice(sliceIndex);
-                bindUsageRows(ctx, report, sliceColors);
+                bindUsageRows(ctx, report, sliceColors, topCount, includeOthers);
             });
         }
 
@@ -996,6 +1026,7 @@ public class HomeFragment extends Fragment {
     private static final class UsageRowHolder {
         final View root;
         final ImageView icon;
+        final View dot;
         final TextView name;
         final TextView percent;
         final TextView time;
@@ -1006,6 +1037,7 @@ public class HomeFragment extends Fragment {
         UsageRowHolder(View root) {
             this.root = root;
             this.icon = root.findViewById(R.id.ivUsageRowIcon);
+            this.dot = root.findViewById(R.id.vUsageRowDot);
             this.name = root.findViewById(R.id.tvUsageRowName);
             this.percent = root.findViewById(R.id.tvUsageRowPercent);
             this.time = root.findViewById(R.id.tvUsageRowTime);

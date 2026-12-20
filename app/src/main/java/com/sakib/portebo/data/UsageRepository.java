@@ -6,8 +6,13 @@ import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -57,12 +62,18 @@ public final class UsageRepository {
         public final String label;
         public final long foregroundMs;
         public final float share;
+        public final int iconColor;
 
         public AppUsage(@NonNull String packageName, @NonNull String label, long foregroundMs, float share) {
+            this(packageName, label, foregroundMs, share, fallbackColorForPackage(packageName));
+        }
+
+        public AppUsage(@NonNull String packageName, @NonNull String label, long foregroundMs, float share, int iconColor) {
             this.packageName = packageName;
             this.label = label;
             this.foregroundMs = foregroundMs;
             this.share = share;
+            this.iconColor = iconColor;
         }
     }
 
@@ -101,11 +112,18 @@ public final class UsageRepository {
 
     private static final String SNAPSHOT_FILE = "usage_daily_snapshots.json";
     private static final String CACHE_FILE = "usage_report_cache.json";
+    private static final String ICON_COLORS_FILE = "usage_icon_colors.json";
     private static final int MAX_SNAPSHOT_DAYS = 45;
     private static final long HOUR_MS = 60L * 60L * 1000L;
     private static final long DAY_24H_MS = 24L * HOUR_MS;
     private static final long LOOKBACK_24H_MS = 6L * HOUR_MS;
     private static final String SYSTEM_UI_PKG = "com.android.systemui";
+    private static final int ICON_SAMPLE_SIZE = 24;
+    private static final int HUE_BUCKETS = 12;
+    private static final int[] FALLBACK_PALETTE = {
+            0xFF2563EB, 0xFF7C3AED, 0xFFDB2777, 0xFFEA580C, 0xFF0D9488,
+            0xFF16A34A, 0xFF0284C7, 0xFF9333EA, 0xFFD97706, 0xFFE11D48
+    };
 
     private static final int EVENT_ACTIVITY_RESUMED = 1;
     private static final int EVENT_ACTIVITY_PAUSED = 2;
@@ -115,9 +133,11 @@ public final class UsageRepository {
 
     private static final Object SNAPSHOT_LOCK = new Object();
     private static final Object CACHE_LOCK = new Object();
+    private static final Object ICON_COLOR_LOCK = new Object();
 
     private static final LruCache<String, String> LABEL_CACHE = new LruCache<>(256);
     private static final EnumMap<Period, UsageReport> MEMORY_CACHE = new EnumMap<>(Period.class);
+    private static JSONObject iconColorDiskCache = null;
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "portebo-usage-repo");
@@ -173,8 +193,9 @@ public final class UsageRepository {
                         String label = o.optString("l", pkg);
                         long ms = o.optLong("ms", 0L);
                         float share = (float) o.optDouble("s", 0d);
+                        int iconColor = o.has("c") ? o.optInt("c") : fallbackColorForPackage(pkg);
                         if (ms > 0L) {
-                            apps.add(new AppUsage(pkg, label, ms, share));
+                            apps.add(new AppUsage(pkg, label, ms, share, iconColor));
                             LABEL_CACHE.put(pkg, label);
                         }
                     }
@@ -279,15 +300,20 @@ public final class UsageRepository {
             }
         });
 
+        boolean[] colorCacheDirty = {false};
         List<AppUsage> finalApps = new ArrayList<>(rawList.size());
         List<String> iconPkgs = new ArrayList<>(Math.min(24, rawList.size()));
         for (int i = 0; i < rawList.size(); i++) {
             AppUsage u = rawList.get(i);
             float share = totalMs > 0L ? ((float) u.foregroundMs / (float) totalMs) : 0f;
-            finalApps.add(new AppUsage(u.packageName, u.label, u.foregroundMs, share));
+            int iconColor = resolveIconColor(app, pm, u.packageName, colorCacheDirty);
+            finalApps.add(new AppUsage(u.packageName, u.label, u.foregroundMs, share, iconColor));
             if (i < 24) {
                 iconPkgs.add(u.packageName);
             }
+        }
+        if (colorCacheDirty[0]) {
+            flushIconColorCache(app);
         }
 
         UsageReport report = new UsageReport(
@@ -717,6 +743,7 @@ public final class UsageRepository {
                     o.put("l", u.label);
                     o.put("ms", u.foregroundMs);
                     o.put("s", u.share);
+                    o.put("c", u.iconColor);
                     arr.put(o);
                 }
                 entry.put("apps", arr);
@@ -727,10 +754,16 @@ public final class UsageRepository {
         }
     }
 
+    /**
+     * FIX46b inclusion rule:
+     * - INCLUDE: PorteBo itself and every package with a CATEGORY_LAUNCHER activity.
+     * - EXCLUDE: only home launchers (CATEGORY_HOME), System UI (com.android.systemui),
+     *   input methods (IME packages), and packages with no launcher activity / UI.
+     * Totals and percentages are computed over this exact included set.
+     */
     private static PackageFilters buildPackageFilters(@NonNull Context app) {
         PackageManager pm = app.getPackageManager();
         Set<String> excluded = new HashSet<>();
-        excluded.add(app.getPackageName());
         excluded.add(SYSTEM_UI_PKG);
 
         try {
@@ -763,6 +796,7 @@ public final class UsageRepository {
         }
 
         Set<String> launcherPkgs = new HashSet<>();
+        launcherPkgs.add(app.getPackageName());
         try {
             Intent launchIntent = new Intent(Intent.ACTION_MAIN);
             launchIntent.addCategory(Intent.CATEGORY_LAUNCHER);
@@ -778,6 +812,125 @@ public final class UsageRepository {
         }
 
         return new PackageFilters(excluded, launcherPkgs);
+    }
+
+    public static int fallbackColorForPackage(@NonNull String pkg) {
+        int idx = (pkg.hashCode() & 0x7FFFFFFF) % FALLBACK_PALETTE.length;
+        return FALLBACK_PALETTE[idx];
+    }
+
+    private static int resolveIconColor(
+            @NonNull Context app,
+            @NonNull PackageManager pm,
+            @NonNull String pkg,
+            @NonNull boolean[] dirtyOut
+    ) {
+        long lastUpdate = 0L;
+        try {
+            PackageInfo pi = pm.getPackageInfo(pkg, 0);
+            lastUpdate = pi.lastUpdateTime;
+        } catch (Exception ignored) {
+        }
+
+        synchronized (ICON_COLOR_LOCK) {
+            if (iconColorDiskCache == null) {
+                File f = new File(app.getFilesDir(), ICON_COLORS_FILE);
+                JSONObject loaded = f.exists() ? readJson(f) : null;
+                iconColorDiskCache = loaded == null ? new JSONObject() : loaded;
+            }
+            JSONObject cached = iconColorDiskCache.optJSONObject(pkg);
+            if (cached != null && cached.optLong("u", -1L) == lastUpdate && cached.has("c")) {
+                return cached.optInt("c", fallbackColorForPackage(pkg));
+            }
+        }
+
+        int extracted = extractDominantIconColor(pm, pkg);
+        synchronized (ICON_COLOR_LOCK) {
+            try {
+                JSONObject entry = new JSONObject();
+                entry.put("c", extracted);
+                entry.put("u", lastUpdate);
+                iconColorDiskCache.put(pkg, entry);
+                dirtyOut[0] = true;
+            } catch (Exception ignored) {
+            }
+        }
+        return extracted;
+    }
+
+    private static void flushIconColorCache(@NonNull Context app) {
+        JSONObject snapshot;
+        synchronized (ICON_COLOR_LOCK) {
+            if (iconColorDiskCache == null) return;
+            snapshot = iconColorDiskCache;
+        }
+        writeJsonAtomic(new File(app.getFilesDir(), ICON_COLORS_FILE), snapshot);
+    }
+
+    private static int extractDominantIconColor(@NonNull PackageManager pm, @NonNull String pkg) {
+        Bitmap bmp = null;
+        try {
+            Drawable icon = pm.getApplicationIcon(pkg);
+            if (icon == null) {
+                return fallbackColorForPackage(pkg);
+            }
+            bmp = Bitmap.createBitmap(ICON_SAMPLE_SIZE, ICON_SAMPLE_SIZE, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            icon.setBounds(0, 0, ICON_SAMPLE_SIZE, ICON_SAMPLE_SIZE);
+            icon.draw(canvas);
+
+            int[] pixels = new int[ICON_SAMPLE_SIZE * ICON_SAMPLE_SIZE];
+            bmp.getPixels(pixels, 0, ICON_SAMPLE_SIZE, 0, 0, ICON_SAMPLE_SIZE, ICON_SAMPLE_SIZE);
+
+            float[] bucketWeight = new float[HUE_BUCKETS];
+            float[] bucketR = new float[HUE_BUCKETS];
+            float[] bucketG = new float[HUE_BUCKETS];
+            float[] bucketB = new float[HUE_BUCKETS];
+            float[] hsv = new float[3];
+
+            for (int p : pixels) {
+                if (Color.alpha(p) < 128) continue;
+                int r = Color.red(p);
+                int g = Color.green(p);
+                int b = Color.blue(p);
+                Color.RGBToHSV(r, g, b, hsv);
+                float sat = hsv[1];
+                float val = hsv[2];
+                // Ignore near-black, near-white, and near-gray pixels.
+                if (val < 0.16f) continue;
+                if (val > 0.94f && sat < 0.15f) continue;
+                if (sat < 0.18f) continue;
+
+                int bucket = ((int) (hsv[0] / 30f)) % HUE_BUCKETS;
+                if (bucket < 0) bucket += HUE_BUCKETS;
+                bucketWeight[bucket] += sat;
+                bucketR[bucket] += r * sat;
+                bucketG[bucket] += g * sat;
+                bucketB[bucket] += b * sat;
+            }
+
+            int bestBucket = -1;
+            float bestWeight = 0f;
+            for (int i = 0; i < HUE_BUCKETS; i++) {
+                if (bucketWeight[i] > bestWeight) {
+                    bestWeight = bucketWeight[i];
+                    bestBucket = i;
+                }
+            }
+            if (bestBucket < 0 || bestWeight <= 0f) {
+                return fallbackColorForPackage(pkg);
+            }
+            int avgR = Math.min(255, Math.max(0, Math.round(bucketR[bestBucket] / bestWeight)));
+            int avgG = Math.min(255, Math.max(0, Math.round(bucketG[bestBucket] / bestWeight)));
+            int avgB = Math.min(255, Math.max(0, Math.round(bucketB[bestBucket] / bestWeight)));
+            return Color.rgb(avgR, avgG, avgB);
+        } catch (Throwable ignored) {
+            return fallbackColorForPackage(pkg);
+        } finally {
+            if (bmp != null && !bmp.isRecycled()) {
+                bmp.recycle();
+            }
+        }
     }
 
     private static String resolveLabel(@NonNull PackageManager pm, @NonNull String pkg) {

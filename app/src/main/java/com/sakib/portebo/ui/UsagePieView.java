@@ -19,8 +19,9 @@ import com.sakib.portebo.util.AnimUtils;
 
 public class UsagePieView extends View {
 
-    public static final int MAX_SLICES = 6; // Top 5 + "Others"
-    public static final int OTHERS_INDEX = 5;
+    public static final int TOP_APP_SLICES = 8;
+    public static final int MAX_SLICES = 9; // Top 8 + "Others"
+    public static final int OTHERS_INDEX = 8;
 
     private static final float STROKE_DP = 28f;
     private static final float POP_DP = 7f;
@@ -28,8 +29,9 @@ public class UsagePieView extends View {
     private static final long SWEEP_MS = 700L;
     private static final long MORPH_MS = 300L;
     private static final long POP_MS = 220L;
-    private static final float MIN_CONTRAST = 3.2f;
-    private static final float[] HUE_OFFSETS = {0f, 28f, -26f, 58f, -54f};
+    private static final float MIN_CONTRAST = 3.1f;
+    private static final double MIN_DELTA_E = 20.0d;
+    private static final float HUE_SHIFT_STEP_DEG = 20f;
 
     private static final int DARK_BG_CARD = 0xFF111827;
     private static final int PAPER_BG_CARD = 0xFF222120;
@@ -101,49 +103,95 @@ public class UsagePieView extends View {
         return ContextCompat.getColor(context, R.color.bg_card);
     }
 
-    /**
-     * Derives 5 harmonious colors from the user's accent hue family with >= 3:1 contrast
-     * against the current card background (Light, Dark, Eye Comfort), plus "Others" as
-     * text_secondary at 40% alpha.
-     */
-    @NonNull
-    public static int[] resolveSliceColors(@NonNull Context context) {
-        int[] out = new int[MAX_SLICES];
-        int cardBg = resolveCardBackgroundColor(context);
-        boolean darkCard = ColorUtils.calculateLuminance(cardBg) < 0.35d;
-        int accent = ThemePaletteManager.resolvePrimaryColor(context);
-        float[] baseHsv = new float[3];
-        Color.colorToHSV(accent, baseHsv);
-
-        float baseHue = baseHsv[0];
-        float baseSat = Math.max(0.45f, Math.min(0.85f, baseHsv[1]));
-        if (darkCard && ThemePaletteManager.isEyeComfortEnabled(context)) {
-            baseSat = Math.min(baseSat, 0.62f);
-        }
-
-        for (int i = 0; i < 5; i++) {
-            float hue = (baseHue + HUE_OFFSETS[i] + 360f) % 360f;
-            float sat = Math.max(0.38f, Math.min(0.85f, baseSat - (i * 0.04f)));
-            float val = darkCard ? (0.86f - (i % 2) * 0.08f) : (0.72f - (i % 2) * 0.08f);
-            int candidate = Color.HSVToColor(new float[]{hue, sat, val});
-            out[i] = ensureMinContrast(candidate, cardBg, darkCard, MIN_CONTRAST);
-        }
-
+    public static int resolveOthersColor(@NonNull Context context) {
         int textSecondary = ThemePaletteManager.resolveColorForTheme(
                 context, ContextCompat.getColor(context, R.color.text_secondary));
-        out[OTHERS_INDEX] = ColorUtils.setAlphaComponent(textSecondary, Math.round(255f * 0.40f));
+        return ColorUtils.setAlphaComponent(textSecondary, Math.round(255f * 0.40f));
+    }
+
+    public static int resolveReadableAppColor(@NonNull Context context, int rawColor) {
+        int cardBg = resolveCardBackgroundColor(context);
+        boolean lighten = ColorUtils.calculateLuminance(cardBg) < 0.35d;
+        return ensureMinContrastKeepHue(rawColor, cardBg, lighten, MIN_CONTRAST);
+    }
+
+    /**
+     * Adjusts each app's icon color's HSL lightness (keeping hue) to reach >= 3:1 contrast
+     * against the card in Light, Dark, and Eye Comfort. Shifts the lower-ranked neighbour's
+     * hue in 20-degree steps whenever neighbouring slices (including wrap-around first/last)
+     * are closer than CIELAB deltaE 20. "Others" is text_secondary at 40% alpha.
+     */
+    @NonNull
+    public static int[] resolveAppSliceColors(
+            @NonNull Context context,
+            @NonNull int[] rawAppColors,
+            int appSliceCount,
+            boolean includeOthers
+    ) {
+        int[] out = new int[MAX_SLICES];
+        int cardBg = resolveCardBackgroundColor(context);
+        boolean lighten = ColorUtils.calculateLuminance(cardBg) < 0.35d;
+        int count = Math.max(0, Math.min(TOP_APP_SLICES, appSliceCount));
+        double[][] labs = new double[count][3];
+        float[] hsl = new float[3];
+
+        for (int i = 0; i < count; i++) {
+            int c = ensureMinContrastKeepHue(rawAppColors[i], cardBg, lighten, MIN_CONTRAST);
+            ColorUtils.colorToLAB(c, labs[i]);
+
+            if (i > 0) {
+                boolean checkWrap = (i == count - 1) && count >= 2;
+                double dPrev = deltaE(labs[i], labs[i - 1]);
+                double dFirst = checkWrap ? deltaE(labs[i], labs[0]) : Double.MAX_VALUE;
+                if (dPrev < MIN_DELTA_E || dFirst < MIN_DELTA_E) {
+                    ColorUtils.colorToHSL(c, hsl);
+                    float originalHue = hsl[0];
+                    int bestColor = c;
+                    double bestMinDelta = Math.min(dPrev, dFirst);
+                    double[] trialLab = new double[3];
+
+                    for (int step = 1; step < 18; step++) {
+                        hsl[0] = (originalHue + (step * HUE_SHIFT_STEP_DEG)) % 360f;
+                        int candidate = ensureMinContrastKeepHue(
+                                ColorUtils.HSLToColor(hsl), cardBg, lighten, MIN_CONTRAST);
+                        ColorUtils.colorToLAB(candidate, trialLab);
+                        double minDelta = deltaE(trialLab, labs[i - 1]);
+                        if (checkWrap) {
+                            minDelta = Math.min(minDelta, deltaE(trialLab, labs[0]));
+                        }
+                        if (minDelta > bestMinDelta) {
+                            bestMinDelta = minDelta;
+                            bestColor = candidate;
+                        }
+                        if (minDelta >= MIN_DELTA_E) {
+                            bestColor = candidate;
+                            break;
+                        }
+                    }
+                    c = bestColor;
+                    ColorUtils.colorToLAB(c, labs[i]);
+                }
+            }
+            out[i] = c;
+        }
+
+        if (includeOthers) {
+            out[OTHERS_INDEX] = resolveOthersColor(context);
+        }
         return out;
     }
 
-    private static int ensureMinContrast(int color, int background, boolean lighten, float targetRatio) {
+    private static int ensureMinContrastKeepHue(int color, int background, boolean lighten, float targetRatio) {
         if (ColorUtils.calculateContrast(color, background) >= targetRatio) {
             return color;
         }
         float[] hsl = new float[3];
         ColorUtils.colorToHSL(color, hsl);
+        float fixedHue = hsl[0];
         int best = color;
-        for (int step = 0; step < 18; step++) {
-            hsl[2] = lighten ? Math.min(0.92f, hsl[2] + 0.04f) : Math.max(0.16f, hsl[2] - 0.04f);
+        for (int step = 0; step < 45; step++) {
+            hsl[0] = fixedHue;
+            hsl[2] = lighten ? Math.min(0.94f, hsl[2] + 0.02f) : Math.max(0.12f, hsl[2] - 0.02f);
             int candidate = ColorUtils.HSLToColor(hsl);
             best = candidate;
             if (ColorUtils.calculateContrast(candidate, background) >= targetRatio) {
@@ -153,11 +201,25 @@ public class UsagePieView extends View {
         return best;
     }
 
-    public void refreshThemeColors() {
-        Context ctx = getContext();
-        int[] resolved = resolveSliceColors(ctx);
-        System.arraycopy(resolved, 0, sliceColors, 0, MAX_SLICES);
+    private static double deltaE(double[] a, double[] b) {
+        double dL = a[0] - b[0];
+        double dA = a[1] - b[1];
+        double dB = a[2] - b[2];
+        return Math.sqrt(dL * dL + dA * dA + dB * dB);
+    }
 
+    public void setSliceColors(@NonNull int[] colors) {
+        int len = Math.min(MAX_SLICES, colors.length);
+        System.arraycopy(colors, 0, sliceColors, 0, len);
+        invalidate();
+    }
+
+    public void refreshThemeColors() {
+        refreshTextAndTrackColors();
+    }
+
+    public void refreshTextAndTrackColors() {
+        Context ctx = getContext();
         int textPrimary = ThemePaletteManager.resolveColorForTheme(
                 ctx, ContextCompat.getColor(ctx, R.color.text_primary));
         int textSecondary = ThemePaletteManager.resolveColorForTheme(
