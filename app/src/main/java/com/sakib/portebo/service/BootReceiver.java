@@ -7,11 +7,13 @@ import android.os.Handler;
 import android.os.Looper;
 import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
+import com.sakib.portebo.data.UsageRepository;
 import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.ui.SettingsFragment;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.update.UpdateNotificationManager;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class BootReceiver extends BroadcastReceiver {
     @Override
@@ -48,6 +50,7 @@ public class BootReceiver extends BroadcastReceiver {
             final Context appContext = c.getApplicationContext() != null ? c.getApplicationContext() : c;
             final PendingResult pendingResult = goAsync();
             final AtomicBoolean finished = new AtomicBoolean(false);
+            final AtomicInteger pendingTasks = new AtomicInteger(2);
             final Handler mainHandler = new Handler(Looper.getMainLooper());
             final Runnable finishSafely = () -> {
                 if (finished.compareAndSet(false, true)) {
@@ -56,7 +59,14 @@ public class BootReceiver extends BroadcastReceiver {
                     } catch (Exception ignored) { }
                 }
             };
+            final Runnable markTaskDone = () -> {
+                if (pendingTasks.decrementAndGet() <= 0) {
+                    mainHandler.removeCallbacks(finishSafely);
+                    finishSafely.run();
+                }
+            };
             mainHandler.postDelayed(finishSafely, 45_000L);
+            UsageRepository.runDailySnapshotIfNeededAsync(appContext, markTaskDone);
             try {
                 UpdateManager.checkForUpdate(appContext, (hasUpdate, latestVersion, releaseNotes) -> {
                     try {
@@ -69,13 +79,11 @@ public class BootReceiver extends BroadcastReceiver {
                             }
                         }
                     } finally {
-                        mainHandler.removeCallbacks(finishSafely);
-                        finishSafely.run();
+                        markTaskDone.run();
                     }
                 });
             } catch (Throwable t) {
-                mainHandler.removeCallbacks(finishSafely);
-                finishSafely.run();
+                markTaskDone.run();
             }
         } else if (AlarmScheduler.ACTION_SETUP_REMINDER.equals(a)) {
             if (AlarmScheduler.markSetupReminderHandled(c) && !SettingsFragment.isAccessibilityEnabled(c)) {

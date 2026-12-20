@@ -51,6 +51,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
+import com.sakib.portebo.data.UsageRepository;
 import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.message.MessageManager;
 import com.sakib.portebo.model.AppItem;
@@ -386,6 +387,7 @@ public class MainActivity extends PaletteActivity {
         badgeHandler.postDelayed(() -> {
             if (!isFinishing() && !isDestroyed() && PrefsManager.isPrivacyAccepted(this)) {
                 MessageManager.refreshReleases(this);
+                UsageRepository.scheduleDailySnapshotIfNeeded(getApplicationContext());
             }
         }, 1500L);
     }
