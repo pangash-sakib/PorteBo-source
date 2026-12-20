@@ -751,4 +751,23 @@
     <string name="updated_notice_title">v%1$s-এ আপডেট হয়েছে</string>
     <string name="updated_notice_see_whats_new">নতুন কী আছে দেখো</string>
     <string name="updated_notice_dismiss_a11y">আপডেট বার্তা বন্ধ করো</string>
+    <!-- FIX46 -->
+    <string name="usage_section_title">স্ক্রিন টাইম</string>
+    <string name="usage_period_24h">২৪ ঘ</string>
+    <string name="usage_period_7d">৭ দিন</string>
+    <string name="usage_period_30d">৩০ দিন</string>
+    <string name="usage_period_24h_label">শেষ ২৪ ঘণ্টা</string>
+    <string name="usage_period_7d_label">শেষ ৭ দিন</string>
+    <string name="usage_period_30d_label">শেষ ৩০ দিন</string>
+    <string name="usage_perm_title">তোমার সময় কোথায় যাচ্ছে দেখো</string>
+    <string name="usage_perm_body">Porte Bo! শুধু এই ফোনেই অ্যাপ ব্যবহারের হিসাব পড়ে। কোনো তথ্য বাইরে পাঠানো হয় না।</string>
+    <string name="usage_perm_btn">ব্যবহারের অনুমতি দাও</string>
+    <string name="usage_empty">এখনো কোনো ব্যবহারের তথ্য নেই</string>
+    <string name="usage_data_since">%1$s থেকে তথ্য</string>
+    <string name="usage_others">অন্যান্য</string>
+    <string name="usage_show_all">সব দেখো</string>
+    <string name="usage_show_less">কম দেখাও</string>
+    <string name="usage_duration_hm">%1$s ঘণ্টা %2$s মি</string>
+    <string name="usage_duration_m">%1$s মি</string>
+    <string name="usage_duration_lt1m">&lt; ১ মি</string>
 </resources>

@@ -17,11 +17,17 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.animation.ValueAnimator;
+import android.graphics.drawable.GradientDrawable;
 import android.view.ViewTreeObserver;
 import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.widget.NestedScrollView;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -30,18 +36,18 @@ import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
+import com.sakib.portebo.data.UsageRepository;
 import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.ui.adapter.GreylistMonitorAdapter;
-import com.sakib.portebo.ui.adapter.HomeAppAdapter;
 import com.sakib.portebo.update.UpdateManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.AppToast;
 import com.sakib.portebo.util.BengaliDateFormat;
-import com.sakib.portebo.util.IconCache;
+import com.sakib.portebo.util.UsageAccess;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
@@ -51,7 +57,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class HomeFragment extends Fragment {
-    private static final int APPS_COLLAPSED_COUNT = 8;
+    private static final int USAGE_COLLAPSED_COUNT = 8;
+    private static final int USAGE_SKELETON_COUNT = 5;
     private static final int GREY_COLLAPSED_COUNT = 4;
     private static final int COLOR_ACTIVE_GREEN = 0xFF10B981;
     private static final int COLOR_OFF_RED = 0xFFEF4444;
@@ -62,23 +69,42 @@ public class HomeFragment extends Fragment {
     private static final int STEP_BIT_GUARDIAN = 1 << 2;
     private static final long GET_STARTED_DONE_HOLD_MS = 2000L;
     private static final long NEW_FEATURES_DONE_HOLD_MS = 1200L;
+    private static final long DAY_MS = 24L * 60L * 60L * 1000L;
 
-    private RecyclerView rvApps, rvGrey;
-    private HomeAppAdapter home;
+    private RecyclerView rvGrey;
     private GreylistMonitorAdapter grey;
     private TextView status, diagnostic, nextLockdown;
-    private TextView appsHeader, goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
+    private TextView goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
     private TextView updatedNoticeTitle;
     private ImageButton greyInfoBtn, updatedNoticeDismissBtn;
     private ChecklistCard cardHomeChecklist;
     private View cardUpdatedNotice;
     private View badge, cardStatus, cardStopTest;
-    private MaterialButton toggleLockdown, seeMore, previewStopButton, updatedSeeWhatsNewBtn;
+    private MaterialButton toggleLockdown, previewStopButton, updatedSeeWhatsNewBtn;
+
+    private View usageStateNoPermission, usageStateLoading, usageStateEmpty, usageStateContent;
+    private View usagePeriodIndicator;
+    private ViewGroup cardUsageDashboard;
+    private LinearLayout llUsagePeriodTabs, llUsageSkeleton, llUsageRows;
+    private TextView usageHeader, tabUsage24h, tabUsage7d, tabUsage30d;
+    private TextView usagePermTitle, usagePermBody, usageEmptyText, usageDataSince;
+    private MaterialButton btnAllowUsageAccess, btnUsageShowAll;
+    private UsagePieView usagePieView;
+    private final List<UsageRowHolder> usageRowPool = new ArrayList<>();
+    private ValueAnimator skeletonPulseAnimator;
+    private UsageRepository.Period currentUsagePeriod = UsageRepository.Period.LAST_24H;
+    private UsageRepository.UsageReport currentUsageReport;
+    private boolean usageExpanded = false;
+    private boolean pendingUsageSweep = true;
+    private boolean usageDashboardInitialized = false;
+    private boolean lastUsageGranted = false;
+    private int usageLoadGen = 0;
+
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
 
-    private boolean expanded, greyExpanded, cardEntranceDone, firstDrawLogged;
+    private boolean greyExpanded, cardEntranceDone, firstDrawLogged;
     private long lastNextUpdate;
-    private int appsLoadGen = 0;
+    private int greyLoadGen = 0;
     @Nullable
     private AnimUtils.ScrollRevealHelper scrollRevealHelper;
     private List<AppItem> greyApps = new ArrayList<>();
@@ -134,17 +160,35 @@ public class HomeFragment extends Fragment {
         cardStatus = r.findViewById(R.id.cardHomeStatus);
         cardStopTest = r.findViewById(R.id.cardHomeStopTest);
         cardEntranceDone = false;
-        rvApps = r.findViewById(R.id.rvHomeApps);
         rvGrey = r.findViewById(R.id.rvGreylistTrackers);
         status = r.findViewById(R.id.tvLockdownStatus);
         diagnostic = r.findViewById(R.id.tvDiagnosticLine);
         nextLockdown = r.findViewById(R.id.tvNextLockdown);
         badge = r.findViewById(R.id.tvNoCancelBadge);
         toggleLockdown = r.findViewById(R.id.btnToggleLockdown);
-        seeMore = r.findViewById(R.id.btnSeeMore);
         previewStopButton = r.findViewById(R.id.btnPreviewStopScreen);
-        appsHeader = r.findViewById(R.id.tvHomeAppsHeader);
         goToTiers = r.findViewById(R.id.btnGoToTiers);
+
+        usageHeader = r.findViewById(R.id.tvUsageHeader);
+        cardUsageDashboard = r.findViewById(R.id.cardUsageDashboard);
+        usagePeriodIndicator = r.findViewById(R.id.usagePeriodIndicator);
+        llUsagePeriodTabs = r.findViewById(R.id.llUsagePeriodTabs);
+        tabUsage24h = r.findViewById(R.id.tabUsage24h);
+        tabUsage7d = r.findViewById(R.id.tabUsage7d);
+        tabUsage30d = r.findViewById(R.id.tabUsage30d);
+        usageStateNoPermission = r.findViewById(R.id.usageStateNoPermission);
+        usageStateLoading = r.findViewById(R.id.usageStateLoading);
+        usageStateEmpty = r.findViewById(R.id.usageStateEmpty);
+        usageStateContent = r.findViewById(R.id.usageStateContent);
+        llUsageSkeleton = r.findViewById(R.id.llUsageSkeleton);
+        llUsageRows = r.findViewById(R.id.llUsageRows);
+        usagePermTitle = r.findViewById(R.id.tvUsagePermTitle);
+        usagePermBody = r.findViewById(R.id.tvUsagePermBody);
+        usageEmptyText = r.findViewById(R.id.tvUsageEmpty);
+        usageDataSince = r.findViewById(R.id.tvUsageDataSince);
+        btnAllowUsageAccess = r.findViewById(R.id.btnAllowUsageAccess);
+        btnUsageShowAll = r.findViewById(R.id.btnUsageShowAll);
+        usagePieView = r.findViewById(R.id.usagePieView);
         stopTitle = r.findViewById(R.id.tvStopTestTitle);
         stopSubtitle = r.findViewById(R.id.tvStopTestSubtitle);
         greyTitle = r.findViewById(R.id.tvGreylistTitle);
@@ -170,10 +214,15 @@ public class HomeFragment extends Fragment {
             updateStatus();
         });
 
-        seeMore.setOnClickListener(v -> {
-            expanded = !expanded;
-            refreshApps();
-        });
+        btnAllowUsageAccess.setOnClickListener(v -> UsageAccess.openSettings(requireContext()));
+        tabUsage24h.setOnClickListener(v -> selectUsagePeriod(UsageRepository.Period.LAST_24H));
+        tabUsage7d.setOnClickListener(v -> selectUsagePeriod(UsageRepository.Period.DAYS_7));
+        tabUsage30d.setOnClickListener(v -> selectUsagePeriod(UsageRepository.Period.DAYS_30));
+        btnUsageShowAll.setOnClickListener(v -> toggleUsageExpanded());
+        initUsageSkeleton();
+        pendingUsageSweep = true;
+        usageDashboardInitialized = false;
+        moveUsageIndicator(periodToIndex(currentUsagePeriod), false);
 
         greySeeMore.setOnClickListener(v -> {
             greyExpanded = !greyExpanded;
@@ -207,14 +256,10 @@ public class HomeFragment extends Fragment {
             });
         }
         AnimUtils.attachPress(
-                toggleLockdown, previewStopButton, goToTiers, seeMore, greySeeMore, greyInfoBtn,
-                updatedNoticeDismissBtn, updatedSeeWhatsNewBtn
+                toggleLockdown, previewStopButton, goToTiers, greySeeMore, greyInfoBtn,
+                updatedNoticeDismissBtn, updatedSeeWhatsNewBtn,
+                btnAllowUsageAccess, btnUsageShowAll, tabUsage24h, tabUsage7d, tabUsage30d
         );
-
-        rvApps.setLayoutManager(new GridLayoutManager(requireContext(), 4));
-        rvApps.setItemAnimator(null);
-        home = new HomeAppAdapter(requireContext(), new ArrayList<>());
-        rvApps.setAdapter(home);
 
         rvGrey.setLayoutManager(new GridLayoutManager(requireContext(), 2));
         rvGrey.setItemAnimator(null);
@@ -257,7 +302,8 @@ public class HomeFragment extends Fragment {
         ThemePaletteManager.applyAccentBackground(previewStopButton, 12);
         ThemePaletteManager.applyAccentBackground(badge, 12);
         ThemePaletteManager.applyAccentText(goToTiers, greySeeMore);
-        ThemePaletteManager.applyNeutralOutline(seeMore, 14);
+        ThemePaletteManager.applyAccentBackground(btnAllowUsageAccess, 14);
+        ThemePaletteManager.applyNeutralOutline(btnUsageShowAll, 14);
         ThemePaletteManager.applyAccentOutline(updatedSeeWhatsNewBtn, 1, 10);
 
         if (updatedNoticeTitle != null && isAdded()) {
@@ -266,7 +312,16 @@ public class HomeFragment extends Fragment {
         if (updatedSeeWhatsNewBtn != null) {
             updatedSeeWhatsNewBtn.setText(R.string.updated_notice_see_whats_new);
         }
-        appsHeader.setText(R.string.home_installed_apps);
+        if (usageHeader != null) usageHeader.setText(R.string.usage_section_title);
+        if (tabUsage24h != null) tabUsage24h.setText(R.string.usage_period_24h);
+        if (tabUsage7d != null) tabUsage7d.setText(R.string.usage_period_7d);
+        if (tabUsage30d != null) tabUsage30d.setText(R.string.usage_period_30d);
+        if (usagePermTitle != null) usagePermTitle.setText(R.string.usage_perm_title);
+        if (usagePermBody != null) usagePermBody.setText(R.string.usage_perm_body);
+        if (btnAllowUsageAccess != null) btnAllowUsageAccess.setText(R.string.usage_perm_btn);
+        if (usageEmptyText != null) usageEmptyText.setText(R.string.usage_empty);
+        if (usagePieView != null) usagePieView.refreshThemeColors();
+        styleUsagePeriodIndicator(periodToIndex(currentUsagePeriod));
         goToTiers.setText(R.string.btn_edit_tiers);
         stopTitle.setText(R.string.home_stop_screen_test_title);
         stopSubtitle.setText(R.string.home_stop_screen_test_subtitle);
@@ -559,38 +614,423 @@ public class HomeFragment extends Fragment {
     }
 
     private void refreshApps() {
+        refreshGreyApps();
+    }
+
+    private void refreshGreyApps() {
         if (!isAdded()) return;
-        final int gen = ++appsLoadGen;
-        final boolean showAll = expanded;
+        final int gen = ++greyLoadGen;
         final Context appCtx = requireContext().getApplicationContext();
         AppTierManager.getAllAppsAsync(appCtx, all -> {
-            if (!isAdded() || getView() == null || gen != appsLoadGen) return;
+            if (!isAdded() || getView() == null || gen != greyLoadGen) return;
             WORKER.execute(() -> {
-                List<AppItem> visibleApps = (!showAll && all.size() > APPS_COLLAPSED_COUNT)
-                        ? new ArrayList<>(all.subList(0, APPS_COLLAPSED_COUNT))
-                        : new ArrayList<>(all);
                 List<AppItem> newGreyApps = new ArrayList<>();
-                List<String> iconPkgs = new ArrayList<>(visibleApps.size());
-                for (AppItem item : visibleApps) {
-                    iconPkgs.add(item.getPackageName());
-                }
                 for (AppItem item : all) {
                     if (item.getTier() == AppItem.Tier.GREYLIST) {
                         newGreyApps.add(item);
                     }
                 }
-                IconCache.preload(appCtx, iconPkgs);
-                int totalSize = all.size();
                 handler.post(() -> {
-                    if (!isAdded() || getView() == null || gen != appsLoadGen) return;
-                    home.updateData(visibleApps);
+                    if (!isAdded() || getView() == null || gen != greyLoadGen) return;
                     greyApps = newGreyApps;
                     showGreyApps();
-                    seeMore.setVisibility(totalSize > APPS_COLLAPSED_COUNT ? View.VISIBLE : View.GONE);
-                    seeMore.setText(expanded ? R.string.btn_see_less : R.string.btn_see_more);
                 });
             });
         });
+    }
+
+    private void initUsageSkeleton() {
+        if (llUsageSkeleton == null || llUsageSkeleton.getChildCount() > 0) return;
+        LayoutInflater inflater = LayoutInflater.from(requireContext());
+        for (int i = 0; i < USAGE_SKELETON_COUNT; i++) {
+            View row = inflater.inflate(R.layout.item_usage_skeleton, llUsageSkeleton, false);
+            llUsageSkeleton.addView(row);
+        }
+    }
+
+    private void setSkeletonAnimating(boolean running) {
+        if (!running || usageStateLoading == null || !AnimUtils.areAnimationsEnabled(requireContext())) {
+            if (skeletonPulseAnimator != null) {
+                skeletonPulseAnimator.cancel();
+                skeletonPulseAnimator = null;
+            }
+            if (usageStateLoading != null) usageStateLoading.setAlpha(1f);
+            return;
+        }
+        if (skeletonPulseAnimator != null && skeletonPulseAnimator.isRunning()) return;
+        skeletonPulseAnimator = ValueAnimator.ofFloat(0.45f, 0.95f);
+        skeletonPulseAnimator.setDuration(900L);
+        skeletonPulseAnimator.setRepeatMode(ValueAnimator.REVERSE);
+        skeletonPulseAnimator.setRepeatCount(ValueAnimator.INFINITE);
+        skeletonPulseAnimator.addUpdateListener(a -> {
+            if (usageStateLoading != null) {
+                usageStateLoading.setAlpha((Float) a.getAnimatedValue());
+            }
+        });
+        skeletonPulseAnimator.start();
+    }
+
+    private int periodToIndex(UsageRepository.Period period) {
+        if (period == UsageRepository.Period.DAYS_7) return 1;
+        if (period == UsageRepository.Period.DAYS_30) return 2;
+        return 0;
+    }
+
+    private void selectUsagePeriod(UsageRepository.Period period) {
+        if (period == currentUsagePeriod) return;
+        currentUsagePeriod = period;
+        usageExpanded = false;
+        if (usagePieView != null) usagePieView.setSelectedSlice(-1);
+        int idx = periodToIndex(period);
+        styleUsagePeriodIndicator(idx);
+        moveUsageIndicator(idx, AnimUtils.areAnimationsEnabled(requireContext()));
+        pendingUsageSweep = true;
+        refreshUsageDashboard(true);
+    }
+
+    private void styleUsagePeriodIndicator(int activeIndex) {
+        if (!isAdded()) return;
+        Context ctx = requireContext();
+        int primary = ThemePaletteManager.resolvePrimaryColor(ctx);
+        int inactive = ThemePaletteManager.resolveColorForTheme(
+                ctx, ContextCompat.getColor(ctx, R.color.text_secondary));
+        if (tabUsage24h != null) tabUsage24h.setTextColor(activeIndex == 0 ? primary : inactive);
+        if (tabUsage7d != null) tabUsage7d.setTextColor(activeIndex == 1 ? primary : inactive);
+        if (tabUsage30d != null) tabUsage30d.setTextColor(activeIndex == 2 ? primary : inactive);
+        if (usagePeriodIndicator != null) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.RECTANGLE);
+            bg.setCornerRadius(ThemePaletteManager.dpToPx(ctx, 13));
+            bg.setColor(PrefsManager.isDarkMode()
+                    ? (ThemePaletteManager.isEyeComfortEnabled(ctx) ? 0xFF33302D : 0xFF1E293B)
+                    : ColorUtils.setAlphaComponent(primary, 26));
+            usagePeriodIndicator.setBackground(bg);
+        }
+    }
+
+    private void moveUsageIndicator(int index, boolean animate) {
+        if (usagePeriodIndicator == null || llUsagePeriodTabs == null) return;
+        Runnable apply = () -> {
+            int totalWidth = llUsagePeriodTabs.getWidth();
+            if (totalWidth <= 0) return;
+            int tabWidth = totalWidth / 3;
+            ViewGroup.LayoutParams lp = usagePeriodIndicator.getLayoutParams();
+            if (lp.width != tabWidth) {
+                lp.width = tabWidth;
+                usagePeriodIndicator.setLayoutParams(lp);
+            }
+            float targetX = tabWidth * index;
+            usagePeriodIndicator.animate().cancel();
+            if (animate && AnimUtils.areAnimationsEnabled(requireContext())) {
+                usagePeriodIndicator.animate()
+                        .translationX(targetX)
+                        .setDuration(220L)
+                        .setInterpolator(AnimUtils.FAST_OUT_SLOW_IN)
+                        .start();
+            } else {
+                usagePeriodIndicator.setTranslationX(targetX);
+            }
+        };
+        if (llUsagePeriodTabs.getWidth() > 0) {
+            apply.run();
+        } else {
+            llUsagePeriodTabs.post(apply);
+        }
+    }
+
+    private void showUsageState(View target) {
+        if (usageStateNoPermission != null) {
+            usageStateNoPermission.setVisibility(target == usageStateNoPermission ? View.VISIBLE : View.GONE);
+        }
+        if (usageStateLoading != null) {
+            usageStateLoading.setVisibility(target == usageStateLoading ? View.VISIBLE : View.GONE);
+        }
+        if (usageStateEmpty != null) {
+            usageStateEmpty.setVisibility(target == usageStateEmpty ? View.VISIBLE : View.GONE);
+        }
+        if (usageStateContent != null) {
+            usageStateContent.setVisibility(target == usageStateContent ? View.VISIBLE : View.GONE);
+        }
+        setSkeletonAnimating(target == usageStateLoading);
+    }
+
+    private void refreshUsageDashboard(boolean forceSweepIfPending) {
+        if (!isAdded() || getView() == null) return;
+        Context ctx = requireContext();
+        boolean granted = UsageAccess.recheck(ctx);
+        boolean newlyGranted = granted && !lastUsageGranted;
+        lastUsageGranted = granted;
+        if (!granted) {
+            usageLoadGen++;
+            currentUsageReport = null;
+            if (usagePieView != null) usagePieView.cancelAnimations();
+            showUsageState(usageStateNoPermission);
+            usageDashboardInitialized = true;
+            return;
+        }
+        if (newlyGranted) {
+            pendingUsageSweep = true;
+        }
+
+        final UsageRepository.Period period = currentUsagePeriod;
+        final int gen = ++usageLoadGen;
+        final boolean sweepThisShow = forceSweepIfPending && pendingUsageSweep;
+        final Context appCtx = ctx.getApplicationContext();
+
+        UsageRepository.UsageReport mem = UsageRepository.getCachedFromMemory(period);
+        if (mem != null) {
+            renderUsageReport(mem, sweepThisShow);
+            if (sweepThisShow) pendingUsageSweep = false;
+            usageDashboardInitialized = true;
+            WORKER.execute(() -> {
+                UsageRepository.UsageReport fresh = UsageRepository.load(appCtx, period);
+                handler.post(() -> {
+                    if (!isAdded() || getView() == null || gen != usageLoadGen) return;
+                    renderUsageReport(fresh, false);
+                });
+            });
+            return;
+        }
+
+        if (currentUsageReport == null || currentUsageReport.period != period) {
+            showUsageState(usageStateLoading);
+        }
+        WORKER.execute(() -> {
+            final UsageRepository.UsageReport disk = UsageRepository.loadCached(appCtx, period);
+            final boolean[] sweptFromDisk = {false};
+            if (disk != null) {
+                handler.post(() -> {
+                    if (!isAdded() || getView() == null || gen != usageLoadGen) return;
+                    renderUsageReport(disk, sweepThisShow);
+                    if (sweepThisShow) pendingUsageSweep = false;
+                    sweptFromDisk[0] = true;
+                    usageDashboardInitialized = true;
+                });
+            }
+            UsageRepository.UsageReport fresh = UsageRepository.load(appCtx, period);
+            handler.post(() -> {
+                if (!isAdded() || getView() == null || gen != usageLoadGen) return;
+                boolean sweepNow = !sweptFromDisk[0] && sweepThisShow;
+                renderUsageReport(fresh, sweepNow);
+                if (sweepNow) pendingUsageSweep = false;
+                usageDashboardInitialized = true;
+            });
+        });
+    }
+
+    private void renderUsageReport(@NonNull UsageRepository.UsageReport report, boolean sweepFromZero) {
+        if (!isAdded() || getView() == null) return;
+        currentUsageReport = report;
+        if (report.apps.isEmpty() || report.totalMs <= 0L) {
+            if (usagePieView != null) usagePieView.cancelAnimations();
+            showUsageState(usageStateEmpty);
+            return;
+        }
+
+        showUsageState(usageStateContent);
+        Context ctx = requireContext();
+        int[] sliceColors = UsagePieView.resolveSliceColors(ctx);
+
+        float[] shares = new float[UsagePieView.MAX_SLICES];
+        int appCount = report.apps.size();
+        int sliceCount;
+        if (appCount <= 5) {
+            sliceCount = appCount;
+            for (int i = 0; i < appCount; i++) {
+                shares[i] = report.apps.get(i).share;
+            }
+        } else {
+            sliceCount = UsagePieView.MAX_SLICES;
+            float topSum = 0f;
+            for (int i = 0; i < 5; i++) {
+                float s = report.apps.get(i).share;
+                shares[i] = s;
+                topSum += s;
+            }
+            shares[UsagePieView.OTHERS_INDEX] = Math.max(0f, 1f - topSum);
+        }
+
+        if (usagePieView != null) {
+            usagePieView.refreshThemeColors();
+            usagePieView.setData(
+                    shares,
+                    sliceCount,
+                    formatUsageDuration(ctx, report.totalMs),
+                    periodLabel(ctx, report.period),
+                    sweepFromZero
+            );
+        }
+
+        updateDataSinceText(ctx, report);
+        bindUsageRows(ctx, report, sliceColors);
+    }
+
+    private void updateDataSinceText(@NonNull Context ctx, @NonNull UsageRepository.UsageReport report) {
+        if (usageDataSince == null) return;
+        if (report.period == UsageRepository.Period.LAST_24H || report.dataSinceMillis <= 0L) {
+            usageDataSince.setVisibility(View.GONE);
+            return;
+        }
+        long expectedDays = report.period == UsageRepository.Period.DAYS_7 ? 7L : 30L;
+        long expectedStart = System.currentTimeMillis() - ((expectedDays - 1L) * DAY_MS);
+        // Show "Data since ..." when recorded history starts noticeably after the requested window start.
+        if (report.dataSinceMillis > expectedStart + (DAY_MS / 2L)) {
+            usageDataSince.setText(getString(
+                    R.string.usage_data_since,
+                    BengaliDateFormat.formatDateOnly(ctx, report.dataSinceMillis)
+            ));
+            usageDataSince.setVisibility(View.VISIBLE);
+        } else {
+            usageDataSince.setVisibility(View.GONE);
+        }
+    }
+
+    private void toggleUsageExpanded() {
+        if (currentUsageReport == null || currentUsageReport.apps.size() <= USAGE_COLLAPSED_COUNT) return;
+        usageExpanded = !usageExpanded;
+        if (cardUsageDashboard != null && AnimUtils.areAnimationsEnabled(requireContext())) {
+            TransitionSet set = new TransitionSet()
+                    .addTransition(new ChangeBounds())
+                    .addTransition(new Fade())
+                    .setDuration(220L)
+                    .setInterpolator(AnimUtils.DECELERATE);
+            TransitionManager.beginDelayedTransition(cardUsageDashboard, set);
+        }
+        bindUsageRows(requireContext(), currentUsageReport, UsagePieView.resolveSliceColors(requireContext()));
+    }
+
+    private void bindUsageRows(
+            @NonNull Context ctx,
+            @NonNull UsageRepository.UsageReport report,
+            @NonNull int[] sliceColors
+    ) {
+        if (llUsageRows == null) return;
+        List<UsageRepository.AppUsage> apps = report.apps;
+        int totalApps = apps.size();
+        int visibleCount = (!usageExpanded && totalApps > USAGE_COLLAPSED_COUNT)
+                ? USAGE_COLLAPSED_COUNT
+                : totalApps;
+        LayoutInflater inflater = LayoutInflater.from(ctx);
+        float maxShare = apps.isEmpty() ? 1f : Math.max(0.01f, apps.get(0).share);
+        int selectedSlice = usagePieView == null ? -1 : usagePieView.getSelectedSlice();
+        int selectedBg = ColorUtils.setAlphaComponent(
+                ThemePaletteManager.resolvePrimaryColor(ctx), PrefsManager.isDarkMode() ? 32 : 20);
+
+        while (usageRowPool.size() < visibleCount) {
+            View rowView = inflater.inflate(R.layout.item_usage_row, llUsageRows, false);
+            UsageRowHolder holder = new UsageRowHolder(rowView);
+            usageRowPool.add(holder);
+            llUsageRows.addView(rowView);
+        }
+
+        for (int i = 0; i < usageRowPool.size(); i++) {
+            UsageRowHolder holder = usageRowPool.get(i);
+            if (i >= visibleCount) {
+                holder.root.setVisibility(View.GONE);
+                continue;
+            }
+            holder.root.setVisibility(View.VISIBLE);
+            UsageRepository.AppUsage item = apps.get(i);
+            final int sliceIndex = (i < 5) ? i : (totalApps > 5 ? UsagePieView.OTHERS_INDEX : i);
+            final int sliceColor = sliceColors[Math.min(sliceIndex, UsagePieView.MAX_SLICES - 1)];
+
+            holder.name.setText(item.label);
+            int pct = Math.round(item.share * 100f);
+            holder.percent.setText(BengaliDateFormat.digits(ctx, pct + "%"));
+            holder.time.setText(formatUsageDuration(ctx, item.foregroundMs));
+            UsageRepository.loadIcon(ctx, item.packageName, holder.icon);
+
+            GradientDrawable fillBg = new GradientDrawable();
+            fillBg.setShape(GradientDrawable.RECTANGLE);
+            fillBg.setCornerRadius(ThemePaletteManager.dpToPx(ctx, 2));
+            fillBg.setColor(sliceColor);
+            holder.barFill.setBackground(fillBg);
+
+            final float ratio = Math.max(0.03f, Math.min(1f, item.share / maxShare));
+            holder.updateBarRatio(ratio);
+
+            if (selectedSlice == sliceIndex) {
+                holder.root.setBackgroundColor(selectedBg);
+            } else {
+                holder.root.setBackgroundResource(0);
+            }
+            holder.root.setOnClickListener(v -> {
+                if (usagePieView == null) return;
+                usagePieView.setSelectedSlice(sliceIndex);
+                bindUsageRows(ctx, report, sliceColors);
+            });
+        }
+
+        if (btnUsageShowAll != null) {
+            btnUsageShowAll.setVisibility(totalApps > USAGE_COLLAPSED_COUNT ? View.VISIBLE : View.GONE);
+            btnUsageShowAll.setText(usageExpanded ? R.string.usage_show_less : R.string.usage_show_all);
+        }
+    }
+
+    private String periodLabel(@NonNull Context ctx, @NonNull UsageRepository.Period period) {
+        if (period == UsageRepository.Period.DAYS_7) return ctx.getString(R.string.usage_period_7d_label);
+        if (period == UsageRepository.Period.DAYS_30) return ctx.getString(R.string.usage_period_30d_label);
+        return ctx.getString(R.string.usage_period_24h_label);
+    }
+
+    private String formatUsageDuration(@NonNull Context ctx, long ms) {
+        if (ms <= 0L) {
+            return ctx.getString(R.string.usage_duration_m, BengaliDateFormat.digits(ctx, "0"));
+        }
+        if (ms < 60_000L) {
+            return ctx.getString(R.string.usage_duration_lt1m);
+        }
+        long totalMin = ms / 60_000L;
+        long hrs = totalMin / 60L;
+        long mins = totalMin % 60L;
+        if (hrs > 0L) {
+            return ctx.getString(
+                    R.string.usage_duration_hm,
+                    BengaliDateFormat.digits(ctx, String.valueOf(hrs)),
+                    BengaliDateFormat.digits(ctx, String.format(Locale.US, "%02d", mins))
+            );
+        }
+        return ctx.getString(R.string.usage_duration_m, BengaliDateFormat.digits(ctx, String.valueOf(mins)));
+    }
+
+    private static final class UsageRowHolder {
+        final View root;
+        final ImageView icon;
+        final TextView name;
+        final TextView percent;
+        final TextView time;
+        final View barTrack;
+        final View barFill;
+        float lastRatio = -1f;
+
+        UsageRowHolder(View root) {
+            this.root = root;
+            this.icon = root.findViewById(R.id.ivUsageRowIcon);
+            this.name = root.findViewById(R.id.tvUsageRowName);
+            this.percent = root.findViewById(R.id.tvUsageRowPercent);
+            this.time = root.findViewById(R.id.tvUsageRowTime);
+            this.barTrack = root.findViewById(R.id.flUsageRowBarTrack);
+            this.barFill = root.findViewById(R.id.vUsageRowBarFill);
+        }
+
+        void updateBarRatio(final float ratio) {
+            lastRatio = ratio;
+            Runnable apply = () -> {
+                int trackW = barTrack.getWidth();
+                if (trackW <= 0) return;
+                int targetW = Math.max(1, Math.round(trackW * lastRatio));
+                ViewGroup.LayoutParams lp = barFill.getLayoutParams();
+                if (lp.width != targetW) {
+                    lp.width = targetW;
+                    barFill.setLayoutParams(lp);
+                }
+            };
+            if (barTrack.getWidth() > 0) {
+                apply.run();
+            } else {
+                barTrack.post(apply);
+            }
+        }
     }
 
     private void showGreyApps() {
@@ -728,7 +1168,9 @@ public class HomeFragment extends Fragment {
         if (!hidden && isAdded() && getView() != null) {
             lastNextUpdate = 0L;
             refreshChecklistCard(true);
-            refreshApps();
+            refreshGreyApps();
+            pendingUsageSweep = true;
+            refreshUsageDashboard(true);
             updateStatus();
             playCardEntranceOnce();
             handler.removeCallbacks(refreshTick);
@@ -738,6 +1180,10 @@ public class HomeFragment extends Fragment {
             if (cardHomeChecklist != null) {
                 cardHomeChecklist.cancelPendingWork();
             }
+            if (usagePieView != null) {
+                usagePieView.cancelAnimations();
+            }
+            setSkeletonAnimating(false);
             handler.removeCallbacks(refreshTick);
         }
     }
@@ -761,7 +1207,8 @@ public class HomeFragment extends Fragment {
         applyBrandingAndCopy();
         refreshAccess();
         lastNextUpdate = 0L;
-        refreshApps();
+        refreshGreyApps();
+        refreshUsageDashboard(!usageDashboardInitialized);
         updateStatus();
         playCardEntranceOnce();
         handler.removeCallbacks(refreshTick);
@@ -776,6 +1223,7 @@ public class HomeFragment extends Fragment {
         if (cardHomeChecklist != null) {
             cardHomeChecklist.cancelPendingWork();
         }
+        setSkeletonAnimating(false);
         if (routinePrefs != null) {
             routinePrefs.unregisterOnSharedPreferenceChangeListener(routinePrefsListener);
         }
@@ -791,6 +1239,15 @@ public class HomeFragment extends Fragment {
         if (cardHomeChecklist != null) {
             cardHomeChecklist.cancelPendingWork();
         }
+        if (usagePieView != null) {
+            usagePieView.cancelAnimations();
+            usagePieView = null;
+        }
+        if (usagePeriodIndicator != null) {
+            usagePeriodIndicator.animate().cancel();
+        }
+        setSkeletonAnimating(false);
+        usageRowPool.clear();
         if (scrollRevealHelper != null) {
             scrollRevealHelper.unregister();
             scrollRevealHelper = null;

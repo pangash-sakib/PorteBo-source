@@ -752,4 +752,23 @@
     <string name="updated_notice_title">Updated to v%1$s</string>
     <string name="updated_notice_see_whats_new">See what\'s new</string>
     <string name="updated_notice_dismiss_a11y">Dismiss update notice</string>
+    <!-- FIX46 -->
+    <string name="usage_section_title">Screen time</string>
+    <string name="usage_period_24h">24 h</string>
+    <string name="usage_period_7d">7 days</string>
+    <string name="usage_period_30d">30 days</string>
+    <string name="usage_period_24h_label">Last 24 h</string>
+    <string name="usage_period_7d_label">Last 7 days</string>
+    <string name="usage_period_30d_label">Last 30 days</string>
+    <string name="usage_perm_title">See where your time goes</string>
+    <string name="usage_perm_body">Porte Bo! reads app usage on this phone only. Nothing ever leaves your device.</string>
+    <string name="usage_perm_btn">Allow usage access</string>
+    <string name="usage_empty">No usage recorded yet</string>
+    <string name="usage_data_since">Data since %1$s</string>
+    <string name="usage_others">Others</string>
+    <string name="usage_show_all">Show all</string>
+    <string name="usage_show_less">Show less</string>
+    <string name="usage_duration_hm">%1$s h %2$s m</string>
+    <string name="usage_duration_m">%1$s m</string>
+    <string name="usage_duration_lt1m">&lt; 1 m</string>
 </resources>
