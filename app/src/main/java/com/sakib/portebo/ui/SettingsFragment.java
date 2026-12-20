@@ -57,6 +57,7 @@ import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AppMonitorService;
 import com.sakib.portebo.update.UpdateManager;
+import com.sakib.portebo.util.AccessibilityStatus;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.AppToast;
 import com.sakib.portebo.util.BengaliDateFormat;
@@ -358,13 +359,21 @@ public class SettingsFragment extends Fragment {
     private void setupPermissions() {
         allowAccessibilityBtn.setOnClickListener(v -> {
             if (!ParentControlManager.requireEditAccess(requireContext())) return;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isAccessibilityEnabled()) {
-                if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
-                    DebugLog.add("POPUP suppressed reason=already_showing src=SettingsFragment.btn");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                AccessibilityStatus.State state = AccessibilityStatus.check(requireContext());
+                if (state == AccessibilityStatus.State.DISABLED) {
+                    if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
+                        DebugLog.add("POPUP suppressed reason=already_showing src=SettingsFragment.btn");
+                        return;
+                    }
+                    restrictedSettingsDialog = showRestrictedSettingsDialog(requireContext(), null);
                     return;
                 }
-                restrictedSettingsDialog = showRestrictedSettingsDialog(requireContext(), null);
-                return;
+                if (state == AccessibilityStatus.State.STARTING) {
+                    DebugLog.add("POPUP suppressed reason=acc_starting src=SettingsFragment.btn");
+                    openSettingsIntent(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    return;
+                }
             }
             DebugLog.add("POPUP suppressed reason=acc_enabled_or_pre33 src=SettingsFragment.btn");
             openSettingsIntent(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
@@ -766,66 +775,7 @@ public class SettingsFragment extends Fragment {
     }
 
     public static boolean isAccessibilityEnabled(Context context) {
-        boolean instanceNonNull = AppMonitorService.getInstance() != null;
-        boolean instanceReady = AppMonitorService.isInstanceReady();
-        if (context == null) {
-            DebugLog.add("ACC_CHECK result=false settingsListed=false accInt=-1 rawLen=-1 instanceNonNull="
-                    + instanceNonNull + " instanceReady=" + instanceReady + " reason=null_context");
-            return false;
-        }
-        int accessibilityEnabled = -1;
-        String enabledServices = null;
-        boolean settingsListed = false;
-        String err = null;
-        try {
-            accessibilityEnabled = Settings.Secure.getInt(
-                    context.getContentResolver(),
-                    Settings.Secure.ACCESSIBILITY_ENABLED,
-                    0
-            );
-            enabledServices = Settings.Secure.getString(
-                    context.getContentResolver(),
-                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            );
-            if (accessibilityEnabled == 1 && enabledServices != null && !enabledServices.trim().isEmpty()) {
-                ComponentName expectedComponent = new ComponentName(context, AppMonitorService.class);
-                TextUtils.SimpleStringSplitter splitter = new TextUtils.SimpleStringSplitter(':');
-                splitter.setString(enabledServices);
-                while (splitter.hasNext()) {
-                    String serviceStr = splitter.next();
-                    ComponentName enabledComponent = ComponentName.unflattenFromString(serviceStr);
-                    if (enabledComponent != null && enabledComponent.equals(expectedComponent)) {
-                        settingsListed = true;
-                        break;
-                    }
-                }
-            }
-        } catch (Exception e) {
-            err = e.getClass().getSimpleName();
-        }
-        int rawLen = enabledServices == null ? -1 : enabledServices.length();
-        String extra = "";
-        if (!settingsListed) {
-            if (err != null) {
-                extra = " err=" + err;
-            } else if (enabledServices != null) {
-                String sample = enabledServices.length() > 140
-                        ? enabledServices.substring(0, 140) + "..."
-                        : enabledServices;
-                extra = " raw=" + sample;
-            } else {
-                extra = " raw=null";
-            }
-        }
-        DebugLog.add("ACC_CHECK result=" + settingsListed
-                + " settingsListed=" + settingsListed
-                + " accInt=" + accessibilityEnabled
-                + " rawLen=" + rawLen
-                + " instanceNonNull=" + instanceNonNull
-                + " instanceReady=" + instanceReady
-                + " elapsed=" + SystemClock.elapsedRealtime() + "ms"
-                + extra);
-        return settingsListed;
+        return AccessibilityStatus.isEnabled(context);
     }
 
     @Nullable
@@ -838,8 +788,13 @@ public class SettingsFragment extends Fragment {
             DebugLog.add("POPUP suppressed reason=pre_api33 src=showRestrictedSettingsDialog");
             return null;
         }
-        if (isAccessibilityEnabled(context)) {
+        AccessibilityStatus.State state = AccessibilityStatus.check(context);
+        if (state == AccessibilityStatus.State.ENABLED) {
             DebugLog.add("POPUP suppressed reason=acc_enabled src=showRestrictedSettingsDialog");
+            return null;
+        }
+        if (state == AccessibilityStatus.State.STARTING) {
+            DebugLog.add("POPUP suppressed reason=acc_starting src=showRestrictedSettingsDialog");
             return null;
         }
         int pad = ThemePaletteManager.dpToPx(context, 20);
@@ -927,6 +882,89 @@ public class SettingsFragment extends Fragment {
         ThemePaletteManager.styleDialog(dialog, context);
         dialog.show();
         DebugLog.add("POPUP shown reason=acc_disabled src=showRestrictedSettingsDialog"
+                + " instanceReady=" + AppMonitorService.isInstanceReady());
+        return dialog;
+    }
+
+    @Nullable
+    public static AlertDialog showAccessibilityStartTimeoutDialog(Context context, @Nullable Runnable onUserDismiss) {
+        if (context == null) {
+            DebugLog.add("POPUP suppressed reason=null_context src=showStartTimeoutDialog");
+            return null;
+        }
+        AccessibilityStatus.State state = AccessibilityStatus.check(context);
+        if (state == AccessibilityStatus.State.ENABLED) {
+            DebugLog.add("POPUP suppressed reason=acc_enabled src=showStartTimeoutDialog");
+            return null;
+        }
+
+        int pad = ThemePaletteManager.dpToPx(context, 20);
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(context);
+        title.setText(R.string.acc_start_timeout_title);
+        title.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        title.setTextSize(18f);
+        title.setTypeface(null, Typeface.BOLD);
+        root.addView(title);
+
+        TextView message = new TextView(context);
+        message.setText(R.string.acc_start_timeout_message);
+        message.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        message.setTextSize(13f);
+        message.setLineSpacing(0f, 1.25f);
+        LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        msgLp.topMargin = ThemePaletteManager.dpToPx(context, 10);
+        root.addView(message, msgLp);
+
+        MaterialButton accBtn = new MaterialButton(context);
+        accBtn.setAllCaps(false);
+        accBtn.setText(R.string.acc_start_timeout_btn_settings);
+        accBtn.setTextColor(Color.WHITE);
+        ThemePaletteManager.applyAccentBackground(accBtn, 14);
+        LinearLayout.LayoutParams accLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(context, 44)
+        );
+        accLp.topMargin = ThemePaletteManager.dpToPx(context, 16);
+        root.addView(accBtn, accLp);
+
+        MaterialButton closeBtn = new MaterialButton(context);
+        closeBtn.setAllCaps(false);
+        closeBtn.setText(R.string.tiers_reminder_btn_later);
+        ThemePaletteManager.applyNeutralOutline(closeBtn, 14);
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(context, 42)
+        );
+        closeLp.topMargin = ThemePaletteManager.dpToPx(context, 10);
+        root.addView(closeBtn, closeLp);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setView(root)
+                .create();
+        AnimUtils.attachPress(accBtn, closeBtn);
+
+        accBtn.setOnClickListener(v -> launchSettingsExternal(
+                context,
+                new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        ));
+        closeBtn.setOnClickListener(v -> {
+            if (onUserDismiss != null) onUserDismiss.run();
+            dialog.dismiss();
+        });
+        dialog.setOnCancelListener(d -> {
+            if (onUserDismiss != null) onUserDismiss.run();
+        });
+
+        ThemePaletteManager.styleDialog(dialog, context);
+        dialog.show();
+        DebugLog.add("POPUP shown reason=acc_start_timeout src=showStartTimeoutDialog"
                 + " instanceReady=" + AppMonitorService.isInstanceReady());
         return dialog;
     }

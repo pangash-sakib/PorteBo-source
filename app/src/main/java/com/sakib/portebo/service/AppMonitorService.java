@@ -23,6 +23,7 @@ import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.overlay.OverlayManager;
+import com.sakib.portebo.util.AccessibilityStatus;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -211,6 +212,7 @@ public class AppMonitorService extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         DebugLog.add("ACC_SVC onServiceConnected elapsed=" + SystemClock.elapsedRealtime() + "ms");
+        AccessibilityStatus.notifyServiceConnected();
         screenInteractive = isScreenOnAndUnlocked();
         registerScreenStateReceiver();
         new Thread(() -> {

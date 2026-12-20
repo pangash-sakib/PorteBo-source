@@ -530,6 +530,10 @@
     <string name="restricted_settings_btn_app_info">1. Open App Info</string>
     <!-- FIX25 -->
     <string name="restricted_settings_btn_acc">2. Open Accessibility Settings</string>
+    <!-- FIX49 -->
+    <string name="acc_start_timeout_title">Protection didn\'t start</string>
+    <string name="acc_start_timeout_message">Protection didn\'t start. Turn PorteBo\'s Accessibility off and on once.</string>
+    <string name="acc_start_timeout_btn_settings">Open Accessibility Settings</string>
     <!-- FIX25 -->
     <string name="error_open_settings">Could not open settings.</string>
     <!-- FIX25 -->

@@ -57,6 +57,7 @@ import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.update.UpdateManager;
+import com.sakib.portebo.util.AccessibilityStatus;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.NotificationMuteHelper;
 import com.sakib.portebo.util.SuccessTickView;
@@ -102,6 +103,7 @@ public class MainActivity extends PaletteActivity {
     private boolean startupModalsChecked = false;
     private AlertDialog restrictedSettingsDialog;
     private AlertDialog pendingInstallDialog;
+    private AccessibilityStatus.Watcher accWatcher;
     private AlertDialog tiersReminderDialog;
     private AlertDialog setupCompleteDialog;
     private boolean checkingSetupComplete = false;
@@ -452,21 +454,71 @@ public class MainActivity extends PaletteActivity {
             DebugLog.add("POPUP suppressed reason=pre_api33 src=MainActivity");
             return;
         }
-        if (SettingsFragment.isAccessibilityEnabled(this)) {
-            DebugLog.add("POPUP suppressed reason=acc_enabled src=MainActivity");
-            return;
+        if (accWatcher == null) {
+            accWatcher = new AccessibilityStatus.Watcher(this);
         }
-        if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
-            DebugLog.add("POPUP suppressed reason=already_showing src=MainActivity");
-            return;
-        }
-        restrictedSettingsDialog = SettingsFragment.showRestrictedSettingsDialog(
-                this,
-                () -> {
-                    restrictedDialogDismissed = true;
-                    checkPendingUpdateInstall();
+        final boolean alreadyWaiting = accWatcher.isWaiting();
+        accWatcher.evaluate(new AccessibilityStatus.Callback() {
+            @Override
+            public void onEnabled() {
+                if (isFinishing() || isDestroyed()) {
+                    return;
                 }
-        );
+                boolean wasShowing = restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing();
+                if (wasShowing) {
+                    DebugLog.add("POPUP dismissed reason=enabled src=MainActivity");
+                    restrictedSettingsDialog.dismiss();
+                    restrictedSettingsDialog = null;
+                    checkPendingUpdateInstall();
+                } else {
+                    DebugLog.add("POPUP suppressed reason=acc_enabled src=MainActivity");
+                    if (alreadyWaiting) {
+                        checkPendingUpdateInstall();
+                    }
+                }
+            }
+
+            @Override
+            public void onDisabled() {
+                if (isFinishing() || isDestroyed() || restrictedDialogDismissed) {
+                    return;
+                }
+                if (isAnyStartupDialogShowing()) {
+                    DebugLog.add("POPUP suppressed reason=already_showing src=MainActivity");
+                    return;
+                }
+                restrictedSettingsDialog = SettingsFragment.showRestrictedSettingsDialog(
+                        MainActivity.this,
+                        () -> {
+                            restrictedDialogDismissed = true;
+                            restrictedSettingsDialog = null;
+                            checkPendingUpdateInstall();
+                        }
+                );
+            }
+
+            @Override
+            public void onStartTimedOut() {
+                if (isFinishing() || isDestroyed() || restrictedDialogDismissed) {
+                    return;
+                }
+                if (isAnyStartupDialogShowing()) {
+                    DebugLog.add("POPUP suppressed reason=already_showing src=MainActivity");
+                    return;
+                }
+                restrictedSettingsDialog = SettingsFragment.showAccessibilityStartTimeoutDialog(
+                        MainActivity.this,
+                        () -> {
+                            restrictedDialogDismissed = true;
+                            restrictedSettingsDialog = null;
+                            checkPendingUpdateInstall();
+                        }
+                );
+            }
+        });
+        if (accWatcher.isWaiting() && !alreadyWaiting) {
+            DebugLog.add("POPUP suppressed reason=acc_starting src=MainActivity");
+        }
     }
 
     private void checkPendingUpdateInstall() {
@@ -1442,7 +1494,7 @@ public class MainActivity extends PaletteActivity {
         super.onResume();
         if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()
                 && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-                || SettingsFragment.isAccessibilityEnabled(this))) {
+                || AccessibilityStatus.isEnabled(this))) {
             DebugLog.add("POPUP dismissed reason=enabled_on_resume src=MainActivity");
             restrictedSettingsDialog.dismiss();
             restrictedSettingsDialog = null;
@@ -1460,12 +1512,18 @@ public class MainActivity extends PaletteActivity {
             return;
         }
         updatePrivacyGateContentVisibility(true);
+        if (!awaitingNotificationPermission) {
+            maybeShowRestrictedSettingsDialog();
+        }
         checkPendingUpdateInstall();
         maybeCheckSetupCompleteDialog(false);
     }
 
     @Override
     protected void onPause() {
+        if (accWatcher != null) {
+            accWatcher.cancel();
+        }
         InfoPopover.dismiss();
         homeBellSwungThisShow = false;
         flushTabExitAnimations();
@@ -1497,6 +1555,10 @@ public class MainActivity extends PaletteActivity {
         View content = findViewById(android.R.id.content);
         if (content != null) {
             content.animate().cancel();
+        }
+        if (accWatcher != null) {
+            accWatcher.cancel();
+            accWatcher = null;
         }
         if (restrictedSettingsDialog != null && restrictedSettingsDialog.isShowing()) {
             restrictedSettingsDialog.dismiss();

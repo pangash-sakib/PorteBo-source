@@ -529,6 +529,10 @@
     <string name="restricted_settings_btn_app_info">১. App Info খোলো</string>
     <!-- FIX25 -->
     <string name="restricted_settings_btn_acc">২. Accessibility Settings খোলো</string>
+    <!-- FIX49 -->
+    <string name="acc_start_timeout_title">সুরক্ষা চালু হয়নি</string>
+    <string name="acc_start_timeout_message">সুরক্ষা চালু হয়নি। PorteBo-এর Accessibility একবার বন্ধ করে আবার চালু করো।</string>
+    <string name="acc_start_timeout_btn_settings">Accessibility Settings খোলো</string>
     <!-- FIX25 -->
     <string name="error_open_settings">সেটিংস খোলা যায়নি।</string>
     <!-- FIX25 -->
