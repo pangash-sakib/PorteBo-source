@@ -56,38 +56,45 @@
             app:layout_constraintStart_toEndOf="@id/tvAppTitle"
             app:layout_constraintTop_toTopOf="parent" />
 
+        <!-- FIX41: keep corner slot reserved for tab-specific actions (e.g., App Tiers sort menu) -->
         <FrameLayout
-            android:id="@+id/btnNotificationBell"
+            android:id="@+id/topBarEndSlot"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent">
 
-            <ImageView
-                android:id="@+id/ivBellIcon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="center"
-                android:contentDescription="@string/notifications_title"
-                android:src="@drawable/ic_notification_bell"
-                app:tint="@color/text_primary" />
+            <FrameLayout
+                android:id="@+id/btnNotificationBell"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="?attr/selectableItemBackgroundBorderless">
 
-            <TextView
-                android:id="@+id/tvBellBadge"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_gravity="top|end"
-                android:layout_marginTop="4dp"
-                android:layout_marginEnd="4dp"
-                android:background="@drawable/bg_pill_segment_selected"
-                android:gravity="center"
-                android:text="1"
-                android:textColor="#FFFFFF"
-                android:textSize="9sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
+                <ImageView
+                    android:id="@+id/ivBellIcon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/notifications_title"
+                    android:src="@drawable/ic_notification_bell"
+                    app:tint="@color/text_primary" />
+
+                <TextView
+                    android:id="@+id/tvBellBadge"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_pill_segment_selected"
+                    android:gravity="center"
+                    android:text="1"
+                    android:textColor="#FFFFFF"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
         </FrameLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 

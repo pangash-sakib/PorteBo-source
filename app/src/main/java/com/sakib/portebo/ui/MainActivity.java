@@ -196,6 +196,7 @@ public class MainActivity extends PaletteActivity {
         stepMs = now;
 
         applyTopAndNavColors();
+        updateBellVisibility(currentTab == 0, false);
         updateNavColors(currentTab);
         moveNavIndicator(currentTab, false);
         now = SystemClock.elapsedRealtime();
@@ -1275,6 +1276,7 @@ public class MainActivity extends PaletteActivity {
             ThemePaletteManager.applyEyeComfortOverlay(MainActivity.this, false);
         }
         updateNavColors(index);
+        updateBellVisibility(index == 0, shouldAnimate);
         moveNavIndicator(index, shouldAnimate);
         animateTabViews(manager, index, previousTab, forward, shouldAnimate);
         if (index == 0) {
@@ -1461,6 +1463,51 @@ public class MainActivity extends PaletteActivity {
         }
     }
 
+    private void updateBellVisibility(boolean visible, boolean animate) {
+        if (bell == null) return;
+        bell.animate().cancel();
+        bell.setEnabled(visible);
+        boolean shouldAnimate = animate && AnimUtils.areAnimationsEnabled(this);
+        if (visible) {
+            if (bell.getVisibility() == View.VISIBLE && bell.getAlpha() >= 1f) {
+                return;
+            }
+            if (!shouldAnimate) {
+                bell.setAlpha(1f);
+                bell.setVisibility(View.VISIBLE);
+                return;
+            }
+            if (bell.getVisibility() != View.VISIBLE) {
+                bell.setAlpha(0f);
+                bell.setVisibility(View.VISIBLE);
+            }
+            bell.animate()
+                    .alpha(1f)
+                    .setDuration(120L)
+                    .withEndAction(null)
+                    .start();
+        } else {
+            if (bell.getVisibility() == View.GONE) {
+                bell.setAlpha(0f);
+                return;
+            }
+            if (!shouldAnimate) {
+                bell.setAlpha(0f);
+                bell.setVisibility(View.GONE);
+                return;
+            }
+            bell.animate()
+                    .alpha(0f)
+                    .setDuration(120L)
+                    .withEndAction(() -> {
+                        if (!isFinishing() && !isDestroyed() && currentTab != 0 && bell != null) {
+                            bell.setVisibility(View.GONE);
+                        }
+                    })
+                    .start();
+        }
+    }
+
     private void updateBell() {
         if (badge == null) return;
         int count = MessageManager.getUnreadCount(this);
@@ -1582,6 +1629,9 @@ public class MainActivity extends PaletteActivity {
         }
         if (indicator != null) {
             indicator.animate().cancel();
+        }
+        if (bell != null) {
+            bell.animate().cancel();
         }
         if (bellIcon != null) {
             bellIcon.clearAnimation();
