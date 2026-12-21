@@ -777,4 +777,14 @@
     <string name="usage_accuracy_loading">Building report…</string>
     <string name="usage_accuracy_no_perm">Usage access is not granted. Enable it on Home first.</string>
     <string name="usage_accuracy_share_subject">Porte Bo! Usage accuracy report</string>
+    <!-- FIX46d Stage 1 -->
+    <string name="usage_period_today">Today</string>
+    <string name="usage_period_today_label">Today</string>
+    <string name="usage_period_7d_cal_label">Today + 6 d</string>
+    <string name="usage_period_30d_cal_label">Today + 29 d</string>
+    <string name="usage_last_updated">Last updated %1$s</string>
+    <string name="info_usage_title">Screen time</string>
+    <string name="info_usage_body">Press and hold the ring for about 4 seconds to refresh usage data.\n\nChoose how periods are counted:</string>
+    <string name="usage_mode_calendar">From 12 am</string>
+    <string name="usage_mode_rolling">Last 24 hours</string>
 </resources>

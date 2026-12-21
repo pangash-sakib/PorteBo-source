@@ -676,4 +676,22 @@ public final class PrefsManager {
         init(context);
         addIdToken("new_features_seen_ids", id);
     }
+
+    public static final String KEY_USAGE_MODE = "usage_mode";
+    public static final String USAGE_MODE_ROLLING = "rolling";
+    public static final String USAGE_MODE_CALENDAR = "calendar";
+
+    public static String getUsageMode(Context context) {
+        init(context);
+        if (prefs == null) return USAGE_MODE_ROLLING;
+        String raw = prefs.getString(KEY_USAGE_MODE, USAGE_MODE_ROLLING);
+        return USAGE_MODE_CALENDAR.equals(raw) ? USAGE_MODE_CALENDAR : USAGE_MODE_ROLLING;
+    }
+
+    public static void setUsageMode(Context context, String mode) {
+        init(context);
+        if (prefs == null) return;
+        String normalized = USAGE_MODE_CALENDAR.equals(mode) ? USAGE_MODE_CALENDAR : USAGE_MODE_ROLLING;
+        prefs.edit().putString(KEY_USAGE_MODE, normalized).apply();
+    }
 }

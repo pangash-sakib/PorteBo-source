@@ -120,7 +120,7 @@ public final class UsageRepository {
     private static final Object PALETTE_LOCK = new Object();
 
     private static final LruCache<String, String> LABEL_CACHE = new LruCache<>(256);
-    private static final EnumMap<Period, UsageReport> MEMORY_CACHE = new EnumMap<>(Period.class);
+    private static final Map<String, UsageReport> MEMORY_CACHE = new HashMap<>();
     private static Map<String, Integer> paletteMap = null;
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
@@ -133,10 +133,24 @@ public final class UsageRepository {
     private UsageRepository() {
     }
 
+    private static String cacheKey(@NonNull Period period, @NonNull String mode) {
+        return PrefsManager.USAGE_MODE_CALENDAR.equals(mode)
+                ? (period.name() + "_calendar")
+                : period.name();
+    }
+
     @Nullable
     public static UsageReport getCachedFromMemory(@NonNull Period period) {
         synchronized (CACHE_LOCK) {
-            return MEMORY_CACHE.get(period);
+            return MEMORY_CACHE.get(period.name());
+        }
+    }
+
+    @Nullable
+    public static UsageReport getCachedFromMemory(@NonNull Context context, @NonNull Period period) {
+        String key = cacheKey(period, PrefsManager.getUsageMode(appContext(context)));
+        synchronized (CACHE_LOCK) {
+            return MEMORY_CACHE.get(key);
         }
     }
 
@@ -144,12 +158,13 @@ public final class UsageRepository {
     @Nullable
     public static UsageReport loadCached(@NonNull Context context, @NonNull Period period) {
         assertBackgroundThread();
+        Context app = appContext(context);
+        String key = cacheKey(period, PrefsManager.getUsageMode(app));
         synchronized (CACHE_LOCK) {
-            UsageReport mem = MEMORY_CACHE.get(period);
+            UsageReport mem = MEMORY_CACHE.get(key);
             if (mem != null) {
                 return mem;
             }
-            Context app = appContext(context);
             try {
                 File file = new File(app.getFilesDir(), CACHE_FILE);
                 if (!file.exists()) {
@@ -159,7 +174,7 @@ public final class UsageRepository {
                 if (root == null) {
                     return null;
                 }
-                JSONObject entry = root.optJSONObject(period.name());
+                JSONObject entry = root.optJSONObject(key);
                 if (entry == null) {
                     return null;
                 }
@@ -185,7 +200,7 @@ public final class UsageRepository {
                 }
                 preloadPaletteMap(app);
                 UsageReport cached = new UsageReport(period, apps, totalMs, dataSince, computedAt, true);
-                MEMORY_CACHE.put(period, cached);
+                MEMORY_CACHE.put(key, cached);
                 return cached;
             } catch (Exception ignored) {
                 return null;
@@ -251,8 +266,13 @@ public final class UsageRepository {
 
         Map<String, Long> totalsByPkg;
         long dataSinceMillis;
+        String mode = PrefsManager.getUsageMode(app);
+        String key = cacheKey(period, mode);
         if (period == Period.LAST_24H) {
-            UsageEventsResult res = computeLast24hFromEvents(usm, now, filters);
+            long startMs = PrefsManager.USAGE_MODE_CALENDAR.equals(mode)
+                    ? startOfDay(now, tz).getTimeInMillis()
+                    : (now - DAY_24H_MS);
+            UsageEventsResult res = computeEventsSince(usm, startMs, now, filters);
             totalsByPkg = res.totalsByPkg;
             dataSinceMillis = res.dataSinceMillis;
         } else {
@@ -304,7 +324,7 @@ public final class UsageRepository {
                 now,
                 false
         );
-        saveReportCache(app, report);
+        saveReportCache(app, report, key);
         if (!iconPkgs.isEmpty()) {
             IconCache.preload(app, iconPkgs);
         }
@@ -401,7 +421,15 @@ public final class UsageRepository {
             long now,
             @NonNull PackageFilters filters
     ) {
-        long startMs = now - DAY_24H_MS;
+        return computeEventsSince(usm, now - DAY_24H_MS, now, filters);
+    }
+
+    private static UsageEventsResult computeEventsSince(
+            @NonNull UsageStatsManager usm,
+            long startMs,
+            long now,
+            @NonNull PackageFilters filters
+    ) {
         long lookbackStart = startMs - LOOKBACK_24H_MS;
 
         Map<String, Long> totalsByPkg = new HashMap<>();
@@ -703,9 +731,9 @@ public final class UsageRepository {
         }
     }
 
-    private static void saveReportCache(@NonNull Context app, @NonNull UsageReport report) {
+    private static void saveReportCache(@NonNull Context app, @NonNull UsageReport report, @NonNull String key) {
         synchronized (CACHE_LOCK) {
-            MEMORY_CACHE.put(report.period, report);
+            MEMORY_CACHE.put(key, report);
             try {
                 File file = new File(app.getFilesDir(), CACHE_FILE);
                 JSONObject root = file.exists() ? readJson(file) : null;
@@ -726,7 +754,7 @@ public final class UsageRepository {
                     arr.put(o);
                 }
                 entry.put("apps", arr);
-                root.put(report.period.name(), entry);
+                root.put(key, entry);
                 writeJsonAtomic(file, root);
             } catch (Exception ignored) {
             }

@@ -49,6 +49,7 @@ public class UsagePieView extends View {
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint centerTimePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint centerPeriodPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint centerUpdatedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF baseOval = new RectF();
     private final RectF popOval = new RectF();
 
@@ -65,6 +66,7 @@ public class UsagePieView extends View {
     private float sweepProgress = 1f;
     private String centerTimeText = "";
     private String centerPeriodText = "";
+    private String centerUpdatedText = "";
 
     private ValueAnimator sweepAnimator;
     private ValueAnimator morphAnimator;
@@ -97,6 +99,9 @@ public class UsagePieView extends View {
 
         centerPeriodPaint.setTextAlign(Paint.Align.CENTER);
         centerPeriodPaint.setTextSize(11.5f * context.getResources().getDisplayMetrics().scaledDensity);
+
+        centerUpdatedPaint.setTextAlign(Paint.Align.CENTER);
+        centerUpdatedPaint.setTextSize(9.5f * context.getResources().getDisplayMetrics().scaledDensity);
 
         refreshThemeColors();
     }
@@ -156,6 +161,7 @@ public class UsagePieView extends View {
                 ctx, ContextCompat.getColor(ctx, R.color.text_secondary));
         centerTimePaint.setColor(textPrimary);
         centerPeriodPaint.setColor(textSecondary);
+        centerUpdatedPaint.setColor(ColorUtils.setAlphaComponent(textSecondary, Math.round(255f * 0.75f)));
         trackPaint.setColor(ColorUtils.setAlphaComponent(textSecondary, Math.round(255f * 0.14f)));
         invalidate();
     }
@@ -167,9 +173,21 @@ public class UsagePieView extends View {
             @NonNull String periodLabel,
             boolean sweepFromZero
     ) {
+        setData(shares, count, totalText, periodLabel, "", sweepFromZero);
+    }
+
+    public void setData(
+            @NonNull float[] shares,
+            int count,
+            @NonNull String totalText,
+            @NonNull String periodLabel,
+            @NonNull String updatedLabel,
+            boolean sweepFromZero
+    ) {
         int clampedCount = Math.max(0, Math.min(MAX_SLICES, count));
         centerTimeText = totalText;
         centerPeriodText = periodLabel;
+        centerUpdatedText = updatedLabel;
 
         float sumShares = 0f;
         for (int i = 0; i < clampedCount; i++) {
@@ -361,11 +379,16 @@ public class UsagePieView extends View {
             }
         }
 
-        float timeBaseline = cy + (centerTimePaint.getTextSize() * 0.12f);
+        float timeBaseline = cy - (2f * density);
         canvas.drawText(centerTimeText, cx, timeBaseline, centerTimePaint);
+        float nextBaseline = timeBaseline;
         if (centerPeriodText != null && !centerPeriodText.isEmpty()) {
-            float periodBaseline = timeBaseline + centerPeriodPaint.getTextSize() + (5f * density);
-            canvas.drawText(centerPeriodText, cx, periodBaseline, centerPeriodPaint);
+            nextBaseline = timeBaseline + centerPeriodPaint.getTextSize() + (5f * density);
+            canvas.drawText(centerPeriodText, cx, nextBaseline, centerPeriodPaint);
+        }
+        if (centerUpdatedText != null && !centerUpdatedText.isEmpty()) {
+            float updatedBaseline = nextBaseline + centerUpdatedPaint.getTextSize() + (4f * density);
+            canvas.drawText(centerUpdatedText, cx, updatedBaseline, centerUpdatedPaint);
         }
     }
 }

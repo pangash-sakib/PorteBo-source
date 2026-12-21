@@ -49,6 +49,15 @@ public final class InfoPopover {
     private InfoPopover() { }
 
     public static void show(@NonNull View anchor, @StringRes int titleRes, @StringRes int bodyRes) {
+        show(anchor, titleRes, bodyRes, null);
+    }
+
+    public static void show(
+            @NonNull View anchor,
+            @StringRes int titleRes,
+            @StringRes int bodyRes,
+            @Nullable View extraContent
+    ) {
         if (!anchor.isAttachedToWindow()) {
             return;
         }
@@ -109,6 +118,15 @@ public final class InfoPopover {
         );
         bodyLp.topMargin = ThemePaletteManager.dpToPx(context, 4);
         content.addView(tvBody, bodyLp);
+
+        if (extraContent != null) {
+            LinearLayout.LayoutParams extraLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            extraLp.topMargin = ThemePaletteManager.dpToPx(context, 10);
+            content.addView(extraContent, extraLp);
+        }
 
         card.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

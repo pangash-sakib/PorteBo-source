@@ -13,6 +13,8 @@ import android.transition.ChangeBounds;
 import android.transition.Fade;
 import android.transition.TransitionManager;
 import android.transition.TransitionSet;
+import android.graphics.Typeface;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -74,9 +76,9 @@ public class HomeFragment extends Fragment {
     private RecyclerView rvGrey;
     private GreylistMonitorAdapter grey;
     private TextView status, diagnostic, nextLockdown;
-    private TextView goToTiers, stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
+    private TextView stopTitle, stopSubtitle, greyTitle, greyDesc, greySeeMore;
     private TextView updatedNoticeTitle;
-    private ImageButton greyInfoBtn, updatedNoticeDismissBtn;
+    private ImageButton greyInfoBtn, usageInfoBtn, updatedNoticeDismissBtn;
     private ChecklistCard cardHomeChecklist;
     private View cardUpdatedNotice;
     private View badge, cardStatus, cardStopTest;
@@ -167,9 +169,8 @@ public class HomeFragment extends Fragment {
         badge = r.findViewById(R.id.tvNoCancelBadge);
         toggleLockdown = r.findViewById(R.id.btnToggleLockdown);
         previewStopButton = r.findViewById(R.id.btnPreviewStopScreen);
-        goToTiers = r.findViewById(R.id.btnGoToTiers);
-
         usageHeader = r.findViewById(R.id.tvUsageHeader);
+        usageInfoBtn = r.findViewById(R.id.btnUsageInfo);
         cardUsageDashboard = r.findViewById(R.id.cardUsageDashboard);
         usagePeriodIndicator = r.findViewById(R.id.usagePeriodIndicator);
         llUsagePeriodTabs = r.findViewById(R.id.llUsagePeriodTabs);
@@ -196,11 +197,9 @@ public class HomeFragment extends Fragment {
         greyDesc = r.findViewById(R.id.tvGreylistDesc);
         greySeeMore = r.findViewById(R.id.btnGreylistSeeMore);
 
-        goToTiers.setOnClickListener(v -> {
-            if (getActivity() instanceof MainActivity) {
-                ((MainActivity) getActivity()).switchFragment(1);
-            }
-        });
+        if (usageInfoBtn != null) {
+            usageInfoBtn.setOnClickListener(v -> showUsageInfoPopover());
+        }
 
         previewStopButton.setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), StopOverlayActivity.class))
@@ -256,7 +255,7 @@ public class HomeFragment extends Fragment {
             });
         }
         AnimUtils.attachPress(
-                toggleLockdown, previewStopButton, goToTiers, greySeeMore, greyInfoBtn,
+                toggleLockdown, previewStopButton, greySeeMore, greyInfoBtn, usageInfoBtn,
                 updatedNoticeDismissBtn, updatedSeeWhatsNewBtn,
                 btnAllowUsageAccess, btnUsageShowAll, tabUsage24h, tabUsage7d, tabUsage30d
         );
@@ -301,7 +300,7 @@ public class HomeFragment extends Fragment {
         ThemePaletteManager.applyAccentBackground(toggleLockdown, 14);
         ThemePaletteManager.applyAccentBackground(previewStopButton, 12);
         ThemePaletteManager.applyAccentBackground(badge, 12);
-        ThemePaletteManager.applyAccentText(goToTiers, greySeeMore);
+        ThemePaletteManager.applyAccentText(greySeeMore);
         ThemePaletteManager.applyAccentBackground(btnAllowUsageAccess, 14);
         ThemePaletteManager.applyNeutralOutline(btnUsageShowAll, 14);
         ThemePaletteManager.applyAccentOutline(updatedSeeWhatsNewBtn, 1, 10);
@@ -313,9 +312,7 @@ public class HomeFragment extends Fragment {
             updatedSeeWhatsNewBtn.setText(R.string.updated_notice_see_whats_new);
         }
         if (usageHeader != null) usageHeader.setText(R.string.usage_section_title);
-        if (tabUsage24h != null) tabUsage24h.setText(R.string.usage_period_24h);
-        if (tabUsage7d != null) tabUsage7d.setText(R.string.usage_period_7d);
-        if (tabUsage30d != null) tabUsage30d.setText(R.string.usage_period_30d);
+        if (isAdded()) applyUsagePeriodLabels(requireContext());
         if (usagePermTitle != null) usagePermTitle.setText(R.string.usage_perm_title);
         if (usagePermBody != null) usagePermBody.setText(R.string.usage_perm_body);
         if (btnAllowUsageAccess != null) btnAllowUsageAccess.setText(R.string.usage_perm_btn);
@@ -336,7 +333,6 @@ public class HomeFragment extends Fragment {
             bindUsageRows(ctx, currentUsageReport, sliceColors, topCount, includeOthers);
         }
         styleUsagePeriodIndicator(periodToIndex(currentUsagePeriod));
-        goToTiers.setText(R.string.btn_edit_tiers);
         stopTitle.setText(R.string.home_stop_screen_test_title);
         stopSubtitle.setText(R.string.home_stop_screen_test_subtitle);
         previewStopButton.setText(R.string.preview_stop_screen);
@@ -791,7 +787,7 @@ public class HomeFragment extends Fragment {
         final boolean sweepThisShow = forceSweepIfPending && pendingUsageSweep;
         final Context appCtx = ctx.getApplicationContext();
 
-        UsageRepository.UsageReport mem = UsageRepository.getCachedFromMemory(period);
+        UsageRepository.UsageReport mem = UsageRepository.getCachedFromMemory(appCtx, period);
         if (mem != null) {
             renderUsageReport(mem, sweepThisShow);
             if (sweepThisShow) pendingUsageSweep = false;
@@ -885,6 +881,7 @@ public class HomeFragment extends Fragment {
                     sliceCount,
                     formatUsageDuration(ctx, report.totalMs),
                     periodLabel(ctx, report.period),
+                    formatUsageUpdated(ctx, report.computedAtMillis),
                     sweepFromZero
             );
         }
@@ -1022,10 +1019,101 @@ public class HomeFragment extends Fragment {
         }
     }
 
+    private void applyUsagePeriodLabels(@NonNull Context ctx) {
+        boolean isCalendar = PrefsManager.USAGE_MODE_CALENDAR.equals(PrefsManager.getUsageMode(ctx));
+        if (tabUsage24h != null) {
+            tabUsage24h.setText(isCalendar ? R.string.usage_period_today : R.string.usage_period_24h);
+        }
+        if (tabUsage7d != null) tabUsage7d.setText(R.string.usage_period_7d);
+        if (tabUsage30d != null) tabUsage30d.setText(R.string.usage_period_30d);
+    }
+
     private String periodLabel(@NonNull Context ctx, @NonNull UsageRepository.Period period) {
-        if (period == UsageRepository.Period.DAYS_7) return ctx.getString(R.string.usage_period_7d_label);
-        if (period == UsageRepository.Period.DAYS_30) return ctx.getString(R.string.usage_period_30d_label);
-        return ctx.getString(R.string.usage_period_24h_label);
+        boolean isCalendar = PrefsManager.USAGE_MODE_CALENDAR.equals(PrefsManager.getUsageMode(ctx));
+        if (period == UsageRepository.Period.DAYS_7) {
+            return ctx.getString(isCalendar ? R.string.usage_period_7d_cal_label : R.string.usage_period_7d_label);
+        }
+        if (period == UsageRepository.Period.DAYS_30) {
+            return ctx.getString(isCalendar ? R.string.usage_period_30d_cal_label : R.string.usage_period_30d_label);
+        }
+        return ctx.getString(isCalendar ? R.string.usage_period_today_label : R.string.usage_period_24h_label);
+    }
+
+    private String formatUsageUpdated(@NonNull Context ctx, long computedAtMillis) {
+        long ts = computedAtMillis > 0L ? computedAtMillis : System.currentTimeMillis();
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(ts);
+        String timeText = BengaliDateFormat.formatTime(
+                ctx, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE));
+        return ctx.getString(R.string.usage_last_updated, timeText);
+    }
+
+    private void showUsageInfoPopover() {
+        if (!isAdded() || usageInfoBtn == null) return;
+        Context ctx = requireContext();
+        String currentMode = PrefsManager.getUsageMode(ctx);
+        boolean isCalendarSelected = PrefsManager.USAGE_MODE_CALENDAR.equals(currentMode);
+
+        LinearLayout toggle = new LinearLayout(ctx);
+        toggle.setOrientation(LinearLayout.HORIZONTAL);
+        toggle.setBackgroundResource(R.drawable.bg_pill_toggle);
+        int pad = ThemePaletteManager.dpToPx(ctx, 3);
+        toggle.setPadding(pad, pad, pad, pad);
+        toggle.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ThemePaletteManager.dpToPx(ctx, 36)
+        ));
+
+        TextView optCalendar = buildUsageModeOption(ctx, R.string.usage_mode_calendar, isCalendarSelected);
+        TextView optRolling = buildUsageModeOption(ctx, R.string.usage_mode_rolling, !isCalendarSelected);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        toggle.addView(optCalendar, lp);
+        toggle.addView(optRolling, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
+        View.OnClickListener selectCalendar = v -> onUsageModeSelected(PrefsManager.USAGE_MODE_CALENDAR);
+        View.OnClickListener selectRolling = v -> onUsageModeSelected(PrefsManager.USAGE_MODE_ROLLING);
+        optCalendar.setOnClickListener(selectCalendar);
+        optRolling.setOnClickListener(selectRolling);
+
+        InfoPopover.show(usageInfoBtn, R.string.info_usage_title, R.string.info_usage_body, toggle);
+    }
+
+    private TextView buildUsageModeOption(@NonNull Context ctx, int labelRes, boolean selected) {
+        TextView tv = new TextView(ctx);
+        tv.setText(labelRes);
+        tv.setGravity(Gravity.CENTER);
+        tv.setMaxLines(1);
+        tv.setTextSize(12f);
+        tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
+        int primary = ThemePaletteManager.resolvePrimaryColor(ctx);
+        int inactive = ThemePaletteManager.resolveColorForTheme(
+                ctx, ContextCompat.getColor(ctx, R.color.text_secondary));
+        tv.setTextColor(selected ? primary : inactive);
+        if (selected) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.RECTANGLE);
+            bg.setCornerRadius(ThemePaletteManager.dpToPx(ctx, 13));
+            bg.setColor(PrefsManager.isDarkMode()
+                    ? (ThemePaletteManager.isEyeComfortEnabled(ctx) ? 0xFF33302D : 0xFF1E293B)
+                    : ColorUtils.setAlphaComponent(primary, 26));
+            tv.setBackground(bg);
+        }
+        return tv;
+    }
+
+    private void onUsageModeSelected(@NonNull String mode) {
+        InfoPopover.dismiss();
+        if (!isAdded()) return;
+        Context ctx = requireContext();
+        String prev = PrefsManager.getUsageMode(ctx);
+        if (mode.equals(prev)) return;
+        PrefsManager.setUsageMode(ctx, mode);
+        applyUsagePeriodLabels(ctx);
+        pendingUsageSweep = true;
+        refreshUsageDashboard(true);
     }
 
     private String formatUsageDuration(@NonNull Context ctx, long ms) {

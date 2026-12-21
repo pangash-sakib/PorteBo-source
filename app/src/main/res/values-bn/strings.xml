@@ -776,4 +776,14 @@
     <string name="usage_accuracy_loading">রিপোর্ট তৈরি হচ্ছে…</string>
     <string name="usage_accuracy_no_perm">Usage access অনুমতি দেওয়া হয়নি। আগে Home থেকে চালু করো।</string>
     <string name="usage_accuracy_share_subject">Porte Bo! Usage accuracy report</string>
+    <!-- FIX46d Stage 1 -->
+    <string name="usage_period_today">আজ</string>
+    <string name="usage_period_today_label">আজ</string>
+    <string name="usage_period_7d_cal_label">আজ + ৬ দিন</string>
+    <string name="usage_period_30d_cal_label">আজ + ২৯ দিন</string>
+    <string name="usage_last_updated">সর্বশেষ আপডেট %1$s</string>
+    <string name="info_usage_title">স্ক্রিন টাইম</string>
+    <string name="info_usage_body">তথ্য রিফ্রেশ করতে রিংটি প্রায় ৪ সেকেন্ড চেপে ধরো।\n\nসময় কীভাবে গোনা হবে বেছে নাও:</string>
+    <string name="usage_mode_calendar">রাত ১২টা থেকে</string>
+    <string name="usage_mode_rolling">শেষ ২৪ ঘণ্টা</string>
 </resources>
