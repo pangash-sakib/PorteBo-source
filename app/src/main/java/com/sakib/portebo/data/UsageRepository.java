@@ -1067,4 +1067,257 @@ public final class UsageRepository {
             this.dataSinceMillis = dataSinceMillis;
         }
     }
+
+    public interface AccuracyCallback {
+        void onResult(@NonNull String reportText);
+    }
+
+    /**
+     * Runs buildTodayAccuracyReport(Context) on the repository worker thread
+     * and posts the plain-text result to the main thread. Read-only.
+     */
+    public static void buildTodayAccuracyReportAsync(@NonNull Context context, @NonNull AccuracyCallback callback) {
+        final Context app = appContext(context);
+        WORKER.execute(() -> {
+            String text = buildTodayAccuracyReport(app);
+            MAIN.post(() -> callback.onResult(text));
+        });
+    }
+
+    /**
+     * FIX46b Stage 2: Read-only diagnostic report comparing TODAY (since local midnight)
+     * as computed from UsageEvents vs. system INTERVAL_DAILY getTotalTimeInForeground().
+     * Does not modify any cache, snapshot, or usage calculation behavior.
+     */
+    @WorkerThread
+    @NonNull
+    public static String buildTodayAccuracyReport(@NonNull Context context) {
+        assertBackgroundThread();
+        Context app = appContext(context);
+        if (!UsageAccess.isGranted(app)) {
+            return "Usage access is NOT granted.\nGrant Usage access from Home first.";
+        }
+        UsageStatsManager usm = (UsageStatsManager) app.getSystemService(Context.USAGE_STATS_SERVICE);
+        if (usm == null) {
+            return "UsageStatsManager unavailable on this device.";
+        }
+
+        long now = System.currentTimeMillis();
+        TimeZone tz = TimeZone.getDefault();
+        long todayStart = startOfDay(now, tz).getTimeInMillis();
+        long lookbackStart = todayStart - LOOKBACK_24H_MS;
+        String todayKey = formatDayKey(todayStart, tz);
+        PackageFilters filters = buildPackageFilters(app);
+        PackageManager pm = app.getPackageManager();
+
+        // (a) UsageEvents replay using the exact same rules as computeLast24hFromEvents
+        Map<String, Long> eventsTotals = new HashMap<>();
+        Map<String, Set<String>> openClassesByPkg = new HashMap<>();
+        Map<String, Long> openStartByPkg = new HashMap<>();
+        int totalEventsRead = 0;
+        int inWindowEvents = 0;
+        int resumedCount = 0;
+        int pausedCount = 0;
+        int stoppedCount = 0;
+        int screenOffCount = 0;
+        int shutdownCount = 0;
+        int excludedEvents = 0;
+        int orphanCloseEvents = 0;
+        int sessionsOpenAtNow = 0;
+        String queryError = null;
+
+        try {
+            UsageEvents events = usm.queryEvents(lookbackStart, now);
+            if (events != null) {
+                UsageEvents.Event event = new UsageEvents.Event();
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(event);
+                    totalEventsRead++;
+                    long t = event.getTimeStamp();
+                    int type = event.getEventType();
+                    if (t >= todayStart) {
+                        inWindowEvents++;
+                    }
+                    boolean isStop = false;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        if (type == EVENT_SCREEN_NON_INTERACTIVE) {
+                            screenOffCount++;
+                            flushAllOpenSessions(openStartByPkg, openClassesByPkg, t, todayStart, now, eventsTotals);
+                            continue;
+                        }
+                        if (type == EVENT_DEVICE_SHUTDOWN) {
+                            shutdownCount++;
+                            flushAllOpenSessions(openStartByPkg, openClassesByPkg, t, todayStart, now, eventsTotals);
+                            continue;
+                        }
+                        isStop = (type == EVENT_ACTIVITY_STOPPED);
+                    }
+                    String pkg = event.getPackageName();
+                    if (pkg == null || pkg.isEmpty() || !filters.isAllowed(pkg)) {
+                        excludedEvents++;
+                        continue;
+                    }
+                    String className = event.getClassName() == null ? "" : event.getClassName();
+                    if (type == EVENT_ACTIVITY_RESUMED) {
+                        resumedCount++;
+                        Set<String> classes = openClassesByPkg.get(pkg);
+                        if (classes == null) {
+                            classes = new HashSet<>();
+                            openClassesByPkg.put(pkg, classes);
+                        }
+                        classes.add(className);
+                        if (!openStartByPkg.containsKey(pkg)) {
+                            openStartByPkg.put(pkg, t);
+                        }
+                    } else if (type == EVENT_ACTIVITY_PAUSED || isStop) {
+                        if (isStop) stoppedCount++;
+                        else pausedCount++;
+                        Set<String> classes = openClassesByPkg.get(pkg);
+                        if (classes != null) {
+                            classes.remove(className);
+                            if (!classes.isEmpty()) {
+                                continue;
+                            }
+                            openClassesByPkg.remove(pkg);
+                        }
+                        Long started = openStartByPkg.remove(pkg);
+                        if (started != null) {
+                            addClampedDuration(eventsTotals, pkg, started, t, todayStart, now);
+                        } else {
+                            orphanCloseEvents++;
+                        }
+                    }
+                }
+                sessionsOpenAtNow = openStartByPkg.size();
+                flushAllOpenSessions(openStartByPkg, openClassesByPkg, now, todayStart, now, eventsTotals);
+            }
+        } catch (Throwable tr) {
+            queryError = tr.getClass().getSimpleName() + ": " + tr.getMessage();
+        }
+
+        // (b) System INTERVAL_DAILY totals for today's calendar key
+        Map<String, Map<String, Long>> systemByDay = querySystemDailyByDay(
+                usm, todayStart - HOUR_MS, now + HOUR_MS, tz);
+        Map<String, Long> dailyTotals = systemByDay.get(todayKey);
+        if (dailyTotals == null) {
+            dailyTotals = Collections.emptyMap();
+        }
+
+        Set<String> allPkgs = new HashSet<>();
+        for (Map.Entry<String, Long> e : eventsTotals.entrySet()) {
+            if (e.getValue() != null && e.getValue() > 0L && filters.isAllowed(e.getKey())) {
+                allPkgs.add(e.getKey());
+            }
+        }
+        for (Map.Entry<String, Long> e : dailyTotals.entrySet()) {
+            if (e.getValue() != null && e.getValue() > 0L && filters.isAllowed(e.getKey())) {
+                allPkgs.add(e.getKey());
+            }
+        }
+
+        List<String> sortedPkgs = new ArrayList<>(allPkgs);
+        final Map<String, Long> fEvents = eventsTotals;
+        final Map<String, Long> fDaily = dailyTotals;
+        sortedPkgs.sort((p1, p2) -> {
+            long m1 = Math.max(fEvents.get(p1) == null ? 0L : fEvents.get(p1), fDaily.get(p1) == null ? 0L : fDaily.get(p1));
+            long m2 = Math.max(fEvents.get(p2) == null ? 0L : fEvents.get(p2), fDaily.get(p2) == null ? 0L : fDaily.get(p2));
+            int cmp = Long.compare(m2, m1);
+            return cmp != 0 ? cmp : p1.compareToIgnoreCase(p2);
+        });
+
+        SimpleDateFormat tsFmt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+        tsFmt.setTimeZone(tz);
+        StringBuilder sb = new StringBuilder(2048);
+        sb.append("Porte Bo! Usage Accuracy Report (TODAY)\n");
+        sb.append("Generated: ").append(tsFmt.format(now)).append(" (").append(tz.getID()).append(")\n");
+        sb.append("Window:    ").append(tsFmt.format(todayStart)).append(" -> ").append(tsFmt.format(now)).append("\n");
+        sb.append("API:       ").append(Build.VERSION.SDK_INT).append(" (").append(Build.MODEL).append(")\n");
+        if (queryError != null) {
+            sb.append("Query error: ").append(queryError).append("\n");
+        }
+        sb.append("\n");
+
+        long sumEventsMs = 0L;
+        long sumDailyMs = 0L;
+        int flaggedCount = 0;
+
+        sb.append("PER-APP COMPARISON (Events vs INTERVAL_DAILY)\n");
+        sb.append("---------------------------------------------\n");
+        if (sortedPkgs.isEmpty()) {
+            sb.append("(No usage data recorded for today)\n");
+        }
+        for (String pkg : sortedPkgs) {
+            long evMs = fEvents.get(pkg) == null ? 0L : fEvents.get(pkg);
+            long dyMs = fDaily.get(pkg) == null ? 0L : fDaily.get(pkg);
+            sumEventsMs += evMs;
+            sumDailyMs += dyMs;
+            long diffMs = evMs - dyMs;
+            double diffMin = diffMs / 60_000.0;
+            String pctText;
+            boolean flagged;
+            if (dyMs > 0L) {
+                double pct = (diffMs * 100.0) / dyMs;
+                pctText = String.format(Locale.US, "%+.1f%%", pct);
+                flagged = Math.abs(pct) > 10.0;
+            } else if (evMs > 0L) {
+                pctText = "N/A (daily=0)";
+                flagged = evMs >= 60_000L;
+            } else {
+                pctText = "0.0%";
+                flagged = false;
+            }
+            if (flagged) flaggedCount++;
+
+            String label = resolveLabel(pm, pkg);
+            sb.append(label).append(" (").append(pkg).append(")");
+            if (flagged) sb.append(" [FLAG >10%]");
+            sb.append("\n");
+            sb.append(String.format(Locale.US,
+                    "  a) Events: %.1f m | b) Daily: %.1f m | c) Diff: %+.1f m (%s)\n",
+                    evMs / 60_000.0, dyMs / 60_000.0, diffMin, pctText));
+        }
+
+        long totalDiffMs = sumEventsMs - sumDailyMs;
+        String totalPctText = sumDailyMs > 0L
+                ? String.format(Locale.US, "%+.1f%%", (totalDiffMs * 100.0) / sumDailyMs)
+                : (sumEventsMs > 0L ? "N/A (daily=0)" : "0.0%");
+
+        sb.append("\nTOTALS\n");
+        sb.append("------\n");
+        sb.append(String.format(Locale.US, "a) Events total: %.1f m (%d ms)\n", sumEventsMs / 60_000.0, sumEventsMs));
+        sb.append(String.format(Locale.US, "b) Daily total:  %.1f m (%d ms)\n", sumDailyMs / 60_000.0, sumDailyMs));
+        sb.append(String.format(Locale.US, "c) Diff:         %+.1f m (%s)\n", totalDiffMs / 60_000.0, totalPctText));
+        sb.append("Apps compared: ").append(sortedPkgs.size()).append(" | Flagged (>10%): ").append(flaggedCount).append("\n");
+
+        sb.append("\nEVENTS PROCESSED\n");
+        sb.append("----------------\n");
+        sb.append("Total read (incl. 6h lookback): ").append(totalEventsRead).append("\n");
+        sb.append("In today window: ").append(inWindowEvents).append("\n");
+        sb.append("Resumed: ").append(resumedCount)
+                .append(" | Paused: ").append(pausedCount)
+                .append(" | Stopped(API29+): ").append(stoppedCount).append("\n");
+        sb.append("Screen-off(API29+): ").append(screenOffCount)
+                .append(" | Shutdown(API29+): ").append(shutdownCount).append("\n");
+        sb.append("Excluded-pkg events: ").append(excludedEvents)
+                .append(" | Orphan closes: ").append(orphanCloseEvents)
+                .append(" | Open at now: ").append(sessionsOpenAtNow).append("\n");
+
+        sb.append("\nEVENT & SESSION RULES (as implemented)\n");
+        sb.append("--------------------------------------\n");
+        sb.append("- Open sessions closed: on ACTIVITY_PAUSED (2) and on API 29+ ACTIVITY_STOPPED (23) once no other Activity of that package remains open; sessions still open at 'now' are closed at 'now' (clamped to [todayStart, now]).\n");
+        sb.append("- Screen-off & shutdown: SCREEN_NON_INTERACTIVE (16) and DEVICE_SHUTDOWN (26) close all open sessions on API 29+ (").append(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? "ACTIVE on this device" : "INACTIVE on API < 29").append(").\n");
+        sb.append("- Keyguard events: KEYGUARD_SHOWN (17) is NOT handled and does NOT end sessions.\n");
+        sb.append("- Overlapping sessions (split screen / PiP): tracked independently per packageName (with an active className set). Resuming app B does NOT close app A, so overlapping apps can both accumulate wall-clock time.\n");
+        sb.append("- Orphan events: PAUSED/STOPPED with no open start timestamp for that package are ignored (0 ms added; counted under 'Orphan closes').\n");
+        sb.append("\nEXCLUSION RULE\n");
+        sb.append("--------------\n");
+        sb.append("- INCLUDE: PorteBo itself (").append(app.getPackageName()).append(") and every package with a CATEGORY_LAUNCHER activity.\n");
+        sb.append("- EXCLUDE: only home launchers (CATEGORY_HOME), System UI (").append(SYSTEM_UI_PKG).append("), input methods (IME packages), and packages with no launcher activity / UI.\n");
+        sb.append("\nUNCERTAINTIES\n");
+        sb.append("-------------\n");
+        sb.append("- OEM INTERVAL_DAILY buckets may not align strictly to local midnight (UTC/delayed rollover can cause >10% diffs).\n");
+        sb.append("- Sessions open continuously >6 h before midnight with no resume event in the lookback window cannot be reconstructed.\n");
+        sb.append("- On API 24-28, screen-off / shutdown / stopped events are not handled, which can over-count foreground time.\n");
+        return sb.toString();
+    }
 }

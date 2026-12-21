@@ -771,4 +771,10 @@
     <string name="usage_duration_hm">%1$s h %2$s m</string>
     <string name="usage_duration_m">%1$s m</string>
     <string name="usage_duration_lt1m">&lt; 1 m</string>
+    <!-- FIX46b Stage 2 -->
+    <string name="usage_accuracy_btn">Usage accuracy report</string>
+    <string name="usage_accuracy_title">Usage accuracy report</string>
+    <string name="usage_accuracy_loading">Building report…</string>
+    <string name="usage_accuracy_no_perm">Usage access is not granted. Enable it on Home first.</string>
+    <string name="usage_accuracy_share_subject">Porte Bo! Usage accuracy report</string>
 </resources>

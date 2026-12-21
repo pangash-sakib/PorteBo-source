@@ -770,4 +770,10 @@
     <string name="usage_duration_hm">%1$s ঘণ্টা %2$s মি</string>
     <string name="usage_duration_m">%1$s মি</string>
     <string name="usage_duration_lt1m">&lt; ১ মি</string>
+    <!-- FIX46b Stage 2 -->
+    <string name="usage_accuracy_btn">Usage accuracy report</string>
+    <string name="usage_accuracy_title">Usage accuracy report</string>
+    <string name="usage_accuracy_loading">রিপোর্ট তৈরি হচ্ছে…</string>
+    <string name="usage_accuracy_no_perm">Usage access অনুমতি দেওয়া হয়নি। আগে Home থেকে চালু করো।</string>
+    <string name="usage_accuracy_share_subject">Porte Bo! Usage accuracy report</string>
 </resources>
