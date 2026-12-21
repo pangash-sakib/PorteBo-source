@@ -321,6 +321,20 @@ public class HomeFragment extends Fragment {
         if (btnAllowUsageAccess != null) btnAllowUsageAccess.setText(R.string.usage_perm_btn);
         if (usageEmptyText != null) usageEmptyText.setText(R.string.usage_empty);
         if (usagePieView != null) usagePieView.refreshTextAndTrackColors();
+        if (currentUsageReport != null && !currentUsageReport.apps.isEmpty()
+                && usageStateContent != null && usageStateContent.getVisibility() == View.VISIBLE) {
+            Context ctx = requireContext();
+            int appCount = currentUsageReport.apps.size();
+            int topCount = Math.min(UsagePieView.TOP_APP_SLICES, appCount);
+            float topSum = 0f;
+            for (int i = 0; i < topCount; i++) {
+                topSum += currentUsageReport.apps.get(i).share;
+            }
+            boolean includeOthers = (appCount > UsagePieView.TOP_APP_SLICES) && ((1f - topSum) >= 0.01f);
+            int[] sliceColors = resolveUsageSliceColors(ctx, currentUsageReport, topCount, includeOthers);
+            if (usagePieView != null) usagePieView.setSliceColors(sliceColors);
+            bindUsageRows(ctx, currentUsageReport, sliceColors, topCount, includeOthers);
+        }
         styleUsagePeriodIndicator(periodToIndex(currentUsagePeriod));
         goToTiers.setText(R.string.btn_edit_tiers);
         stopTitle.setText(R.string.home_stop_screen_test_title);
@@ -818,6 +832,21 @@ public class HomeFragment extends Fragment {
         });
     }
 
+    @NonNull
+    private int[] resolveUsageSliceColors(
+            @NonNull Context ctx,
+            @NonNull UsageRepository.UsageReport report,
+            int topCount,
+            boolean includeOthers
+    ) {
+        List<String> topPkgs = new ArrayList<>(topCount);
+        for (int i = 0; i < topCount; i++) {
+            topPkgs.add(report.apps.get(i).packageName);
+        }
+        int[] paletteIndices = UsageRepository.resolvePaletteIndices(ctx, topPkgs);
+        return UsagePieView.resolveSliceColors(ctx, paletteIndices, topCount, includeOthers);
+    }
+
     private void renderUsageReport(@NonNull UsageRepository.UsageReport report, boolean sweepFromZero) {
         if (!isAdded() || getView() == null) return;
         currentUsageReport = report;
@@ -833,12 +862,10 @@ public class HomeFragment extends Fragment {
         int topCount = Math.min(UsagePieView.TOP_APP_SLICES, appCount);
 
         float[] shares = new float[UsagePieView.MAX_SLICES];
-        int[] rawColors = new int[UsagePieView.TOP_APP_SLICES];
         float topSum = 0f;
         for (int i = 0; i < topCount; i++) {
             UsageRepository.AppUsage u = report.apps.get(i);
             shares[i] = u.share;
-            rawColors[i] = u.iconColor;
             topSum += u.share;
         }
 
@@ -849,7 +876,7 @@ public class HomeFragment extends Fragment {
             shares[UsagePieView.OTHERS_INDEX] = othersShare;
         }
 
-        int[] sliceColors = UsagePieView.resolveAppSliceColors(ctx, rawColors, topCount, includeOthers);
+        int[] sliceColors = resolveUsageSliceColors(ctx, report, topCount, includeOthers);
         if (usagePieView != null) {
             usagePieView.refreshTextAndTrackColors();
             usagePieView.setSliceColors(sliceColors);
@@ -900,14 +927,12 @@ public class HomeFragment extends Fragment {
         Context ctx = requireContext();
         int appCount = currentUsageReport.apps.size();
         int topCount = Math.min(UsagePieView.TOP_APP_SLICES, appCount);
-        int[] rawColors = new int[UsagePieView.TOP_APP_SLICES];
         float topSum = 0f;
         for (int i = 0; i < topCount; i++) {
-            rawColors[i] = currentUsageReport.apps.get(i).iconColor;
             topSum += currentUsageReport.apps.get(i).share;
         }
         boolean includeOthers = (appCount > UsagePieView.TOP_APP_SLICES) && ((1f - topSum) >= 0.01f);
-        int[] sliceColors = UsagePieView.resolveAppSliceColors(ctx, rawColors, topCount, includeOthers);
+        int[] sliceColors = resolveUsageSliceColors(ctx, currentUsageReport, topCount, includeOthers);
         bindUsageRows(ctx, currentUsageReport, sliceColors, topCount, includeOthers);
     }
 
@@ -956,7 +981,7 @@ public class HomeFragment extends Fragment {
                 sliceColor = othersColor;
             } else {
                 sliceIndex = -1;
-                sliceColor = UsagePieView.resolveReadableAppColor(ctx, item.iconColor);
+                sliceColor = othersColor;
             }
 
             holder.name.setText(item.label);

@@ -23,18 +23,23 @@ public class UsagePieView extends View {
     public static final int MAX_SLICES = 9; // Top 8 + "Others"
     public static final int OTHERS_INDEX = 8;
 
-    private static final float STROKE_DP = 28f;
-    private static final float POP_DP = 7f;
+    private static final float STROKE_DP = 30f;
+    private static final float POP_DP = 6f;
     private static final float GAP_DEG = 2f;
+    private static final float MIN_GAP_SLICE_DEG = 4f;
     private static final long SWEEP_MS = 700L;
     private static final long MORPH_MS = 300L;
     private static final long POP_MS = 220L;
-    private static final float MIN_CONTRAST = 3.1f;
-    private static final double MIN_DELTA_E = 20.0d;
-    private static final float HUE_SHIFT_STEP_DEG = 20f;
 
-    private static final int DARK_BG_CARD = 0xFF111827;
-    private static final int PAPER_BG_CARD = 0xFF222120;
+    // Alternating warm/cool curated palette (8 slots), independent of app icon colors.
+    private static final int[] DARK_PALETTE = {
+            0xFF5A8ED8, 0xFFD8B25A, 0xFF946ADC, 0xFF5AD8C7,
+            0xFFD86B5A, 0xFF5AD864, 0xFFD85A99, 0xFFAED85A
+    };
+    private static final int[] LIGHT_PALETTE = {
+            0xFF2971D6, 0xFFB08521, 0xFF6829D6, 0xFF1E9F8D,
+            0xFFD64029, 0xFF1FA32A, 0xFFD62980, 0xFF719A1D
+    };
 
     private final float density;
     private final float strokePx;
@@ -81,7 +86,7 @@ public class UsagePieView extends View {
 
         arcPaint.setStyle(Paint.Style.STROKE);
         arcPaint.setStrokeWidth(strokePx);
-        arcPaint.setStrokeCap(Paint.Cap.ROUND);
+        arcPaint.setStrokeCap(Paint.Cap.BUTT);
 
         trackPaint.setStyle(Paint.Style.STROKE);
         trackPaint.setStrokeWidth(strokePx);
@@ -96,116 +101,41 @@ public class UsagePieView extends View {
         refreshThemeColors();
     }
 
-    public static int resolveCardBackgroundColor(@NonNull Context context) {
-        if (PrefsManager.isDarkMode()) {
-            return ThemePaletteManager.isEyeComfortEnabled(context) ? PAPER_BG_CARD : DARK_BG_CARD;
-        }
-        return ContextCompat.getColor(context, R.color.bg_card);
-    }
-
     public static int resolveOthersColor(@NonNull Context context) {
         int textSecondary = ThemePaletteManager.resolveColorForTheme(
                 context, ContextCompat.getColor(context, R.color.text_secondary));
         return ColorUtils.setAlphaComponent(textSecondary, Math.round(255f * 0.40f));
     }
 
-    public static int resolveReadableAppColor(@NonNull Context context, int rawColor) {
-        int cardBg = resolveCardBackgroundColor(context);
-        boolean lighten = ColorUtils.calculateLuminance(cardBg) < 0.35d;
-        return ensureMinContrastKeepHue(rawColor, cardBg, lighten, MIN_CONTRAST);
+    public static int resolvePaletteColor(@NonNull Context context, int paletteIndex) {
+        int[] palette = PrefsManager.isDarkMode() ? DARK_PALETTE : LIGHT_PALETTE;
+        int safeIdx = ((paletteIndex % palette.length) + palette.length) % palette.length;
+        int color = palette[safeIdx];
+        if (ThemePaletteManager.isEyeComfortEnabled(context)) {
+            float[] hsv = new float[3];
+            Color.colorToHSV(color, hsv);
+            hsv[1] = Math.max(0f, Math.min(1f, hsv[1] * 0.85f));
+            color = Color.HSVToColor(Color.alpha(color), hsv);
+        }
+        return color;
     }
 
-    /**
-     * Adjusts each app's icon color's HSL lightness (keeping hue) to reach >= 3:1 contrast
-     * against the card in Light, Dark, and Eye Comfort. Shifts the lower-ranked neighbour's
-     * hue in 20-degree steps whenever neighbouring slices (including wrap-around first/last)
-     * are closer than CIELAB deltaE 20. "Others" is text_secondary at 40% alpha.
-     */
     @NonNull
-    public static int[] resolveAppSliceColors(
+    public static int[] resolveSliceColors(
             @NonNull Context context,
-            @NonNull int[] rawAppColors,
+            @NonNull int[] paletteIndices,
             int appSliceCount,
             boolean includeOthers
     ) {
         int[] out = new int[MAX_SLICES];
-        int cardBg = resolveCardBackgroundColor(context);
-        boolean lighten = ColorUtils.calculateLuminance(cardBg) < 0.35d;
-        int count = Math.max(0, Math.min(TOP_APP_SLICES, appSliceCount));
-        double[][] labs = new double[count][3];
-        float[] hsl = new float[3];
-
+        int count = Math.max(0, Math.min(TOP_APP_SLICES, Math.min(appSliceCount, paletteIndices.length)));
         for (int i = 0; i < count; i++) {
-            int c = ensureMinContrastKeepHue(rawAppColors[i], cardBg, lighten, MIN_CONTRAST);
-            ColorUtils.colorToLAB(c, labs[i]);
-
-            if (i > 0) {
-                boolean checkWrap = (i == count - 1) && count >= 2;
-                double dPrev = deltaE(labs[i], labs[i - 1]);
-                double dFirst = checkWrap ? deltaE(labs[i], labs[0]) : Double.MAX_VALUE;
-                if (dPrev < MIN_DELTA_E || dFirst < MIN_DELTA_E) {
-                    ColorUtils.colorToHSL(c, hsl);
-                    float originalHue = hsl[0];
-                    int bestColor = c;
-                    double bestMinDelta = Math.min(dPrev, dFirst);
-                    double[] trialLab = new double[3];
-
-                    for (int step = 1; step < 18; step++) {
-                        hsl[0] = (originalHue + (step * HUE_SHIFT_STEP_DEG)) % 360f;
-                        int candidate = ensureMinContrastKeepHue(
-                                ColorUtils.HSLToColor(hsl), cardBg, lighten, MIN_CONTRAST);
-                        ColorUtils.colorToLAB(candidate, trialLab);
-                        double minDelta = deltaE(trialLab, labs[i - 1]);
-                        if (checkWrap) {
-                            minDelta = Math.min(minDelta, deltaE(trialLab, labs[0]));
-                        }
-                        if (minDelta > bestMinDelta) {
-                            bestMinDelta = minDelta;
-                            bestColor = candidate;
-                        }
-                        if (minDelta >= MIN_DELTA_E) {
-                            bestColor = candidate;
-                            break;
-                        }
-                    }
-                    c = bestColor;
-                    ColorUtils.colorToLAB(c, labs[i]);
-                }
-            }
-            out[i] = c;
+            out[i] = resolvePaletteColor(context, paletteIndices[i]);
         }
-
         if (includeOthers) {
             out[OTHERS_INDEX] = resolveOthersColor(context);
         }
         return out;
-    }
-
-    private static int ensureMinContrastKeepHue(int color, int background, boolean lighten, float targetRatio) {
-        if (ColorUtils.calculateContrast(color, background) >= targetRatio) {
-            return color;
-        }
-        float[] hsl = new float[3];
-        ColorUtils.colorToHSL(color, hsl);
-        float fixedHue = hsl[0];
-        int best = color;
-        for (int step = 0; step < 45; step++) {
-            hsl[0] = fixedHue;
-            hsl[2] = lighten ? Math.min(0.94f, hsl[2] + 0.02f) : Math.max(0.12f, hsl[2] - 0.02f);
-            int candidate = ColorUtils.HSLToColor(hsl);
-            best = candidate;
-            if (ColorUtils.calculateContrast(candidate, background) >= targetRatio) {
-                return candidate;
-            }
-        }
-        return best;
-    }
-
-    private static double deltaE(double[] a, double[] b) {
-        double dL = a[0] - b[0];
-        double dA = a[1] - b[1];
-        double dB = a[2] - b[2];
-        return Math.sqrt(dL * dL + dA * dA + dB * dB);
     }
 
     public void setSliceColors(@NonNull int[] colors) {
@@ -385,7 +315,6 @@ public class UsagePieView extends View {
         }
 
         if (activeCount > 0) {
-            float capDeg = (float) Math.toDegrees((strokePx * 0.5f) / radius);
             float startDeg = -90f;
             float maxTotalSweep = 360f * sweepProgress;
             float drawnSoFar = 0f;
@@ -398,12 +327,19 @@ public class UsagePieView extends View {
                 if (allowedSector > 0.05f) {
                     float drawStart = startDeg;
                     float drawSweep = allowedSector;
-                    if (activeCount > 1) {
-                        float trim = Math.min(sector - 0.5f, (capDeg * 1.15f) + GAP_DEG);
-                        float halfTrim = trim * 0.5f;
-                        drawStart = startDeg + halfTrim;
-                        drawSweep = Math.max(0.5f, allowedSector - trim);
-                    } else if (allowedSector >= 359.5f) {
+                    if (activeCount > 1 && sector >= MIN_GAP_SLICE_DEG) {
+                        float halfGap = GAP_DEG * 0.5f;
+                        float fullSweep = Math.max(0.5f, sector - GAP_DEG);
+                        float visibleSweep = allowedSector - halfGap;
+                        if (visibleSweep <= 0f) {
+                            startDeg += sector;
+                            drawnSoFar += sector;
+                            if (drawnSoFar >= maxTotalSweep) break;
+                            continue;
+                        }
+                        drawStart = startDeg + halfGap;
+                        drawSweep = Math.min(fullSweep, visibleSweep);
+                    } else if (activeCount == 1 && allowedSector >= 359.5f) {
                         drawSweep = 359.9f;
                     }
 
