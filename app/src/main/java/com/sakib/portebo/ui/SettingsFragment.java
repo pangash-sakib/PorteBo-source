@@ -1600,7 +1600,7 @@ public class SettingsFragment extends Fragment {
         if (!isAdded()) return;
         Context ctx = requireContext();
         if (!UsageAccess.isGranted(ctx)) {
-            AppToast.warning(ctx, getString(R.string.usage_accuracy_no_perm));
+            AppToast.warning(requireActivity(), getString(R.string.usage_accuracy_no_perm));
             return;
         }
         View view = LayoutInflater.from(ctx).inflate(R.layout.dialog_usage_accuracy, null, false);
