@@ -101,6 +101,7 @@ public class HomeFragment extends Fragment {
     private boolean usageDashboardInitialized = false;
     private boolean lastUsageGranted = false;
     private int usageLoadGen = 0;
+    private boolean holdRefreshInFlight = false;
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
 
@@ -768,23 +769,51 @@ public class HomeFragment extends Fragment {
     }
 
     private void forceRefreshUsageFromHold() {
-        if (!isAdded() || getView() == null) return;
+        if (!isAdded() || getView() == null) {
+            if (usagePieView != null) usagePieView.finishHoldWithoutData();
+            return;
+        }
         Context ctx = requireContext();
         if (!UsageAccess.recheck(ctx)) {
+            if (usagePieView != null) usagePieView.finishHoldWithoutData();
             refreshUsageDashboard(false);
             return;
         }
+        if (holdRefreshInFlight) {
+            if (usagePieView != null) usagePieView.finishHoldWithoutData();
+            return;
+        }
+        holdRefreshInFlight = true;
         final UsageRepository.Period period = currentUsagePeriod;
         final int gen = ++usageLoadGen;
         final Context appCtx = ctx.getApplicationContext();
         pendingUsageSweep = false;
-        WORKER.execute(() -> {
-            UsageRepository.UsageReport fresh = UsageRepository.load(appCtx, period);
-            handler.post(() -> {
-                if (!isAdded() || getView() == null || gen != usageLoadGen) return;
-                renderUsageReport(fresh, true);
+        try {
+            WORKER.execute(() -> {
+                UsageRepository.UsageReport fresh = null;
+                try {
+                    fresh = UsageRepository.load(appCtx, period);
+                } catch (Throwable ignored) {
+                    fresh = null;
+                }
+                final UsageRepository.UsageReport result = fresh;
+                handler.post(() -> {
+                    try {
+                        if (!isAdded() || getView() == null) return;
+                        if (result != null && gen == usageLoadGen) {
+                            renderUsageReport(result, true);
+                        } else if (usagePieView != null) {
+                            usagePieView.finishHoldWithoutData();
+                        }
+                    } finally {
+                        holdRefreshInFlight = false;
+                    }
+                });
             });
-        });
+        } catch (Throwable ignored) {
+            holdRefreshInFlight = false;
+            if (usagePieView != null) usagePieView.finishHoldWithoutData();
+        }
     }
 
     private void refreshUsageDashboard(boolean forceSweepIfPending) {

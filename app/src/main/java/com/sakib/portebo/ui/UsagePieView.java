@@ -43,6 +43,7 @@ public class UsagePieView extends View {
     private static final long MORPH_MS = 300L;
     private static final long POP_MS = 220L;
     private static final long HOLD_DURATION_MS = 1500L;
+    private static final long HANDOVER_TIMEOUT_MS = 3500L;
     private static final float HOLD_SPRING_MAX = 1000f;
     private static final float HOLD_SCALE_PRESSED = 960f;
     private static final float HOLD_SCALE_NORMAL = 1000f;
@@ -147,6 +148,11 @@ public class UsagePieView extends View {
     };
 
     private final Runnable holdCompleteRunnable = this::completeHold;
+
+    private final Runnable holdHandoverTimeoutRunnable = () -> {
+        if (!isAttachedToWindow() || holding || !holdAwaitingSweep) return;
+        finishHoldWithoutData();
+    };
 
     public UsagePieView(Context context) {
         this(context, null);
@@ -294,7 +300,7 @@ public class UsagePieView extends View {
         if (!animate) {
             cancelDataAnimators();
             if (holdAwaitingSweep) {
-                resetHoldOverlayImmediate();
+                resetHoldState(false);
             }
             System.arraycopy(targetAngles, 0, currentAngles, 0, MAX_SLICES);
             sweepProgress = 1f;
@@ -442,18 +448,41 @@ public class UsagePieView extends View {
         }
     }
 
-    private void resetHoldOverlayImmediate() {
-        cancelHoldFadeAnimator();
+    private void resetHoldState(boolean clearScale) {
+        holding = false;
         holdCompleted = false;
         holdAwaitingSweep = false;
+        removeCallbacks(holdTickRunnable);
+        removeCallbacks(holdCompleteRunnable);
+        removeCallbacks(holdHandoverTimeoutRunnable);
+        cancelHoldFadeAnimator();
         holdOverlayAlpha = 1f;
         if (holdSpring != null) holdSpring.cancel();
         holdProgressHolder.setValue(0f);
         holdProgress = 0f;
+        if (clearScale) {
+            if (holdScaleSpring != null) holdScaleSpring.cancel();
+            holdScaleHolder.setValue(HOLD_SCALE_NORMAL);
+            holdScale = 1f;
+        }
+        if (getParent() != null) {
+            getParent().requestDisallowInterceptTouchEvent(false);
+        }
         invalidate();
     }
 
+    public void finishHoldWithoutData() {
+        if (holding || (!holdAwaitingSweep && !holdCompleted && holdProgress <= 0.002f)) return;
+        removeCallbacks(holdHandoverTimeoutRunnable);
+        if (AnimUtils.areAnimationsEnabled(getContext())) {
+            startHoldOverlayFadeOut();
+        } else {
+            resetHoldState(true);
+        }
+    }
+
     private void startHoldOverlayFadeOut() {
+        removeCallbacks(holdHandoverTimeoutRunnable);
         cancelHoldFadeAnimator();
         holdAwaitingSweep = false;
         holdCompleted = false;
@@ -471,24 +500,26 @@ public class UsagePieView extends View {
             invalidate();
         });
         fade.addListener(new AnimatorListenerAdapter() {
-            private boolean cancelled = false;
-
-            @Override
-            public void onAnimationCancel(Animator animation) {
-                cancelled = true;
-            }
-
-            @Override
-            public void onAnimationEnd(Animator animation) {
+            private void finishFade(Animator animation) {
                 if (holdFadeAnimator == animation) {
                     holdFadeAnimator = null;
                 }
-                if (!cancelled && !holding && !holdAwaitingSweep) {
+                if (!holding && !holdAwaitingSweep) {
                     holdProgressHolder.setValue(0f);
                     holdProgress = 0f;
                     holdOverlayAlpha = 1f;
                     invalidate();
                 }
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                finishFade(animation);
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                finishFade(animation);
             }
         });
         holdFadeAnimator = fade;
@@ -496,19 +527,17 @@ public class UsagePieView extends View {
     }
 
     private void startHold() {
-        boolean wasCompletedOrFading = holdCompleted || holdAwaitingSweep || holdFadeAnimator != null;
-        removeCallbacks(holdTickRunnable);
-        removeCallbacks(holdCompleteRunnable);
-        cancelHoldFadeAnimator();
+        if (holdCompleted || holdAwaitingSweep || holdFadeAnimator != null) {
+            resetHoldState(false);
+        } else {
+            removeCallbacks(holdTickRunnable);
+            removeCallbacks(holdCompleteRunnable);
+            removeCallbacks(holdHandoverTimeoutRunnable);
+            holdOverlayAlpha = 1f;
+        }
         holding = true;
         holdCompleted = false;
         holdAwaitingSweep = false;
-        holdOverlayAlpha = 1f;
-        if (wasCompletedOrFading) {
-            if (holdSpring != null) holdSpring.cancel();
-            holdProgressHolder.setValue(0f);
-            holdProgress = 0f;
-        }
         holdStartUptimeMs = SystemClock.uptimeMillis();
         pickRandomHoldGradient();
 
@@ -532,6 +561,7 @@ public class UsagePieView extends View {
         holdCompleted = true;
         removeCallbacks(holdTickRunnable);
         removeCallbacks(holdCompleteRunnable);
+        removeCallbacks(holdHandoverTimeoutRunnable);
         cancelHoldFadeAnimator();
         if (getParent() != null) {
             getParent().requestDisallowInterceptTouchEvent(false);
@@ -548,14 +578,10 @@ public class UsagePieView extends View {
             holdAwaitingSweep = true;
             holdScaleSpring.getSpring().setStiffness(280f).setDampingRatio(0.58f);
             holdScaleSpring.animateToFinalPosition(HOLD_SCALE_NORMAL);
+            postDelayed(holdHandoverTimeoutRunnable, HANDOVER_TIMEOUT_MS);
             invalidate();
         } else {
-            holdProgress = 0f;
-            holdScale = 1f;
-            holdOverlayAlpha = 1f;
-            holdCompleted = false;
-            holdAwaitingSweep = false;
-            invalidate();
+            resetHoldState(true);
         }
 
         if (holdRefreshListener != null) {
@@ -566,18 +592,23 @@ public class UsagePieView extends View {
     }
 
     private void cancelActiveHold(boolean animateRelease) {
-        if (!holding && !holdCompleted && !holdAwaitingSweep && holdFadeAnimator == null) return;
+        if (!animateRelease) {
+            resetHoldState(true);
+            return;
+        }
+        if (!holding) return;
         holding = false;
         holdCompleted = false;
         holdAwaitingSweep = false;
         removeCallbacks(holdTickRunnable);
         removeCallbacks(holdCompleteRunnable);
+        removeCallbacks(holdHandoverTimeoutRunnable);
         cancelHoldFadeAnimator();
         holdOverlayAlpha = 1f;
         if (getParent() != null) {
             getParent().requestDisallowInterceptTouchEvent(false);
         }
-        springHoldToIdle(animateRelease && AnimUtils.areAnimationsEnabled(getContext()));
+        springHoldToIdle(AnimUtils.areAnimationsEnabled(getContext()));
     }
 
     private void springHoldToIdle(boolean animate) {
@@ -636,7 +667,9 @@ public class UsagePieView extends View {
                 performClick();
                 return true;
             case MotionEvent.ACTION_CANCEL:
-                cancelActiveHold(true);
+                if (holding) {
+                    cancelActiveHold(true);
+                }
                 return true;
             default:
                 return super.onTouchEvent(event);
