@@ -1,5 +1,7 @@
 package com.sakib.portebo.ui;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -40,8 +42,7 @@ public class UsagePieView extends View {
     private static final long SWEEP_MS = 700L;
     private static final long MORPH_MS = 300L;
     private static final long POP_MS = 220L;
-    private static final long HOLD_DURATION_MS = 4000L;
-    private static final long HOLD_COMPLETE_RESET_DELAY_MS = 220L;
+    private static final long HOLD_DURATION_MS = 1500L;
     private static final float HOLD_SPRING_MAX = 1000f;
     private static final float HOLD_SCALE_PRESSED = 960f;
     private static final float HOLD_SCALE_NORMAL = 1000f;
@@ -107,11 +108,14 @@ public class UsagePieView extends View {
     private OnHoldRefreshListener holdRefreshListener;
     private boolean holding = false;
     private boolean holdCompleted = false;
+    private boolean holdAwaitingSweep = false;
     private long holdStartUptimeMs = 0L;
     private float holdDownX = 0f;
     private float holdDownY = 0f;
     private float holdProgress = 0f;
+    private float holdOverlayAlpha = 1f;
     private float holdScale = 1f;
+    private ValueAnimator holdFadeAnimator;
     private int lastGradientIndex = -1;
     private int currentGradientStartColor = HOLD_GRADIENTS[0][0];
     private int currentGradientEndColor = HOLD_GRADIENTS[0][1];
@@ -143,12 +147,6 @@ public class UsagePieView extends View {
     };
 
     private final Runnable holdCompleteRunnable = this::completeHold;
-
-    private final Runnable holdResetAfterCompleteRunnable = () -> {
-        if (!isAttachedToWindow() || holding) return;
-        holdCompleted = false;
-        springHoldToIdle(AnimUtils.areAnimationsEnabled(getContext()));
-    };
 
     public UsagePieView(Context context) {
         this(context, null);
@@ -295,6 +293,9 @@ public class UsagePieView extends View {
         boolean animate = AnimUtils.areAnimationsEnabled(getContext());
         if (!animate) {
             cancelDataAnimators();
+            if (holdAwaitingSweep) {
+                resetHoldOverlayImmediate();
+            }
             System.arraycopy(targetAngles, 0, currentAngles, 0, MAX_SLICES);
             sweepProgress = 1f;
             invalidate();
@@ -302,6 +303,9 @@ public class UsagePieView extends View {
         }
 
         cancelDataAnimators();
+        if (holdAwaitingSweep) {
+            startHoldOverlayFadeOut();
+        }
         if (sweepFromZero) {
             System.arraycopy(targetAngles, 0, currentAngles, 0, MAX_SLICES);
             sweepProgress = 0f;
@@ -431,18 +435,86 @@ public class UsagePieView extends View {
         return (dx * dx + dy * dy) <= (hitRadius * hitRadius);
     }
 
+    private void cancelHoldFadeAnimator() {
+        if (holdFadeAnimator != null) {
+            holdFadeAnimator.cancel();
+            holdFadeAnimator = null;
+        }
+    }
+
+    private void resetHoldOverlayImmediate() {
+        cancelHoldFadeAnimator();
+        holdCompleted = false;
+        holdAwaitingSweep = false;
+        holdOverlayAlpha = 1f;
+        if (holdSpring != null) holdSpring.cancel();
+        holdProgressHolder.setValue(0f);
+        holdProgress = 0f;
+        invalidate();
+    }
+
+    private void startHoldOverlayFadeOut() {
+        cancelHoldFadeAnimator();
+        holdAwaitingSweep = false;
+        holdCompleted = false;
+        if (holdSpring != null) holdSpring.cancel();
+        holdProgressHolder.setValue(HOLD_SPRING_MAX);
+        holdProgress = 1f;
+        holdOverlayAlpha = 1f;
+
+        final float startAlpha = holdOverlayAlpha;
+        ValueAnimator fade = ValueAnimator.ofFloat(startAlpha, 0f);
+        fade.setDuration(SWEEP_MS);
+        fade.setInterpolator(AnimUtils.DECELERATE);
+        fade.addUpdateListener(anim -> {
+            holdOverlayAlpha = (Float) anim.getAnimatedValue();
+            invalidate();
+        });
+        fade.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled = false;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (holdFadeAnimator == animation) {
+                    holdFadeAnimator = null;
+                }
+                if (!cancelled && !holding && !holdAwaitingSweep) {
+                    holdProgressHolder.setValue(0f);
+                    holdProgress = 0f;
+                    holdOverlayAlpha = 1f;
+                    invalidate();
+                }
+            }
+        });
+        holdFadeAnimator = fade;
+        fade.start();
+    }
+
     private void startHold() {
+        boolean wasCompletedOrFading = holdCompleted || holdAwaitingSweep || holdFadeAnimator != null;
         removeCallbacks(holdTickRunnable);
         removeCallbacks(holdCompleteRunnable);
-        removeCallbacks(holdResetAfterCompleteRunnable);
+        cancelHoldFadeAnimator();
         holding = true;
         holdCompleted = false;
+        holdAwaitingSweep = false;
+        holdOverlayAlpha = 1f;
+        if (wasCompletedOrFading) {
+            if (holdSpring != null) holdSpring.cancel();
+            holdProgressHolder.setValue(0f);
+            holdProgress = 0f;
+        }
         holdStartUptimeMs = SystemClock.uptimeMillis();
         pickRandomHoldGradient();
 
         boolean animate = AnimUtils.areAnimationsEnabled(getContext());
         if (animate && holdSpring != null && holdScaleSpring != null) {
-            holdSpring.getSpring().setStiffness(140f).setDampingRatio(0.72f);
+            holdSpring.getSpring().setStiffness(220f).setDampingRatio(0.78f);
             holdScaleSpring.getSpring().setStiffness(260f).setDampingRatio(0.68f);
             holdScaleSpring.animateToFinalPosition(HOLD_SCALE_PRESSED);
             postOnAnimation(holdTickRunnable);
@@ -460,6 +532,7 @@ public class UsagePieView extends View {
         holdCompleted = true;
         removeCallbacks(holdTickRunnable);
         removeCallbacks(holdCompleteRunnable);
+        cancelHoldFadeAnimator();
         if (getParent() != null) {
             getParent().requestDisallowInterceptTouchEvent(false);
         }
@@ -467,30 +540,40 @@ public class UsagePieView extends View {
 
         boolean animate = AnimUtils.areAnimationsEnabled(getContext());
         if (animate && holdSpring != null && holdScaleSpring != null) {
-            holdSpring.getSpring().setStiffness(240f).setDampingRatio(0.78f);
-            holdSpring.animateToFinalPosition(HOLD_SPRING_MAX);
+            // Keep the ring filled at 100% (no reverse spring); fade out when the new donut sweeps in.
+            holdSpring.cancel();
+            holdProgressHolder.setValue(HOLD_SPRING_MAX);
+            holdProgress = 1f;
+            holdOverlayAlpha = 1f;
+            holdAwaitingSweep = true;
             holdScaleSpring.getSpring().setStiffness(280f).setDampingRatio(0.58f);
             holdScaleSpring.animateToFinalPosition(HOLD_SCALE_NORMAL);
-            postDelayed(holdResetAfterCompleteRunnable, HOLD_COMPLETE_RESET_DELAY_MS);
+            invalidate();
         } else {
             holdProgress = 0f;
             holdScale = 1f;
+            holdOverlayAlpha = 1f;
             holdCompleted = false;
+            holdAwaitingSweep = false;
             invalidate();
         }
 
         if (holdRefreshListener != null) {
             holdRefreshListener.onHoldRefresh();
+        } else if (holdAwaitingSweep) {
+            startHoldOverlayFadeOut();
         }
     }
 
     private void cancelActiveHold(boolean animateRelease) {
-        if (!holding && !holdCompleted) return;
+        if (!holding && !holdCompleted && !holdAwaitingSweep && holdFadeAnimator == null) return;
         holding = false;
         holdCompleted = false;
+        holdAwaitingSweep = false;
         removeCallbacks(holdTickRunnable);
         removeCallbacks(holdCompleteRunnable);
-        removeCallbacks(holdResetAfterCompleteRunnable);
+        cancelHoldFadeAnimator();
+        holdOverlayAlpha = 1f;
         if (getParent() != null) {
             getParent().requestDisallowInterceptTouchEvent(false);
         }
@@ -699,7 +782,8 @@ public class UsagePieView extends View {
                 holdGradientDirty = false;
             }
             holdRingPaint.setShader(holdGradient);
-            holdRingPaint.setAlpha(Math.round(255f * Math.max(0f, Math.min(1f, clampedHold * 5f))));
+            float fadeInAlpha = Math.max(0f, Math.min(1f, clampedHold * 5f));
+            holdRingPaint.setAlpha(Math.round(255f * fadeInAlpha * holdOverlayAlpha));
             float sweepDeg = clampedHold >= 0.998f ? 359.9f : (clampedHold * 360f);
             canvas.drawArc(baseOval, -90f, sweepDeg, false, holdRingPaint);
         }
