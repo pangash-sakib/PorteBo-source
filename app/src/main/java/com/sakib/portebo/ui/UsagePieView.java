@@ -4,18 +4,28 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.SweepGradient;
 import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.util.AttributeSet;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
+import androidx.dynamicanimation.animation.FloatValueHolder;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import androidx.dynamicanimation.animation.SpringForce;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.util.AnimUtils;
+import java.util.Random;
 
 public class UsagePieView extends View {
 
@@ -30,6 +40,25 @@ public class UsagePieView extends View {
     private static final long SWEEP_MS = 700L;
     private static final long MORPH_MS = 300L;
     private static final long POP_MS = 220L;
+    private static final long HOLD_DURATION_MS = 4000L;
+    private static final long HOLD_COMPLETE_RESET_DELAY_MS = 220L;
+    private static final float HOLD_SPRING_MAX = 1000f;
+    private static final float HOLD_SCALE_PRESSED = 960f;
+    private static final float HOLD_SCALE_NORMAL = 1000f;
+
+    public interface OnHoldRefreshListener {
+        void onHoldRefresh();
+    }
+
+    private static final int[][] HOLD_GRADIENTS = {
+            { 0xFF3B82F6, 0xFF8B5CF6 },
+            { 0xFF06B6D4, 0xFF10B981 },
+            { 0xFFF59E0B, 0xFFEF4444 },
+            { 0xFFEC4899, 0xFF8B5CF6 },
+            { 0xFF14B8A6, 0xFF3B82F6 },
+            { 0xFF84CC16, 0xFF06B6D4 }
+    };
+    private static final Random HOLD_RANDOM = new Random();
 
     // Alternating warm/cool curated palette (8 slots), independent of app icon colors.
     private static final int[] DARK_PALETTE = {
@@ -50,6 +79,8 @@ public class UsagePieView extends View {
     private final Paint centerTimePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint centerPeriodPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint centerUpdatedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint holdRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Matrix holdGradientMatrix = new Matrix();
     private final RectF baseOval = new RectF();
     private final RectF popOval = new RectF();
 
@@ -71,6 +102,53 @@ public class UsagePieView extends View {
     private ValueAnimator sweepAnimator;
     private ValueAnimator morphAnimator;
     private ValueAnimator popAnimator;
+
+    private final int touchSlopPx;
+    private OnHoldRefreshListener holdRefreshListener;
+    private boolean holding = false;
+    private boolean holdCompleted = false;
+    private long holdStartUptimeMs = 0L;
+    private float holdDownX = 0f;
+    private float holdDownY = 0f;
+    private float holdProgress = 0f;
+    private float holdScale = 1f;
+    private int lastGradientIndex = -1;
+    private int currentGradientStartColor = HOLD_GRADIENTS[0][0];
+    private int currentGradientEndColor = HOLD_GRADIENTS[0][1];
+    private SweepGradient holdGradient;
+    private boolean holdGradientDirty = true;
+    private float holdGradientCx = -1f;
+    private float holdGradientCy = -1f;
+
+    private final FloatValueHolder holdProgressHolder = new FloatValueHolder(0f);
+    private final FloatValueHolder holdScaleHolder = new FloatValueHolder(HOLD_SCALE_NORMAL);
+    private SpringAnimation holdSpring;
+    private SpringAnimation holdScaleSpring;
+
+    private final Runnable holdTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!holding) return;
+            long elapsed = SystemClock.uptimeMillis() - holdStartUptimeMs;
+            float frac = Math.max(0f, Math.min(1f, elapsed / (float) HOLD_DURATION_MS));
+            if (AnimUtils.areAnimationsEnabled(getContext()) && holdSpring != null) {
+                holdSpring.animateToFinalPosition(frac * HOLD_SPRING_MAX);
+            }
+            if (elapsed >= HOLD_DURATION_MS) {
+                completeHold();
+                return;
+            }
+            postOnAnimation(this);
+        }
+    };
+
+    private final Runnable holdCompleteRunnable = this::completeHold;
+
+    private final Runnable holdResetAfterCompleteRunnable = () -> {
+        if (!isAttachedToWindow() || holding) return;
+        holdCompleted = false;
+        springHoldToIdle(AnimUtils.areAnimationsEnabled(getContext()));
+    };
 
     public UsagePieView(Context context) {
         this(context, null);
@@ -102,6 +180,13 @@ public class UsagePieView extends View {
 
         centerUpdatedPaint.setTextAlign(Paint.Align.CENTER);
         centerUpdatedPaint.setTextSize(9.5f * context.getResources().getDisplayMetrics().scaledDensity);
+
+        holdRingPaint.setStyle(Paint.Style.STROKE);
+        holdRingPaint.setStrokeWidth(strokePx);
+        holdRingPaint.setStrokeCap(Paint.Cap.BUTT);
+
+        touchSlopPx = ViewConfiguration.get(context).getScaledTouchSlop();
+        initHoldSprings();
 
         refreshThemeColors();
     }
@@ -280,8 +365,209 @@ public class UsagePieView extends View {
         popAnimator.start();
     }
 
+    public void setOnHoldRefreshListener(@Nullable OnHoldRefreshListener listener) {
+        this.holdRefreshListener = listener;
+    }
+
+    private void initHoldSprings() {
+        holdSpring = new SpringAnimation(holdProgressHolder);
+        SpringForce progressForce = new SpringForce(0f)
+                .setStiffness(140f)
+                .setDampingRatio(0.72f);
+        holdSpring.setSpring(progressForce);
+        holdSpring.setMinimumVisibleChange(1f);
+        holdSpring.addUpdateListener((animation, value, velocity) -> {
+            holdProgress = value / HOLD_SPRING_MAX;
+            invalidate();
+        });
+
+        holdScaleSpring = new SpringAnimation(holdScaleHolder);
+        SpringForce scaleForce = new SpringForce(HOLD_SCALE_NORMAL)
+                .setStiffness(260f)
+                .setDampingRatio(0.62f);
+        holdScaleSpring.setSpring(scaleForce);
+        holdScaleSpring.setMinimumVisibleChange(1f);
+        holdScaleSpring.addUpdateListener((animation, value, velocity) -> {
+            holdScale = value / HOLD_SCALE_NORMAL;
+            invalidate();
+        });
+    }
+
+    private void pickRandomHoldGradient() {
+        int count = HOLD_GRADIENTS.length;
+        int idx;
+        if (count <= 1) {
+            idx = 0;
+        } else if (lastGradientIndex < 0) {
+            idx = HOLD_RANDOM.nextInt(count);
+        } else {
+            idx = (lastGradientIndex + 1 + HOLD_RANDOM.nextInt(count - 1)) % count;
+        }
+        lastGradientIndex = idx;
+        int c1 = HOLD_GRADIENTS[idx][0];
+        int c2 = HOLD_GRADIENTS[idx][1];
+        if (ThemePaletteManager.isEyeComfortEnabled(getContext())) {
+            c1 = desaturateForEyeComfort(c1);
+            c2 = desaturateForEyeComfort(c2);
+        }
+        currentGradientStartColor = c1;
+        currentGradientEndColor = c2;
+        holdGradientDirty = true;
+    }
+
+    private static int desaturateForEyeComfort(int color) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(color, hsv);
+        hsv[1] = Math.max(0f, Math.min(1f, hsv[1] * 0.85f));
+        return Color.HSVToColor(Color.alpha(color), hsv);
+    }
+
+    private boolean isInsideDonut(float x, float y) {
+        float cx = getWidth() * 0.5f;
+        float cy = getHeight() * 0.5f;
+        float hitRadius = Math.min(cx, cy);
+        float dx = x - cx;
+        float dy = y - cy;
+        return (dx * dx + dy * dy) <= (hitRadius * hitRadius);
+    }
+
+    private void startHold() {
+        removeCallbacks(holdTickRunnable);
+        removeCallbacks(holdCompleteRunnable);
+        removeCallbacks(holdResetAfterCompleteRunnable);
+        holding = true;
+        holdCompleted = false;
+        holdStartUptimeMs = SystemClock.uptimeMillis();
+        pickRandomHoldGradient();
+
+        boolean animate = AnimUtils.areAnimationsEnabled(getContext());
+        if (animate && holdSpring != null && holdScaleSpring != null) {
+            holdSpring.getSpring().setStiffness(140f).setDampingRatio(0.72f);
+            holdScaleSpring.getSpring().setStiffness(260f).setDampingRatio(0.68f);
+            holdScaleSpring.animateToFinalPosition(HOLD_SCALE_PRESSED);
+            postOnAnimation(holdTickRunnable);
+        } else {
+            holdProgress = 0f;
+            holdScale = 1f;
+            invalidate();
+        }
+        postDelayed(holdCompleteRunnable, HOLD_DURATION_MS);
+    }
+
+    private void completeHold() {
+        if (!holding || holdCompleted) return;
+        holding = false;
+        holdCompleted = true;
+        removeCallbacks(holdTickRunnable);
+        removeCallbacks(holdCompleteRunnable);
+        if (getParent() != null) {
+            getParent().requestDisallowInterceptTouchEvent(false);
+        }
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+
+        boolean animate = AnimUtils.areAnimationsEnabled(getContext());
+        if (animate && holdSpring != null && holdScaleSpring != null) {
+            holdSpring.getSpring().setStiffness(240f).setDampingRatio(0.78f);
+            holdSpring.animateToFinalPosition(HOLD_SPRING_MAX);
+            holdScaleSpring.getSpring().setStiffness(280f).setDampingRatio(0.58f);
+            holdScaleSpring.animateToFinalPosition(HOLD_SCALE_NORMAL);
+            postDelayed(holdResetAfterCompleteRunnable, HOLD_COMPLETE_RESET_DELAY_MS);
+        } else {
+            holdProgress = 0f;
+            holdScale = 1f;
+            holdCompleted = false;
+            invalidate();
+        }
+
+        if (holdRefreshListener != null) {
+            holdRefreshListener.onHoldRefresh();
+        }
+    }
+
+    private void cancelActiveHold(boolean animateRelease) {
+        if (!holding && !holdCompleted) return;
+        holding = false;
+        holdCompleted = false;
+        removeCallbacks(holdTickRunnable);
+        removeCallbacks(holdCompleteRunnable);
+        removeCallbacks(holdResetAfterCompleteRunnable);
+        if (getParent() != null) {
+            getParent().requestDisallowInterceptTouchEvent(false);
+        }
+        springHoldToIdle(animateRelease && AnimUtils.areAnimationsEnabled(getContext()));
+    }
+
+    private void springHoldToIdle(boolean animate) {
+        if (animate && holdSpring != null && holdScaleSpring != null) {
+            holdSpring.getSpring().setStiffness(220f).setDampingRatio(0.62f);
+            holdSpring.animateToFinalPosition(0f);
+            holdScaleSpring.getSpring().setStiffness(260f).setDampingRatio(0.60f);
+            holdScaleSpring.animateToFinalPosition(HOLD_SCALE_NORMAL);
+        } else {
+            if (holdSpring != null) holdSpring.cancel();
+            if (holdScaleSpring != null) holdScaleSpring.cancel();
+            holdProgressHolder.setValue(0f);
+            holdScaleHolder.setValue(HOLD_SCALE_NORMAL);
+            holdProgress = 0f;
+            holdScale = 1f;
+            invalidate();
+        }
+    }
+
+    public void cancelHold() {
+        cancelActiveHold(false);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (holdRefreshListener == null) {
+            return super.onTouchEvent(event);
+        }
+        int action = event.getActionMasked();
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+                if (!isInsideDonut(event.getX(), event.getY())) {
+                    return false;
+                }
+                holdDownX = event.getX();
+                holdDownY = event.getY();
+                if (getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                startHold();
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (holding) {
+                    float dx = event.getX() - holdDownX;
+                    float dy = event.getY() - holdDownY;
+                    if ((dx * dx + dy * dy) > (touchSlopPx * touchSlopPx * 4f)) {
+                        cancelActiveHold(true);
+                        return false;
+                    }
+                }
+                return holding;
+            case MotionEvent.ACTION_UP:
+                if (holding) {
+                    cancelActiveHold(true);
+                }
+                performClick();
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                cancelActiveHold(true);
+                return true;
+            default:
+                return super.onTouchEvent(event);
+        }
+    }
+
+    @Override
+    public boolean performClick() {
+        return super.performClick();
+    }
+
     public void cancelAnimations() {
         cancelDataAnimators();
+        cancelHold();
         if (popAnimator != null) {
             popAnimator.cancel();
             popAnimator = null;
@@ -323,6 +609,12 @@ public class UsagePieView extends View {
         float cy = h * 0.5f;
         float inset = (strokePx * 0.5f) + popMaxPx + (2f * density);
         float radius = Math.max(1f, Math.min(cx, cy) - inset);
+
+        boolean applyHoldScale = Math.abs(holdScale - 1f) > 0.001f;
+        if (applyHoldScale) {
+            canvas.save();
+            canvas.scale(holdScale, holdScale, cx, cy);
+        }
 
         baseOval.set(cx - radius, cy - radius, cx + radius, cy + radius);
         canvas.drawArc(baseOval, 0f, 360f, false, trackPaint);
@@ -389,6 +681,31 @@ public class UsagePieView extends View {
         if (centerUpdatedText != null && !centerUpdatedText.isEmpty()) {
             float updatedBaseline = nextBaseline + centerUpdatedPaint.getTextSize() + (4f * density);
             canvas.drawText(centerUpdatedText, cx, updatedBaseline, centerUpdatedPaint);
+        }
+
+        float clampedHold = Math.max(0f, Math.min(1f, holdProgress));
+        if (clampedHold > 0.002f) {
+            if (holdGradientDirty || holdGradient == null || holdGradientCx != cx || holdGradientCy != cy) {
+                holdGradient = new SweepGradient(
+                        cx,
+                        cy,
+                        new int[] { currentGradientStartColor, currentGradientEndColor, currentGradientStartColor },
+                        null
+                );
+                holdGradientMatrix.setRotate(-90f, cx, cy);
+                holdGradient.setLocalMatrix(holdGradientMatrix);
+                holdGradientCx = cx;
+                holdGradientCy = cy;
+                holdGradientDirty = false;
+            }
+            holdRingPaint.setShader(holdGradient);
+            holdRingPaint.setAlpha(Math.round(255f * Math.max(0f, Math.min(1f, clampedHold * 5f))));
+            float sweepDeg = clampedHold >= 0.998f ? 359.9f : (clampedHold * 360f);
+            canvas.drawArc(baseOval, -90f, sweepDeg, false, holdRingPaint);
+        }
+
+        if (applyHoldScale) {
+            canvas.restore();
         }
     }
 }

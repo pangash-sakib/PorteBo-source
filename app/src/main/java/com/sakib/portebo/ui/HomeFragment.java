@@ -190,6 +190,9 @@ public class HomeFragment extends Fragment {
         btnAllowUsageAccess = r.findViewById(R.id.btnAllowUsageAccess);
         btnUsageShowAll = r.findViewById(R.id.btnUsageShowAll);
         usagePieView = r.findViewById(R.id.usagePieView);
+        if (usagePieView != null) {
+            usagePieView.setOnHoldRefreshListener(this::forceRefreshUsageFromHold);
+        }
         stopTitle = r.findViewById(R.id.tvStopTestTitle);
         stopSubtitle = r.findViewById(R.id.tvStopTestSubtitle);
         greyTitle = r.findViewById(R.id.tvGreylistTitle);
@@ -762,6 +765,26 @@ public class HomeFragment extends Fragment {
             usageStateContent.setVisibility(target == usageStateContent ? View.VISIBLE : View.GONE);
         }
         setSkeletonAnimating(target == usageStateLoading);
+    }
+
+    private void forceRefreshUsageFromHold() {
+        if (!isAdded() || getView() == null) return;
+        Context ctx = requireContext();
+        if (!UsageAccess.recheck(ctx)) {
+            refreshUsageDashboard(false);
+            return;
+        }
+        final UsageRepository.Period period = currentUsagePeriod;
+        final int gen = ++usageLoadGen;
+        final Context appCtx = ctx.getApplicationContext();
+        pendingUsageSweep = false;
+        WORKER.execute(() -> {
+            UsageRepository.UsageReport fresh = UsageRepository.load(appCtx, period);
+            handler.post(() -> {
+                if (!isAdded() || getView() == null || gen != usageLoadGen) return;
+                renderUsageReport(fresh, true);
+            });
+        });
     }
 
     private void refreshUsageDashboard(boolean forceSweepIfPending) {
@@ -1367,6 +1390,9 @@ public class HomeFragment extends Fragment {
         handler.removeCallbacks(refreshTiersRunnable);
         if (cardHomeChecklist != null) {
             cardHomeChecklist.cancelPendingWork();
+        }
+        if (usagePieView != null) {
+            usagePieView.cancelHold();
         }
         setSkeletonAnimating(false);
         if (routinePrefs != null) {
