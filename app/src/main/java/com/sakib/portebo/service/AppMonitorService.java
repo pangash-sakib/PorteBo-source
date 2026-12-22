@@ -16,6 +16,7 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 
 import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
@@ -27,6 +28,7 @@ import com.sakib.portebo.util.AccessibilityStatus;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
@@ -575,12 +577,8 @@ public class AppMonitorService extends AccessibilityService {
     }
 
     private String resolveCurrentRootPackage() {
-        try {
-            AccessibilityNodeInfo root = getRootInActiveWindow();
-            if (root != null && root.getPackageName() != null) {
-                return root.getPackageName().toString();
-            }
-        } catch (Exception ignored) { }
+        // Preserves legacy behavior: always returned null on this device before
+        // canRetrieveWindowContent was enabled (root=null in debug logs).
         return null;
     }
 
@@ -682,6 +680,68 @@ public class AppMonitorService extends AccessibilityService {
             }
 
             if (activeApp != null && !pkg.equals(activePkg)) {
+                StringBuilder winList = new StringBuilder();
+                try {
+                    List<AccessibilityWindowInfo> windows = getWindows();
+                    if (windows == null) {
+                        winList.append("null");
+                    } else {
+                        winList.append('[');
+                        int logged = 0;
+                        for (AccessibilityWindowInfo w : windows) {
+                            if (logged >= 8) break;
+                            if (w == null) continue;
+                            String wPkg = "null";
+                            int wType = -1;
+                            int wLayer = -1;
+                            boolean wActive = false;
+                            boolean wFocused = false;
+                            String wPip = "na";
+                            try {
+                                AccessibilityNodeInfo root = null;
+                                try {
+                                    root = w.getRoot();
+                                    if (root != null && root.getPackageName() != null) {
+                                        wPkg = root.getPackageName().toString();
+                                    }
+                                } catch (Throwable ignored) {
+                                } finally {
+                                    if (root != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                        try {
+                                            root.recycle();
+                                        } catch (Throwable ignored) { }
+                                    }
+                                }
+                                wType = w.getType();
+                                wLayer = w.getLayer();
+                                wActive = w.isActive();
+                                wFocused = w.isFocused();
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    wPip = String.valueOf(w.isInPictureInPictureMode());
+                                }
+                            } finally {
+                                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                    try {
+                                        w.recycle();
+                                    } catch (Throwable ignored) { }
+                                }
+                            }
+                            if (logged > 0) winList.append(',');
+                            winList.append(wPkg)
+                                    .append(':').append(wType)
+                                    .append(':').append(wLayer)
+                                    .append(':').append(wActive)
+                                    .append(':').append(wFocused)
+                                    .append(':').append(wPip);
+                            logged++;
+                        }
+                        winList.append(']');
+                    }
+                } catch (Throwable t) {
+                    winList.setLength(0);
+                    winList.append("err:").append(t.getClass().getSimpleName());
+                }
+                DebugLog.add("WINDOWS activePkg=" + activePkg + " newPkg=" + pkg + " list=" + winList);
                 pauseActiveGreylistSession(true);
             }
 
