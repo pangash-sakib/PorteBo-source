@@ -42,6 +42,7 @@ public class AppMonitorService extends AccessibilityService {
     private static final long STALE_ACTIVE_EXIT_MS = 300L;
     private static final long REOPEN_GUARD_MS = 600L;
     private static final long CHECKPOINT_INTERVAL_MS = 20_000L;
+    private static final long YES_EXIT_CHECK_DELAY_MS = 1_500L;
 
     private static final String SESSION_PREFS_NAME = "portebo_greylist_session";
     private static final String KEY_SESSION_PKG = "session_pkg";
@@ -74,10 +75,13 @@ public class AppMonitorService extends AccessibilityService {
     private AppItem activeApp;
     private long sessionStartTime;
     private long sessionBaseUsedMs;
+    private String yesExitCheckPkg;
+    private AppItem yesExitCheckItem;
 
     private final Runnable stabilize = this::onStableForeground;
     private final Runnable closingRecheckRunnable = this::onClosingRecheck;
     private final Runnable keepVisibleRecheckRunnable = this::onKeepVisibleRecheck;
+    private final Runnable yesExitCheckRunnable = this::onYesExitCheck;
 
     private final Runnable bubbleTickRunnable = new Runnable() {
         @Override
@@ -347,11 +351,13 @@ public class AppMonitorService extends AccessibilityService {
         handler.removeCallbacks(quotaExpiryRunnable);
         handler.removeCallbacks(checkpointRunnable);
         handler.removeCallbacks(keepVisibleRecheckRunnable);
+        cancelYesExitCheck();
     }
 
     private void onScreenOff() {
         DebugLog.add("SCREEN_OFF -> pausing greylist & stopping all callbacks");
         handler.removeCallbacks(closingRecheckRunnable);
+        cancelYesExitCheck();
         retriedRawPkg = null;
         pauseActiveGreylistSession(true);
         OverlayManager overlays = OverlayManager.getInstance(this);
@@ -480,7 +486,10 @@ public class AppMonitorService extends AccessibilityService {
 
         boolean activeUiMissing = (pkg.equals(activePkg) && !doomscrollPaused && !overlays.isFloatingBubbleVisible())
                 || (doomscrollPaused && pkg.equals(doomscrollPkg) && !overlays.isDoomscrollVisible());
-        boolean sameAsActive = !activeUiMissing && (pkg.equals(activePkg) || pkg.equals(doomscrollPkg));
+        boolean activeCooldownPending = pkg.equals(activePkg) && !doomscrollPaused
+                && PrefsManager.getDoomscrollCooldownRemainingMs(pkg) > 0L;
+        boolean sameAsActive = !activeUiMissing && !activeCooldownPending
+                && (pkg.equals(activePkg) || pkg.equals(doomscrollPkg));
         if (sameAsActive) {
             if (pendingPkg != null && !pkg.equals(pendingPkg) && pkg.equals(rootPkg)) {
                 DebugLog.add("PENDING cleared reason=active prev=" + pendingPkg + " active=" + pkg);
@@ -711,6 +720,47 @@ public class AppMonitorService extends AccessibilityService {
         }
     }
 
+    private void cancelYesExitCheck() {
+        handler.removeCallbacks(yesExitCheckRunnable);
+        yesExitCheckPkg = null;
+        yesExitCheckItem = null;
+    }
+
+    private void markKeepVisible(String logContext) {
+        keepVisible = true;
+        DebugLog.add("WINDOWS decision=KEEP_VISIBLE " + logContext);
+    }
+
+    private void onYesExitCheck() {
+        final String pkg = yesExitCheckPkg;
+        final AppItem capturedItem = yesExitCheckItem;
+        yesExitCheckPkg = null;
+        yesExitCheckItem = null;
+        if (!ready || pkg == null) return;
+        if (!LockdownManager.isLockdownActive(this)) return;
+        if (!screenInteractive || !isScreenOnAndUnlocked()) {
+            screenInteractive = false;
+            onScreenOff();
+            return;
+        }
+        if (activeApp != null || doomscrollPaused) return;
+        AppItem item = AppTierManager.getApp(pkg);
+        if (item == null) item = capturedItem;
+        if (item == null || item.getTier() != AppItem.Tier.GREYLIST) return;
+        WindowProbeResult probe = probeActiveAppWindows(pkg);
+        if (probe.failed || !probe.foundVisible) {
+            DebugLog.add("YES_EXIT_CHECK result=closed pkg=" + pkg + " list=" + probe.list);
+            return;
+        }
+        DebugLog.add("YES_EXIT_CHECK result=still_visible pkg=" + pkg + " list=" + probe.list);
+        startGreylistSession(pkg, item);
+        if (activeApp != null && pkg.equals(activePkg)) {
+            markKeepVisible("activePkg=" + activePkg + " newPkg=yes_exit_check list=" + probe.list);
+            DebugLog.add("BUBBLE state=kept_visible reason=yes_exit_check");
+            bubbleKeptVisibleLogged = true;
+        }
+    }
+
     private boolean isTransient(String p) {
         if (p == null) return true;
         if (p.equals(getPackageName()) || "android".equals(p)) return true;
@@ -858,8 +908,7 @@ public class AppMonitorService extends AccessibilityService {
                         ? cachedNextIsGreylist
                         : (nextItem != null && nextItem.getTier() == AppItem.Tier.GREYLIST);
                 if (!probe.failed && probe.foundVisible && !nextIsGreylist) {
-                    keepVisible = true;
-                    DebugLog.add("WINDOWS decision=KEEP_VISIBLE activePkg=" + activePkg + " newPkg=" + pkg + " list=" + probe.list);
+                    markKeepVisible("activePkg=" + activePkg + " newPkg=" + pkg + " list=" + probe.list);
                 } else {
                     keepVisible = false;
                     bubbleKeptVisibleLogged = false;
@@ -945,12 +994,37 @@ public class AppMonitorService extends AccessibilityService {
                 // 15-second cooldown check after user tapped "Yes": immediately re-show cooldown overlay
                 long cooldownMs = PrefsManager.getDoomscrollCooldownRemainingMs(pkg);
                 if (cooldownMs > 0L) {
+                    long nowMs = SystemClock.elapsedRealtime();
+                    if (activeApp != null && pkg.equals(activePkg) && !doomscrollPaused) {
+                        long elapsedMs = Math.max(0L, nowMs - sessionStartTime);
+                        long quotaTotalMs = activeApp.getQuotaSeconds() * 1000L;
+                        long totalUsedMs = Math.min(quotaTotalMs, sessionBaseUsedMs + elapsedMs);
+                        used = (int) Math.min(item.getQuotaSeconds(), totalUsedMs / 1000L);
+                        activeApp.setUsedSeconds(used);
+                        item.setUsedSeconds(used);
+                        PrefsManager.saveGreylistUsedSeconds(pkg, used);
+                        DebugLog.add("USED commit pkg=" + pkg + " usedSec=" + used + " reason=cooldown_reentry");
+                    }
+                    if (used >= item.getQuotaSeconds()) {
+                        pauseActiveGreylistSession(true);
+                        if (!overlays.isBlockOverlayAttached() && nowMs < reopenGuardUntilMs) {
+                            DebugLog.add("IGNORE reason=reopen_guard_stable package=" + pkg);
+                            return;
+                        }
+                        DebugLog.add("QUOTA already exhausted package=" + pkg + " tier=GREYLIST lockdown=yes");
+                        bubbleKeptVisibleLogged = false;
+                        overlays.hideFloatingBubble("greylist_expired");
+                        overlays.hideDoomscrollOverlay();
+                        overlays.showGreylistExpiredOverlay(pkg, item.getName(), PrefsManager.getGreylistWarning(),
+                                () -> homeAfterOverlay("quota", pkg), this::onBlockOverlayDismissed);
+                        return;
+                    }
                     int cooldownSec = (int) ((cooldownMs + 999L) / 1000L);
                     DebugLog.add("DOOMSCROLL cooldown active (" + cooldownSec + "s) package=" + pkg);
                     activeApp = item;
                     activePkg = pkg;
                     sessionBaseUsedMs = used * 1000L;
-                    sessionStartTime = SystemClock.elapsedRealtime();
+                    sessionStartTime = nowMs;
                     activeDay = PrefsManager.getCurrentDayKey();
                     triggerDoomscrollOverlay(pkg, item, true, cooldownSec);
                     return;
@@ -1110,6 +1184,7 @@ public class AppMonitorService extends AccessibilityService {
         keepVisible = false;
         bubbleKeptVisibleLogged = false;
 
+        AppItem yesItem = (activeApp != null && pkg.equals(activePkg)) ? activeApp : AppTierManager.getApp(pkg);
         if (activeApp != null && pkg.equals(activePkg)) {
             PrefsManager.saveGreylistUsedSeconds(pkg, activeApp.getUsedSeconds());
         }
@@ -1125,6 +1200,12 @@ public class AppMonitorService extends AccessibilityService {
         overlays.hideFloatingBubble("doomscroll_yes");
         DebugLog.add("DOOMSCROLL YES -> closed " + pkg + " with 15s cooldown");
         homeAfterOverlay("doomscroll_yes", pkg);
+        if (yesItem != null && yesItem.getTier() == AppItem.Tier.GREYLIST) {
+            yesExitCheckPkg = pkg;
+            yesExitCheckItem = yesItem;
+            handler.removeCallbacks(yesExitCheckRunnable);
+            handler.postDelayed(yesExitCheckRunnable, YES_EXIT_CHECK_DELAY_MS);
+        }
     }
 
     private void onDoomscrollNo(String pkg) {
@@ -1335,6 +1416,7 @@ public class AppMonitorService extends AccessibilityService {
         if (s == null) return;
         s.handler.post(() -> {
             if (!s.ready) return;
+            s.cancelYesExitCheck();
             if (!LockdownManager.isLockdownActive(s)) {
                 s.pauseActiveGreylistSession(true);
                 s.clearDoomscrollPause("lockdown_ended");
@@ -1355,6 +1437,7 @@ public class AppMonitorService extends AccessibilityService {
         if (!LockdownManager.isLockdownActive(c)) {
             s.handler.post(() -> {
                 if (!LockdownManager.isLockdownActive(s)) {
+                    s.cancelYesExitCheck();
                     s.pauseActiveGreylistSession(true);
                     s.clearDoomscrollPause("lockdown_ended");
                     OverlayManager overlays = OverlayManager.getInstance(s);
@@ -1386,6 +1469,7 @@ public class AppMonitorService extends AccessibilityService {
     public void onInterrupt() {
         DebugLog.add("ACC_SVC onInterrupt elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
+        cancelYesExitCheck();
         pauseActiveGreylistSession(true);
         clearDoomscrollPause("interrupt");
         OverlayManager.getInstance(this).forceHideBlockOverlayImmediate("interrupt");
@@ -1395,6 +1479,7 @@ public class AppMonitorService extends AccessibilityService {
     public boolean onUnbind(Intent intent) {
         DebugLog.add("ACC_SVC onUnbind elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
+        cancelYesExitCheck();
         pauseActiveGreylistSession(true);
         clearDoomscrollPause("unbind");
         OverlayManager.getInstance(this).cleanupImmediate();
@@ -1405,6 +1490,7 @@ public class AppMonitorService extends AccessibilityService {
     public void onDestroy() {
         DebugLog.add("ACC_SVC onDestroy elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
+        cancelYesExitCheck();
         pauseActiveGreylistSession(true);
         clearDoomscrollPause("destroy");
         if (screenReceiverRegistered) {
