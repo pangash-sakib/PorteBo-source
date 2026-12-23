@@ -1245,7 +1245,12 @@ public final class OverlayManager {
     }
 
     public void showFloatingTimerBubble(AppItem app) {
+        showFloatingTimerBubble(app, "show");
+    }
+
+    public void showFloatingTimerBubble(AppItem app, String reason) {
         final int gen = ++bubbleGen;
+        final String safeReason = reason == null ? "show" : reason;
         main.post(() -> {
             if (gen != bubbleGen) return;
             if (bubble != null && (bubble.isAttachedToWindow())) {
@@ -1322,6 +1327,7 @@ public final class OverlayManager {
                 }
                 bubble = v;
                 DebugLog.add("BUBBLE attached package=" + app.getPackageName());
+                DebugLog.add("BUBBLE state=shown reason=" + safeReason);
             } catch (Exception ex) {
                 DebugLog.add("BUBBLE failed exception=" + ex.getClass().getSimpleName() + ": " + ex.getMessage());
             }
@@ -1352,7 +1358,12 @@ public final class OverlayManager {
     }
 
     public void hideFloatingBubble() {
+        hideFloatingBubble("hide");
+    }
+
+    public void hideFloatingBubble(String reason) {
         final int gen = ++bubbleGen;
+        final String safeReason = reason == null ? "hide" : reason;
         main.post(() -> {
             if (gen != bubbleGen) return;
             if (bubble != null) {
@@ -1362,6 +1373,7 @@ public final class OverlayManager {
                 bubble = null;
                 bubbleWm = null;
                 bubbleParams = null;
+                DebugLog.add("BUBBLE state=hidden reason=" + safeReason);
             }
         });
     }
@@ -1516,7 +1528,7 @@ public final class OverlayManager {
                 hideDoomscrollInternal();
             });
         }
-        hideFloatingBubble();
+        hideFloatingBubble("cleanup");
     }
 
     private void closeBlockedApp() {
