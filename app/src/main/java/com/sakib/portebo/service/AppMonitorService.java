@@ -785,7 +785,7 @@ public class AppMonitorService extends AccessibilityService {
                     int used = PrefsManager.getGreylistUsedSeconds(pkg);
                     item.setUsedSeconds(Math.min(item.getQuotaSeconds(), used));
                     if (used >= item.getQuotaSeconds()) {
-                        clearDoomscrollPause();
+                        clearDoomscrollPause("quota_exhausted");
                         pauseActiveGreylistSession(true);
                     } else {
                         activeApp = item;
@@ -804,12 +804,44 @@ public class AppMonitorService extends AccessibilityService {
                 }
             }
 
+            WindowProbeResult cachedProbe = null;
+            AppItem cachedNextItem = null;
+            boolean cachedNextIsGreylist = false;
+            String cachedProbePkg = null;
             if (doomscrollPaused && !pkg.equals(doomscrollPkg)) {
-                clearDoomscrollPause();
+                String targetPkg = doomscrollPkg != null ? doomscrollPkg : activePkg;
+                if (targetPkg != null) {
+                    cachedProbePkg = targetPkg;
+                    cachedProbe = probeActiveAppWindows(targetPkg);
+                    cachedNextItem = AppTierManager.getApp(pkg);
+                    cachedNextIsGreylist = cachedNextItem != null && cachedNextItem.getTier() == AppItem.Tier.GREYLIST;
+                    boolean pendingFocused = !cachedProbe.failed && cachedProbe.foundFocused;
+                    boolean pendingVisible = !cachedProbe.failed && cachedProbe.foundVisible && !cachedNextIsGreylist;
+                    if (pendingFocused || pendingVisible) {
+                        String reason = pendingFocused ? "keep_focused" : "keep_visible";
+                        long cooldownMs = PrefsManager.getDoomscrollCooldownRemainingMs(targetPkg);
+                        int cooldownSec = cooldownMs > 0L ? (int) ((cooldownMs + 999L) / 1000L) : 0;
+                        stablePkg = targetPkg;
+                        DebugLog.add("DOOMSCROLL keep_pending reason=" + reason + " cooldownRemaining=" + cooldownSec);
+                        if (!overlays.isDoomscrollVisible()) {
+                            AppItem doomItem = (activeApp != null && targetPkg.equals(activePkg))
+                                    ? activeApp
+                                    : AppTierManager.getApp(targetPkg);
+                            if (doomItem != null) {
+                                int used = PrefsManager.getGreylistUsedSeconds(targetPkg);
+                                doomItem.setUsedSeconds(Math.min(doomItem.getQuotaSeconds(), used));
+                                triggerDoomscrollOverlay(targetPkg, doomItem, cooldownSec > 0, cooldownSec);
+                            }
+                        }
+                        return;
+                    }
+                }
+                clearDoomscrollPause("window_gone");
             }
 
             if (activeApp != null && !pkg.equals(activePkg)) {
-                WindowProbeResult probe = probeActiveAppWindows(activePkg);
+                boolean reuseProbe = cachedProbe != null && cachedProbePkg != null && cachedProbePkg.equals(activePkg);
+                WindowProbeResult probe = reuseProbe ? cachedProbe : probeActiveAppWindows(activePkg);
                 if (!probe.failed && probe.foundFocused) {
                     keepVisible = false;
                     bubbleKeptVisibleLogged = false;
@@ -821,8 +853,10 @@ public class AppMonitorService extends AccessibilityService {
                     }
                     return;
                 }
-                AppItem nextItem = AppTierManager.getApp(pkg);
-                boolean nextIsGreylist = nextItem != null && nextItem.getTier() == AppItem.Tier.GREYLIST;
+                AppItem nextItem = reuseProbe ? cachedNextItem : AppTierManager.getApp(pkg);
+                boolean nextIsGreylist = reuseProbe
+                        ? cachedNextIsGreylist
+                        : (nextItem != null && nextItem.getTier() == AppItem.Tier.GREYLIST);
                 if (!probe.failed && probe.foundVisible && !nextIsGreylist) {
                     keepVisible = true;
                     DebugLog.add("WINDOWS decision=KEEP_VISIBLE activePkg=" + activePkg + " newPkg=" + pkg + " list=" + probe.list);
@@ -916,6 +950,7 @@ public class AppMonitorService extends AccessibilityService {
                     activeApp = item;
                     activePkg = pkg;
                     sessionBaseUsedMs = used * 1000L;
+                    sessionStartTime = SystemClock.elapsedRealtime();
                     activeDay = PrefsManager.getCurrentDayKey();
                     triggerDoomscrollOverlay(pkg, item, true, cooldownSec);
                     return;
@@ -1099,7 +1134,10 @@ public class AppMonitorService extends AccessibilityService {
 
         AppItem item = (activeApp != null && pkg.equals(activePkg)) ? activeApp : AppTierManager.getApp(pkg);
         if (item == null) {
-            clearDoomscrollPause();
+            clearDoomscrollPause("doomscroll_no_null_item");
+            if (activeApp != null) {
+                pauseActiveGreylistSession(true);
+            }
             return;
         }
 
@@ -1120,6 +1158,13 @@ public class AppMonitorService extends AccessibilityService {
     }
 
     private void clearDoomscrollPause() {
+        clearDoomscrollPause("unknown");
+    }
+
+    private void clearDoomscrollPause(String reason) {
+        if (activeApp != null) {
+            DebugLog.add("DOOMSCROLL cleared_with_active_session pkg=" + activePkg + " reason=" + reason);
+        }
         doomscrollPaused = false;
         doomscrollPkg = null;
         OverlayManager.getInstance(this).hideDoomscrollOverlay();
@@ -1292,7 +1337,7 @@ public class AppMonitorService extends AccessibilityService {
             if (!s.ready) return;
             if (!LockdownManager.isLockdownActive(s)) {
                 s.pauseActiveGreylistSession(true);
-                s.clearDoomscrollPause();
+                s.clearDoomscrollPause("lockdown_ended");
                 OverlayManager overlays = OverlayManager.getInstance(s);
                 overlays.forceHideBlockOverlay("lockdown_ended");
                 overlays.hideDoomscrollOverlay();
@@ -1311,7 +1356,7 @@ public class AppMonitorService extends AccessibilityService {
             s.handler.post(() -> {
                 if (!LockdownManager.isLockdownActive(s)) {
                     s.pauseActiveGreylistSession(true);
-                    s.clearDoomscrollPause();
+                    s.clearDoomscrollPause("lockdown_ended");
                     OverlayManager overlays = OverlayManager.getInstance(s);
                     overlays.forceHideBlockOverlay("lockdown_ended");
                     overlays.hideDoomscrollOverlay();
@@ -1342,7 +1387,7 @@ public class AppMonitorService extends AccessibilityService {
         DebugLog.add("ACC_SVC onInterrupt elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
         pauseActiveGreylistSession(true);
-        clearDoomscrollPause();
+        clearDoomscrollPause("interrupt");
         OverlayManager.getInstance(this).forceHideBlockOverlayImmediate("interrupt");
     }
 
@@ -1351,7 +1396,7 @@ public class AppMonitorService extends AccessibilityService {
         DebugLog.add("ACC_SVC onUnbind elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
         pauseActiveGreylistSession(true);
-        clearDoomscrollPause();
+        clearDoomscrollPause("unbind");
         OverlayManager.getInstance(this).cleanupImmediate();
         return super.onUnbind(intent);
     }
@@ -1361,7 +1406,7 @@ public class AppMonitorService extends AccessibilityService {
         DebugLog.add("ACC_SVC onDestroy elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
         pauseActiveGreylistSession(true);
-        clearDoomscrollPause();
+        clearDoomscrollPause("destroy");
         if (screenReceiverRegistered) {
             try {
                 unregisterReceiver(screenReceiver);
