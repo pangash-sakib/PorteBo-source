@@ -69,12 +69,14 @@ public class AppMonitorService extends AccessibilityService {
     private volatile boolean screenInteractive = true;
     private boolean screenReceiverRegistered;
     private boolean doomscrollPaused;
+    private boolean keepVisible;
     private AppItem activeApp;
     private long sessionStartTime;
     private long sessionBaseUsedMs;
 
     private final Runnable stabilize = this::onStableForeground;
     private final Runnable closingRecheckRunnable = this::onClosingRecheck;
+    private final Runnable keepVisibleRecheckRunnable = this::onKeepVisibleRecheck;
 
     private final Runnable bubbleTickRunnable = new Runnable() {
         @Override
@@ -343,6 +345,7 @@ public class AppMonitorService extends AccessibilityService {
         handler.removeCallbacks(doomscrollCheckRunnable);
         handler.removeCallbacks(quotaExpiryRunnable);
         handler.removeCallbacks(checkpointRunnable);
+        handler.removeCallbacks(keepVisibleRecheckRunnable);
     }
 
     private void onScreenOff() {
@@ -398,6 +401,16 @@ public class AppMonitorService extends AccessibilityService {
         String rootPkg = resolveCurrentRootPackage();
         String pkg = (eventPkg != null && !eventPkg.isEmpty()) ? eventPkg : rootPkg;
         if (pkg == null || pkg.isEmpty()) {
+            if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+                    && keepVisible
+                    && activeApp != null
+                    && activePkg != null
+                    && !doomscrollPaused) {
+                handler.removeCallbacks(keepVisibleRecheckRunnable);
+                handler.postDelayed(keepVisibleRecheckRunnable, 250L);
+                DebugLog.add("WINDOWS recheck_scheduled activePkg=" + activePkg + " delay=250ms");
+                return;
+            }
             DebugLog.add("IGNORE reason=empty_pkg type=" + AccessibilityEvent.eventTypeToString(type) + " root=" + rootPkg);
             return;
         }
@@ -582,6 +595,116 @@ public class AppMonitorService extends AccessibilityService {
         return null;
     }
 
+    private static final class WindowProbeResult {
+        final boolean failed;
+        final boolean foundVisible;
+        final boolean foundFocused;
+        final String list;
+
+        WindowProbeResult(boolean failed, boolean foundVisible, boolean foundFocused, String list) {
+            this.failed = failed;
+            this.foundVisible = foundVisible;
+            this.foundFocused = foundFocused;
+            this.list = list;
+        }
+    }
+
+    private WindowProbeResult probeActiveAppWindows(String targetPkg) {
+        StringBuilder winList = new StringBuilder();
+        boolean foundVisible = false;
+        boolean foundFocused = false;
+        try {
+            List<AccessibilityWindowInfo> windows = getWindows();
+            if (windows == null) {
+                return new WindowProbeResult(true, false, false, "null");
+            }
+            winList.append('[');
+            int logged = 0;
+            for (AccessibilityWindowInfo w : windows) {
+                if (w == null) continue;
+                String wPkg = "null";
+                int wType = -1;
+                int wLayer = -1;
+                boolean wActive = false;
+                boolean wFocused = false;
+                String wPip = "na";
+                try {
+                    AccessibilityNodeInfo root = null;
+                    try {
+                        root = w.getRoot();
+                        if (root != null && root.getPackageName() != null) {
+                            wPkg = root.getPackageName().toString();
+                        }
+                    } catch (Throwable ignored) {
+                    } finally {
+                        if (root != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                            try {
+                                root.recycle();
+                            } catch (Throwable ignored) { }
+                        }
+                    }
+                    wType = w.getType();
+                    wLayer = w.getLayer();
+                    wActive = w.isActive();
+                    wFocused = w.isFocused();
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        wPip = String.valueOf(w.isInPictureInPictureMode());
+                    }
+                } finally {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        try {
+                            w.recycle();
+                        } catch (Throwable ignored) { }
+                    }
+                }
+                if (logged < 8) {
+                    if (logged > 0) winList.append(',');
+                    winList.append(wPkg)
+                            .append(':').append(wType)
+                            .append(':').append(wLayer)
+                            .append(':').append(wActive)
+                            .append(':').append(wFocused)
+                            .append(':').append(wPip);
+                    logged++;
+                }
+                if (wType == AccessibilityWindowInfo.TYPE_APPLICATION
+                        && targetPkg != null
+                        && targetPkg.equals(wPkg)) {
+                    foundVisible = true;
+                    if (wActive || wFocused) {
+                        foundFocused = true;
+                    }
+                }
+            }
+            winList.append(']');
+            return new WindowProbeResult(false, foundVisible, foundFocused, winList.toString());
+        } catch (Throwable t) {
+            return new WindowProbeResult(true, false, false, "err:" + t.getClass().getSimpleName());
+        }
+    }
+
+    private void onKeepVisibleRecheck() {
+        if (!ready || !keepVisible || activeApp == null || activePkg == null || doomscrollPaused) return;
+        if (!screenInteractive || !isScreenOnAndUnlocked()) {
+            screenInteractive = false;
+            onScreenOff();
+            return;
+        }
+        WindowProbeResult probe = probeActiveAppWindows(activePkg);
+        if (probe.failed) {
+            DebugLog.add("WINDOWS recheck decision=PAUSE activePkg=" + activePkg + " list=" + probe.list);
+            pauseActiveGreylistSession(true);
+        } else if (probe.foundFocused) {
+            keepVisible = false;
+            DebugLog.add("WINDOWS recheck decision=KEEP_FOCUSED activePkg=" + activePkg + " list=" + probe.list);
+        } else if (probe.foundVisible) {
+            DebugLog.add("WINDOWS recheck decision=KEEP_VISIBLE activePkg=" + activePkg + " list=" + probe.list);
+        } else {
+            DebugLog.add("WINDOWS recheck decision=PAUSE activePkg=" + activePkg + " list=" + probe.list);
+            pauseActiveGreylistSession(true);
+        }
+    }
+
     private boolean isTransient(String p) {
         if (p == null) return true;
         if (p.equals(getPackageName()) || "android".equals(p)) return true;
@@ -680,69 +803,25 @@ public class AppMonitorService extends AccessibilityService {
             }
 
             if (activeApp != null && !pkg.equals(activePkg)) {
-                StringBuilder winList = new StringBuilder();
-                try {
-                    List<AccessibilityWindowInfo> windows = getWindows();
-                    if (windows == null) {
-                        winList.append("null");
-                    } else {
-                        winList.append('[');
-                        int logged = 0;
-                        for (AccessibilityWindowInfo w : windows) {
-                            if (logged >= 8) break;
-                            if (w == null) continue;
-                            String wPkg = "null";
-                            int wType = -1;
-                            int wLayer = -1;
-                            boolean wActive = false;
-                            boolean wFocused = false;
-                            String wPip = "na";
-                            try {
-                                AccessibilityNodeInfo root = null;
-                                try {
-                                    root = w.getRoot();
-                                    if (root != null && root.getPackageName() != null) {
-                                        wPkg = root.getPackageName().toString();
-                                    }
-                                } catch (Throwable ignored) {
-                                } finally {
-                                    if (root != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                        try {
-                                            root.recycle();
-                                        } catch (Throwable ignored) { }
-                                    }
-                                }
-                                wType = w.getType();
-                                wLayer = w.getLayer();
-                                wActive = w.isActive();
-                                wFocused = w.isFocused();
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                    wPip = String.valueOf(w.isInPictureInPictureMode());
-                                }
-                            } finally {
-                                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                    try {
-                                        w.recycle();
-                                    } catch (Throwable ignored) { }
-                                }
-                            }
-                            if (logged > 0) winList.append(',');
-                            winList.append(wPkg)
-                                    .append(':').append(wType)
-                                    .append(':').append(wLayer)
-                                    .append(':').append(wActive)
-                                    .append(':').append(wFocused)
-                                    .append(':').append(wPip);
-                            logged++;
-                        }
-                        winList.append(']');
-                    }
-                } catch (Throwable t) {
-                    winList.setLength(0);
-                    winList.append("err:").append(t.getClass().getSimpleName());
+                WindowProbeResult probe = probeActiveAppWindows(activePkg);
+                if (!probe.failed && probe.foundFocused) {
+                    keepVisible = false;
+                    handler.removeCallbacks(keepVisibleRecheckRunnable);
+                    stablePkg = activePkg;
+                    DebugLog.add("WINDOWS decision=KEEP_FOCUSED activePkg=" + activePkg + " newPkg=" + pkg + " list=" + probe.list);
+                    return;
                 }
-                DebugLog.add("WINDOWS activePkg=" + activePkg + " newPkg=" + pkg + " list=" + winList);
-                pauseActiveGreylistSession(true);
+                AppItem nextItem = AppTierManager.getApp(pkg);
+                boolean nextIsGreylist = nextItem != null && nextItem.getTier() == AppItem.Tier.GREYLIST;
+                if (!probe.failed && probe.foundVisible && !nextIsGreylist) {
+                    keepVisible = true;
+                    DebugLog.add("WINDOWS decision=KEEP_VISIBLE activePkg=" + activePkg + " newPkg=" + pkg + " list=" + probe.list);
+                } else {
+                    keepVisible = false;
+                    handler.removeCallbacks(keepVisibleRecheckRunnable);
+                    DebugLog.add("WINDOWS decision=PAUSE activePkg=" + activePkg + " newPkg=" + pkg + " list=" + probe.list);
+                    pauseActiveGreylistSession(true);
+                }
             }
 
             PrefsManager.syncClockAndGetTrustedNow(this);
@@ -814,6 +893,8 @@ public class AppMonitorService extends AccessibilityService {
                 }
 
                 if (pkg.equals(activePkg) && activeApp != null && !doomscrollPaused) {
+                    keepVisible = false;
+                    handler.removeCallbacks(keepVisibleRecheckRunnable);
                     if (!overlays.isFloatingBubbleVisible()) {
                         overlays.showFloatingTimerBubble(item);
                     }
@@ -873,6 +954,7 @@ public class AppMonitorService extends AccessibilityService {
         lastActivePkgEventMs = now;
         doomscrollPaused = false;
         doomscrollPkg = null;
+        keepVisible = false;
 
         persistSessionStart(pkg, activeDay, now);
 
@@ -907,6 +989,7 @@ public class AppMonitorService extends AccessibilityService {
         activeDay = null;
         doomscrollPaused = false;
         doomscrollPkg = null;
+        keepVisible = false;
 
         OverlayManager overlays = OverlayManager.getInstance(this);
         overlays.hideFloatingBubble();
@@ -920,6 +1003,7 @@ public class AppMonitorService extends AccessibilityService {
         clearPersistedSession();
         doomscrollPaused = true;
         doomscrollPkg = pkg;
+        keepVisible = false;
 
         int maxNo = getMaxNoSkips(item.getQuotaSeconds());
         int usedNo = PrefsManager.getGreylistNoUsed(pkg);
@@ -946,6 +1030,7 @@ public class AppMonitorService extends AccessibilityService {
         nextCheckRemainingMsMap.remove(pkg);
         doomscrollPaused = false;
         doomscrollPkg = null;
+        keepVisible = false;
 
         if (activeApp != null && pkg.equals(activePkg)) {
             PrefsManager.saveGreylistUsedSeconds(pkg, activeApp.getUsedSeconds());
@@ -1062,6 +1147,7 @@ public class AppMonitorService extends AccessibilityService {
 
     private void pauseActiveGreylistSession(boolean hideBubble) {
         stopAllCallbacks();
+        keepVisible = false;
 
         if (activeApp != null && activePkg != null) {
             if (!doomscrollPaused) {
