@@ -786,4 +786,31 @@
     <string name="info_usage_body">তথ্য রিফ্রেশ করতে রিংটি প্রায় ১.৫ সেকেন্ড চেপে ধরো।\n\nসময় কীভাবে গোনা হবে বেছে নাও:</string>
     <string name="usage_mode_calendar">রাত ১২টা থেকে</string>
     <string name="usage_mode_rolling">শেষ ২৪ ঘণ্টা</string>
+    <!-- FIX47 Stage 1 -->
+    <string name="tier_sort_more_desc">সাজানোর অপশন</string>
+    <string name="tier_sort_title">সাজাও</string>
+    <string name="tier_sort_group_name">নাম</string>
+    <string name="tier_sort_group_usage">ব্যবহার</string>
+    <string name="tier_sort_group_last_used">শেষ ব্যবহার</string>
+    <string name="tier_sort_group_size">আকার</string>
+    <string name="tier_sort_name_asc">A থেকে Z</string>
+    <string name="tier_sort_name_desc">Z থেকে A</string>
+    <string name="tier_sort_usage_desc">বেশি ব্যবহৃত</string>
+    <string name="tier_sort_usage_asc">কম ব্যবহৃত</string>
+    <string name="tier_sort_last_used_desc">সম্প্রতি ব্যবহৃত</string>
+    <string name="tier_sort_last_used_asc">অনেক আগে</string>
+    <string name="tier_sort_size_desc">সবচেয়ে বড়</string>
+    <string name="tier_sort_size_asc">সবচেয়ে ছোট</string>
+    <string name="tier_sort_needs_usage">Usage access দরকার</string>
+    <string name="tier_sort_allow">অনুমতি</string>
+    <string name="tier_meta_usage_30d">৩০ দিনে %1$s</string>
+    <string name="tier_meta_usage_none">৩০ দিনে কোনো ব্যবহার নেই</string>
+    <string name="tier_meta_last_used_now">এইমাত্র ব্যবহৃত</string>
+    <string name="tier_meta_last_used_min">%1$s মি আগে ব্যবহৃত</string>
+    <string name="tier_meta_last_used_hr">%1$s ঘণ্টা আগে ব্যবহৃত</string>
+    <string name="tier_meta_last_used_day">%1$s দিন আগে ব্যবহৃত</string>
+    <string name="tier_meta_last_used_days">%1$s দিন আগে ব্যবহৃত</string>
+    <string name="tier_meta_last_used_none">সম্প্রতি ব্যবহৃত হয়নি</string>
+    <string name="tier_meta_size_approx">প্রায় %1$s</string>
+    <string name="tier_meta_size_unknown">আকার পাওয়া যায়নি</string>
 </resources>

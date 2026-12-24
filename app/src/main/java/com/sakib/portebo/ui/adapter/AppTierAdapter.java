@@ -16,7 +16,9 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
+import com.sakib.portebo.ui.AppTierSortPopover;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
@@ -39,17 +41,25 @@ import java.util.Map;
 
 public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> {
     private static final String PAYLOAD_ACCESS = "ACCESS";
+    private static final String PAYLOAD_META = "META";
 
     public interface TierChangeListener {
         void onChanged(AppItem.Tier oldTier, AppItem.Tier newTier);
     }
 
+    public interface OnListChangedListener {
+        void onListChanged(@NonNull List<AppItem> shownItems);
+    }
+
     private final Context c;
     private final List<AppItem> all = new ArrayList<>();
     private final List<AppItem> shown = new ArrayList<>();
+    private final Map<String, String> subtitleByPkg = new HashMap<>();
     private final Map<String, Long> stableIds = new HashMap<>();
     private long nextStableId = 1L;
     private final TierChangeListener changed;
+    private OnListChangedListener listChanged;
+    private AppTierSortPopover.SortMode sortMode = AppTierSortPopover.SortMode.NAME_ASC;
     private String query = "";
     private AppItem.Tier tierFilter;
     private boolean editingEnabled = true;
@@ -78,6 +88,61 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         return id;
     }
 
+    public void setOnListChangedListener(OnListChangedListener listener) {
+        this.listChanged = listener;
+    }
+
+    public List<AppItem> getShownSnapshot() {
+        return new ArrayList<>(shown);
+    }
+
+    public Map<String, String> getSubtitlesSnapshot() {
+        return new HashMap<>(subtitleByPkg);
+    }
+
+    public static DiffUtil.DiffResult calculateDiff(
+            List<AppItem> oldItems,
+            Map<String, String> oldSubtitles,
+            List<AppItem> newItems,
+            Map<String, String> newSubtitles
+    ) {
+        return DiffUtil.calculateDiff(new AppDiffCallback(oldItems, oldSubtitles, newItems, newSubtitles), true);
+    }
+
+    public void applySortedResult(
+            List<AppItem> fullList,
+            List<AppItem> filteredList,
+            Map<String, String> nextSubtitles,
+            AppTierSortPopover.SortMode mode,
+            String q,
+            AppItem.Tier filter,
+            List<AppItem> diffBaseItems,
+            Map<String, String> diffBaseSubtitles,
+            DiffUtil.DiffResult precomputedDiff
+    ) {
+        if (sortMode != mode || lastAnimatedPosition >= 0) {
+            staggerActive = false;
+        }
+        all.clear();
+        all.addAll(fullList);
+        sortMode = mode;
+        query = q == null ? "" : q;
+        tierFilter = filter;
+
+        DiffUtil.DiffResult diff = precomputedDiff;
+        if (diff == null || !sameSnapshot(shown, diffBaseItems, subtitleByPkg, diffBaseSubtitles)) {
+            diff = calculateDiff(shown, subtitleByPkg, filteredList, nextSubtitles);
+        }
+        subtitleByPkg.clear();
+        if (nextSubtitles != null) {
+            subtitleByPkg.putAll(nextSubtitles);
+        }
+        shown.clear();
+        shown.addAll(filteredList);
+        diff.dispatchUpdatesTo(this);
+        notifyListChanged();
+    }
+
     public void updateData(List<AppItem> a) {
         all.clear();
         all.addAll(a);
@@ -89,28 +154,117 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         all.addAll(fullList);
         query = q == null ? "" : q;
         tierFilter = filter;
-        if (sameAppList(shown, filteredList)) {
-            return;
-        }
+        DiffUtil.DiffResult diff = calculateDiff(shown, subtitleByPkg, filteredList, subtitleByPkg);
         shown.clear();
         shown.addAll(filteredList);
-        notifyDataSetChanged();
+        diff.dispatchUpdatesTo(this);
+        notifyListChanged();
     }
 
-    private static boolean sameAppList(List<AppItem> a, List<AppItem> b) {
-        if (a.size() != b.size()) return false;
-        for (int i = 0; i < a.size(); i++) {
-            AppItem x = a.get(i);
-            AppItem y = b.get(i);
+    private static boolean sameSnapshot(
+            List<AppItem> curItems,
+            List<AppItem> baseItems,
+            Map<String, String> curSubs,
+            Map<String, String> baseSubs
+    ) {
+        if (baseItems == null || curItems.size() != baseItems.size()) return false;
+        for (int i = 0; i < curItems.size(); i++) {
+            AppItem x = curItems.get(i);
+            AppItem y = baseItems.get(i);
             if (!x.getPackageName().equals(y.getPackageName())
                     || !String.valueOf(x.getName()).equals(String.valueOf(y.getName()))
                     || x.getTier() != y.getTier()
                     || x.getQuotaSeconds() != y.getQuotaSeconds()
-                    || x.isMuted() != y.isMuted()) {
+                    || x.isMuted() != y.isMuted()
+                    || x.isProtected() != y.isProtected()) {
+                return false;
+            }
+            String s1 = curSubs != null ? curSubs.get(x.getPackageName()) : null;
+            String s2 = baseSubs != null ? baseSubs.get(y.getPackageName()) : null;
+            if (!String.valueOf(s1).equals(String.valueOf(s2))) {
                 return false;
             }
         }
         return true;
+    }
+
+    private void notifyListChanged() {
+        if (listChanged != null) {
+            listChanged.onListChanged(shown);
+        }
+    }
+
+    private String resolveSubtitle(AppItem a) {
+        if (sortMode.isNameSort()) {
+            return a.getRole(c);
+        }
+        String meta = subtitleByPkg.get(a.getPackageName());
+        return meta != null ? meta : "";
+    }
+
+    private static final class AppDiffCallback extends DiffUtil.Callback {
+        private final List<AppItem> oldItems;
+        private final Map<String, String> oldSubs;
+        private final List<AppItem> newItems;
+        private final Map<String, String> newSubs;
+
+        AppDiffCallback(
+                List<AppItem> oldItems,
+                Map<String, String> oldSubs,
+                List<AppItem> newItems,
+                Map<String, String> newSubs
+        ) {
+            this.oldItems = oldItems;
+            this.oldSubs = oldSubs;
+            this.newItems = newItems;
+            this.newSubs = newSubs;
+        }
+
+        @Override
+        public int getOldListSize() {
+            return oldItems.size();
+        }
+
+        @Override
+        public int getNewListSize() {
+            return newItems.size();
+        }
+
+        @Override
+        public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
+            return oldItems.get(oldItemPosition).getPackageName()
+                    .equals(newItems.get(newItemPosition).getPackageName());
+        }
+
+        @Override
+        public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
+            AppItem x = oldItems.get(oldItemPosition);
+            AppItem y = newItems.get(newItemPosition);
+            String pkg = x.getPackageName();
+            String s1 = oldSubs != null ? oldSubs.get(pkg) : null;
+            String s2 = newSubs != null ? newSubs.get(pkg) : null;
+            return String.valueOf(x.getName()).equals(String.valueOf(y.getName()))
+                    && x.getTier() == y.getTier()
+                    && x.getQuotaSeconds() == y.getQuotaSeconds()
+                    && x.isMuted() == y.isMuted()
+                    && x.isProtected() == y.isProtected()
+                    && String.valueOf(s1).equals(String.valueOf(s2));
+        }
+
+        @Override
+        public Object getChangePayload(int oldItemPosition, int newItemPosition) {
+            AppItem x = oldItems.get(oldItemPosition);
+            AppItem y = newItems.get(newItemPosition);
+            boolean coreSame = String.valueOf(x.getName()).equals(String.valueOf(y.getName()))
+                    && x.getTier() == y.getTier()
+                    && x.getQuotaSeconds() == y.getQuotaSeconds()
+                    && x.isMuted() == y.isMuted()
+                    && x.isProtected() == y.isProtected();
+            if (coreSame) {
+                return PAYLOAD_META;
+            }
+            return null;
+        }
     }
 
     public void filter(String q) {
@@ -131,11 +285,16 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
 
     public void removeItemOutsideFilter(AppItem.Tier filter) {
         if (filter == null) return;
+        boolean removed = false;
         for (int i = shown.size() - 1; i >= 0; i--) {
             if (shown.get(i).getTier() != filter) {
                 shown.remove(i);
                 notifyItemRemoved(i);
+                removed = true;
             }
+        }
+        if (removed) {
+            notifyListChanged();
         }
     }
 
@@ -161,12 +320,11 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             boolean matchesTier = tierFilter == null || a.getTier() == tierFilter;
             if (matchesText && matchesTier) nextShown.add(a);
         }
-        if (sameAppList(shown, nextShown)) {
-            return;
-        }
+        DiffUtil.DiffResult diff = calculateDiff(shown, subtitleByPkg, nextShown, subtitleByPkg);
         shown.clear();
         shown.addAll(nextShown);
-        notifyDataSetChanged();
+        diff.dispatchUpdatesTo(this);
+        notifyListChanged();
     }
 
     @NonNull
@@ -179,12 +337,22 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
 
     @Override
     public void onBindViewHolder(@NonNull Holder h, int pos, @NonNull List<Object> payloads) {
-        if (!payloads.isEmpty() && payloads.contains(PAYLOAD_ACCESS)) {
+        if (!payloads.isEmpty()) {
             AppItem a = shown.get(pos);
-            if (!a.isProtected()) {
-                applyEditState(h);
+            boolean handled = false;
+            if (payloads.contains(PAYLOAD_ACCESS)) {
+                if (!a.isProtected()) {
+                    applyEditState(h);
+                }
+                handled = true;
             }
-            return;
+            if (payloads.contains(PAYLOAD_META)) {
+                h.role.setText(resolveSubtitle(a));
+                handled = true;
+            }
+            if (handled) {
+                return;
+            }
         }
         onBindViewHolder(h, pos);
     }
@@ -226,7 +394,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             h.itemView.setTranslationY(0f);
         }
         h.name.setText(a.getName());
-        h.role.setText(a.getRole(c));
+        h.role.setText(resolveSubtitle(a));
         IconCache.load(c, a.getPackageName(), h.icon);
 
         String accentKey = ThemePaletteManager.isGradientMode(c)

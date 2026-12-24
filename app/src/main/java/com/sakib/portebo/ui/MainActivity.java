@@ -30,6 +30,7 @@ import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -75,6 +76,7 @@ public class MainActivity extends PaletteActivity {
     private FrameLayout bell;
     private TextView badge;
     private ImageView bellIcon;
+    private ImageButton moreBtn;
     private View fragmentContainerView;
     private View navItemsView;
     private GuardianAccessController guardianAccess;
@@ -365,6 +367,7 @@ public class MainActivity extends PaletteActivity {
         bell = findViewById(R.id.btnNotificationBell);
         badge = findViewById(R.id.tvBellBadge);
         bellIcon = findViewById(R.id.ivBellIcon);
+        moreBtn = findViewById(R.id.btnAppTiersMore);
 
         if (floatingNavContainer != null) {
             floatingNavContainer.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
@@ -1185,6 +1188,15 @@ public class MainActivity extends PaletteActivity {
                 }
             }
         });
+        if (moreBtn != null) {
+            AnimUtils.attachPress(moreBtn);
+            moreBtn.setOnClickListener(view -> {
+                Fragment tiers = getSupportFragmentManager().findFragmentByTag(tag(1));
+                if (tiers instanceof AppTiersFragment) {
+                    ((AppTiersFragment) tiers).showSortMenu(moreBtn);
+                }
+            });
+        }
     }
 
     private Fragment create(int index) {
@@ -1237,6 +1249,7 @@ public class MainActivity extends PaletteActivity {
 
     private void showTab(int index, boolean animate) {
         InfoPopover.dismiss();
+        AppTierSortPopover.dismissImmediate();
         final int previousTab = currentTab;
         boolean forward = index >= previousTab;
         boolean shouldAnimate = animate && AnimUtils.areAnimationsEnabled(this);
@@ -1279,6 +1292,7 @@ public class MainActivity extends PaletteActivity {
         }
         updateNavColors(index);
         updateBellVisibility(index == 0, shouldAnimate);
+        updateMoreVisibility(index == 1, shouldAnimate);
         moveNavIndicator(index, shouldAnimate);
         animateTabViews(manager, index, previousTab, forward, shouldAnimate);
         if (index == 0) {
@@ -1510,6 +1524,51 @@ public class MainActivity extends PaletteActivity {
         }
     }
 
+    private void updateMoreVisibility(boolean visible, boolean animate) {
+        if (moreBtn == null) return;
+        moreBtn.animate().cancel();
+        moreBtn.setEnabled(visible);
+        boolean shouldAnimate = animate && AnimUtils.areAnimationsEnabled(this);
+        if (visible) {
+            if (moreBtn.getVisibility() == View.VISIBLE && moreBtn.getAlpha() >= 1f) {
+                return;
+            }
+            if (!shouldAnimate) {
+                moreBtn.setAlpha(1f);
+                moreBtn.setVisibility(View.VISIBLE);
+                return;
+            }
+            if (moreBtn.getVisibility() != View.VISIBLE) {
+                moreBtn.setAlpha(0f);
+                moreBtn.setVisibility(View.VISIBLE);
+            }
+            moreBtn.animate()
+                    .alpha(1f)
+                    .setDuration(120L)
+                    .withEndAction(null)
+                    .start();
+        } else {
+            if (moreBtn.getVisibility() == View.GONE) {
+                moreBtn.setAlpha(0f);
+                return;
+            }
+            if (!shouldAnimate) {
+                moreBtn.setAlpha(0f);
+                moreBtn.setVisibility(View.GONE);
+                return;
+            }
+            moreBtn.animate()
+                    .alpha(0f)
+                    .setDuration(120L)
+                    .withEndAction(() -> {
+                        if (!isFinishing() && !isDestroyed() && currentTab != 1 && moreBtn != null) {
+                            moreBtn.setVisibility(View.GONE);
+                        }
+                    })
+                    .start();
+        }
+    }
+
     private void updateBell() {
         if (badge == null) return;
         int count = MessageManager.getUnreadCount(this);
@@ -1574,6 +1633,7 @@ public class MainActivity extends PaletteActivity {
             accWatcher.cancel();
         }
         InfoPopover.dismiss();
+        AppTierSortPopover.dismissImmediate();
         homeBellSwungThisShow = false;
         flushTabExitAnimations();
         super.onPause();
@@ -1583,6 +1643,7 @@ public class MainActivity extends PaletteActivity {
     protected void onStop() {
         privacyGateLaunched = false;
         InfoPopover.dismiss();
+        AppTierSortPopover.dismissImmediate();
         super.onStop();
         if (ParentControlManager.isEnabled(this)) {
             ParentControlManager.lock();
@@ -1639,12 +1700,16 @@ public class MainActivity extends PaletteActivity {
             bellIcon.clearAnimation();
             bellIcon.animate().cancel();
         }
+        if (moreBtn != null) {
+            moreBtn.animate().cancel();
+        }
         captureInProgress = false;
         if (!recreatingForTheme) {
             sPendingCaptureToken++;
             clearPendingRecreateBitmap();
         }
         InfoPopover.dismiss();
+        AppTierSortPopover.dismissImmediate();
         cleanupActiveOverlay();
         badgeHandler.removeCallbacks(badgeRefresh);
         guardianHandler.removeCallbacks(guardianExpiry);

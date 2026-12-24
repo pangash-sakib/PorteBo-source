@@ -95,6 +95,18 @@
                     android:textStyle="bold"
                     android:visibility="gone" />
             </FrameLayout>
+
+            <ImageButton
+                android:id="@+id/btnAppTiersMore"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/tier_sort_more_desc"
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_more_vert"
+                android:visibility="gone"
+                app:tint="@color/text_primary" />
         </FrameLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 

@@ -694,4 +694,19 @@ public final class PrefsManager {
         String normalized = USAGE_MODE_CALENDAR.equals(mode) ? USAGE_MODE_CALENDAR : USAGE_MODE_ROLLING;
         prefs.edit().putString(KEY_USAGE_MODE, normalized).apply();
     }
+
+    public static final String KEY_APP_TIERS_SORT = "app_tiers_sort";
+
+    public static String getAppTiersSort(Context context) {
+        init(context);
+        if (prefs == null) return "NAME_ASC";
+        return prefs.getString(KEY_APP_TIERS_SORT, "NAME_ASC");
+    }
+
+    public static void setAppTiersSort(Context context, String sortKey) {
+        init(context);
+        if (prefs == null) return;
+        String safe = (sortKey == null || sortKey.isEmpty()) ? "NAME_ASC" : sortKey;
+        prefs.edit().putString(KEY_APP_TIERS_SORT, safe).apply();
+    }
 }

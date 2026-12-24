@@ -787,4 +787,31 @@
     <string name="info_usage_body">Press and hold the ring for about 1.5 seconds to refresh usage data.\n\nChoose how periods are counted:</string>
     <string name="usage_mode_calendar">From 12 am</string>
     <string name="usage_mode_rolling">Last 24 hours</string>
+    <!-- FIX47 Stage 1 -->
+    <string name="tier_sort_more_desc">Sort options</string>
+    <string name="tier_sort_title">Sort by</string>
+    <string name="tier_sort_group_name">Name</string>
+    <string name="tier_sort_group_usage">Usage</string>
+    <string name="tier_sort_group_last_used">Last used</string>
+    <string name="tier_sort_group_size">Size</string>
+    <string name="tier_sort_name_asc">A to Z</string>
+    <string name="tier_sort_name_desc">Z to A</string>
+    <string name="tier_sort_usage_desc">Most used</string>
+    <string name="tier_sort_usage_asc">Least used</string>
+    <string name="tier_sort_last_used_desc">Most recent</string>
+    <string name="tier_sort_last_used_asc">Longest ago</string>
+    <string name="tier_sort_size_desc">Largest</string>
+    <string name="tier_sort_size_asc">Smallest</string>
+    <string name="tier_sort_needs_usage">Needs Usage access</string>
+    <string name="tier_sort_allow">Allow</string>
+    <string name="tier_meta_usage_30d">%1$s in 30 days</string>
+    <string name="tier_meta_usage_none">No usage in 30 days</string>
+    <string name="tier_meta_last_used_now">Last used just now</string>
+    <string name="tier_meta_last_used_min">Last used %1$s m ago</string>
+    <string name="tier_meta_last_used_hr">Last used %1$s h ago</string>
+    <string name="tier_meta_last_used_day">Last used %1$s day ago</string>
+    <string name="tier_meta_last_used_days">Last used %1$s days ago</string>
+    <string name="tier_meta_last_used_none">Not used recently</string>
+    <string name="tier_meta_size_approx">%1$s approx.</string>
+    <string name="tier_meta_size_unknown">Size unavailable</string>
 </resources>

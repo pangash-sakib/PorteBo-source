@@ -1,8 +1,27 @@
 package com.sakib.portebo.ui;
 
+import android.app.usage.StorageStats;
+import android.app.usage.StorageStatsManager;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Process;
+import android.text.format.Formatter;
+import androidx.recyclerview.widget.DiffUtil;
+import com.sakib.portebo.data.PrefsManager;
+import com.sakib.portebo.data.UsageRepository;
+import com.sakib.portebo.util.UsageAccess;
+import java.io.File;
+import java.text.Collator;
+import java.text.Normalizer;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -54,9 +73,35 @@ public class AppTiersFragment extends Fragment {
     private long appliedDataVersion = -1L;
     private boolean firstDrawLogged;
     private boolean skipNextResumeLoad;
+    private static final long ONE_YEAR_MS = 365L * 24L * 60L * 60L * 1000L;
+
+    private static final class AppMetrics {
+        final long usage30dMs;
+        final long lastUsedMs;
+        final long sizeBytes;
+        final boolean sizeApprox;
+
+        AppMetrics(long usage30dMs, long lastUsedMs, long sizeBytes, boolean sizeApprox) {
+            this.usage30dMs = usage30dMs;
+            this.lastUsedMs = lastUsedMs;
+            this.sizeBytes = sizeBytes;
+            this.sizeApprox = sizeApprox;
+        }
+    }
+
     private EditText search;
     private AppItem.Tier selectedTier;
     private MaterialButton addAppButton;
+    private AlphabetIndexView alphabetIndex;
+    private AppTierSortPopover.SortMode sortMode = AppTierSortPopover.SortMode.NAME_ASC;
+    private Map<String, AppMetrics> cachedMetrics = new HashMap<>();
+    private boolean metricsLoadedOnce = false;
+    private boolean metricsLoadedForUsage = false;
+
+    private final UsageAccess.Listener usageAccessListener = granted -> {
+        if (!isAdded() || getView() == null) return;
+        loadAppsAsync(true);
+    };
 
     private final AppTierManager.TierDataListener tierDataListener = () -> {
         if (!isAdded() || getView() == null || isHidden()) return;
@@ -74,6 +119,8 @@ public class AppTiersFragment extends Fragment {
         infoBtn = r.findViewById(R.id.btnAppTiersInfo);
         list = r.findViewById(R.id.rvAppTiers);
         progressBar = r.findViewById(R.id.progressAppTiers);
+        alphabetIndex = r.findViewById(R.id.alphabetIndexView);
+        sortMode = AppTierSortPopover.SortMode.fromKey(PrefsManager.getAppTiersSort(requireContext()));
         all = r.findViewById(R.id.tvCountAll);
         w = r.findViewById(R.id.tvCountWhitelist);
         g = r.findViewById(R.id.tvCountGreylist);
@@ -90,7 +137,11 @@ public class AppTiersFragment extends Fragment {
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
         list.setItemAnimator(null);
         adapter = new AppTierAdapter(requireContext(), new ArrayList<>(), this::onTierChanged);
+        adapter.setOnListChangedListener(this::updateIndexSections);
         list.setAdapter(adapter);
+        if (alphabetIndex != null) {
+            alphabetIndex.attachToRecyclerView(list);
+        }
 
         all.setOnClickListener(v -> selectTier(null));
         w.setOnClickListener(v -> selectTier(AppItem.Tier.WHITELIST));
@@ -159,25 +210,59 @@ public class AppTiersFragment extends Fragment {
         addAppButton.setText(R.string.app_tiers_add_app);
     }
 
+    public void showSortMenu(@NonNull View anchor) {
+        if (!isAdded() || getView() == null) return;
+        Context ctx = requireContext();
+        AppTierSortPopover.show(
+                anchor,
+                effectiveSortMode(ctx),
+                UsageAccess.isGranted(ctx),
+                this::onSortSelected,
+                () -> UsageAccess.openSettings(ctx)
+        );
+    }
+
+    private void onSortSelected(@NonNull AppTierSortPopover.SortMode mode) {
+        if (!isAdded()) return;
+        sortMode = mode;
+        PrefsManager.setAppTiersSort(requireContext(), mode.name());
+        loadAppsAsync(false);
+    }
+
+    private AppTierSortPopover.SortMode effectiveSortMode(@NonNull Context ctx) {
+        if (sortMode.needsUsageAccess() && !UsageAccess.isGranted(ctx)) {
+            return AppTierSortPopover.SortMode.NAME_ASC;
+        }
+        return sortMode;
+    }
+
     @Override
     public void onStart() {
         super.onStart();
         AppTierManager.addListener(tierDataListener);
+        UsageAccess.addListener(usageAccessListener);
         if (!isHidden() && getView() != null && AppTierManager.isInitialized()
                 && AppTierManager.getDataVersion() != appliedDataVersion) {
-            loadAppsAsync();
+            loadAppsAsync(false);
         }
     }
 
     @Override
     public void onStop() {
         AppTierManager.removeListener(tierDataListener);
+        UsageAccess.removeListener(usageAccessListener);
+        AppTierSortPopover.dismissImmediate();
         super.onStop();
     }
 
     @Override
     public void onDestroyView() {
         InfoPopover.dismiss();
+        AppTierSortPopover.dismissImmediate();
+        if (alphabetIndex != null) {
+            alphabetIndex.detachFromRecyclerView();
+            alphabetIndex = null;
+        }
         mainHandler.removeCallbacksAndMessages(null);
         progressBar = null;
         super.onDestroyView();
@@ -188,11 +273,14 @@ public class AppTiersFragment extends Fragment {
         super.onHiddenChanged(hidden);
         if (hidden) {
             InfoPopover.dismiss();
+            AppTierSortPopover.dismissImmediate();
+            if (alphabetIndex != null) alphabetIndex.hideBubbleImmediate();
         } else if (isAdded() && getView() != null) {
             applyBrandingAndCopy();
             applyFilterHighlights();
             applyAccess();
-            loadAppsAsync();
+            if (alphabetIndex != null) alphabetIndex.refreshTheme();
+            loadAppsAsync(false);
         }
     }
 
@@ -202,17 +290,23 @@ public class AppTiersFragment extends Fragment {
         if (isHidden()) {
             return;
         }
+        UsageAccess.recheck(requireContext());
         if (skipNextResumeLoad) {
             skipNextResumeLoad = false;
             return;
         }
         applyBrandingAndCopy();
-        loadAppsAsync();
+        if (alphabetIndex != null) alphabetIndex.refreshTheme();
+        loadAppsAsync(false);
         applyFilterHighlights();
         applyAccess();
     }
 
     private void loadAppsAsync() {
+        loadAppsAsync(false);
+    }
+
+    private void loadAppsAsync(boolean forceRefreshMetrics) {
         if (!isAdded() || getView() == null) return;
         final int gen = ++loadGen;
         if (progressBar != null && (adapter == null || adapter.getItemCount() == 0)) {
@@ -223,28 +317,59 @@ public class AppTiersFragment extends Fragment {
                 ? search.getText().toString()
                 : "";
         final AppItem.Tier tierSnapshot = selectedTier;
+        final boolean hasUsage = UsageAccess.isGranted(appCtx);
+        final AppTierSortPopover.SortMode mode = effectiveSortMode(appCtx);
+        final List<AppItem> diffBaseItems = adapter != null ? adapter.getShownSnapshot() : new ArrayList<>();
+        final Map<String, String> diffBaseSubs = adapter != null ? adapter.getSubtitlesSnapshot() : new HashMap<>();
+
         AppTierManager.getAllAppsAsync(appCtx, apps -> {
             if (!isAdded() || getView() == null || gen != loadGen) return;
             final long versionSnapshot = AppTierManager.getDataVersion();
             WORKER.execute(() -> {
+                if (forceRefreshMetrics || !metricsLoadedOnce || metricsLoadedForUsage != hasUsage) {
+                    cachedMetrics = computeMetrics(appCtx, apps, hasUsage);
+                    metricsLoadedOnce = true;
+                    metricsLoadedForUsage = hasUsage;
+                }
+                final Map<String, AppMetrics> metrics = cachedMetrics;
+                List<AppItem> sorted = new ArrayList<>(apps);
+                sortApps(sorted, metrics, mode);
+
+                Context loc = LanguageManager.wrap(appCtx);
+                long nowMs = System.currentTimeMillis();
+                Map<String, String> subtitles = new HashMap<>(sorted.size());
                 int wc = 0, gc = 0, bc = 0;
                 String q = currentQuery.toLowerCase(Locale.ROOT).trim();
+                List<AppItem> filtered = new ArrayList<>(sorted.size());
                 List<String> iconPkgs = new ArrayList<>(12);
-                for (AppItem item : apps) {
+                for (AppItem item : sorted) {
                     if (item.getTier() == AppItem.Tier.WHITELIST) wc++;
                     else if (item.getTier() == AppItem.Tier.GREYLIST) gc++;
                     else bc++;
+
+                    if (!mode.isNameSort()) {
+                        subtitles.put(
+                                item.getPackageName(),
+                                formatMetaSubtitle(loc, mode, metrics.get(item.getPackageName()), nowMs)
+                        );
+                    }
 
                     boolean matchesText = q.isEmpty()
                             || item.getName().toLowerCase(Locale.ROOT).contains(q)
                             || item.getPackageName().toLowerCase(Locale.ROOT).contains(q);
                     boolean matchesTier = tierSnapshot == null || item.getTier() == tierSnapshot;
-                    if (matchesText && matchesTier && iconPkgs.size() < 12) {
-                        iconPkgs.add(item.getPackageName());
+                    if (matchesText && matchesTier) {
+                        filtered.add(item);
+                        if (iconPkgs.size() < 12) {
+                            iconPkgs.add(item.getPackageName());
+                        }
                     }
                 }
                 IconCache.preload(appCtx, iconPkgs);
-                final int fw = wc, fg = gc, fb = bc, ft = apps.size();
+                DiffUtil.DiffResult diff = AppTierAdapter.calculateDiff(
+                        diffBaseItems, diffBaseSubs, filtered, subtitles
+                );
+                final int fw = wc, fg = gc, fb = bc, ft = sorted.size();
                 mainHandler.post(() -> {
                     if (!isAdded() || getView() == null || gen != loadGen) return;
                     appliedDataVersion = versionSnapshot;
@@ -252,7 +377,11 @@ public class AppTiersFragment extends Fragment {
                     greyCount = fg;
                     blackCount = fb;
                     if (adapter != null) {
-                        adapter.updateData(apps);
+                        adapter.applySortedResult(
+                                sorted, filtered, subtitles, mode,
+                                currentQuery, tierSnapshot,
+                                diffBaseItems, diffBaseSubs, diff
+                        );
                     }
                     drawCounts(ft);
                     if (progressBar != null && (AppTierManager.isInitialized() || !apps.isEmpty())) {
@@ -261,6 +390,306 @@ public class AppTiersFragment extends Fragment {
                 });
             });
         });
+    }
+
+    private Map<String, AppMetrics> computeMetrics(Context appCtx, List<AppItem> apps, boolean hasUsage) {
+        Map<String, Long> usage30dMap = new HashMap<>();
+        Map<String, Long> lastUsedMap = new HashMap<>();
+        long now = System.currentTimeMillis();
+
+        if (hasUsage) {
+            try {
+                UsageRepository.UsageReport report = UsageRepository.loadCached(appCtx, UsageRepository.Period.DAYS_30);
+                if (report == null) {
+                    report = UsageRepository.load(appCtx, UsageRepository.Period.DAYS_30);
+                }
+                if (report != null) {
+                    for (UsageRepository.AppUsage u : report.apps) {
+                        usage30dMap.put(u.packageName, u.foregroundMs);
+                    }
+                }
+            } catch (Exception ignored) { }
+
+            try {
+                UsageStatsManager usm = (UsageStatsManager) appCtx.getSystemService(Context.USAGE_STATS_SERVICE);
+                if (usm != null) {
+                    List<UsageStats> stats = usm.queryUsageStats(
+                            UsageStatsManager.INTERVAL_BEST,
+                            now - ONE_YEAR_MS,
+                            now
+                    );
+                    if (stats != null) {
+                        for (UsageStats us : stats) {
+                            if (us == null || us.getPackageName() == null) continue;
+                            long t = us.getLastTimeUsed();
+                            if (t <= 0L || t > now + 60_000L) continue;
+                            Long prev = lastUsedMap.get(us.getPackageName());
+                            if (prev == null || t > prev) {
+                                lastUsedMap.put(us.getPackageName(), t);
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
+
+        PackageManager pm = appCtx.getPackageManager();
+        StorageStatsManager ssm = null;
+        if (hasUsage && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                ssm = (StorageStatsManager) appCtx.getSystemService(Context.STORAGE_STATS_SERVICE);
+            } catch (Exception ignored) {
+                ssm = null;
+            }
+        }
+
+        Map<String, AppMetrics> out = new HashMap<>(apps.size());
+        for (AppItem item : apps) {
+            String pkg = item.getPackageName();
+            long usageMs = usage30dMap.containsKey(pkg) ? usage30dMap.get(pkg) : 0L;
+            long lastUsed = lastUsedMap.containsKey(pkg) ? lastUsedMap.get(pkg) : 0L;
+            long sizeBytes = 0L;
+            boolean sizeApprox = true;
+            try {
+                ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                if (ssm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    try {
+                        StorageStats ss = ssm.queryStatsForPackage(ai.storageUuid, pkg, Process.myUserHandle());
+                        sizeBytes = Math.max(0L, ss.getAppBytes() + ss.getDataBytes());
+                        sizeApprox = false;
+                    } catch (Exception ignored) { }
+                }
+                if (sizeApprox) {
+                    sizeBytes = computeApkSizeBytes(ai);
+                }
+            } catch (Exception ignored) { }
+            out.put(pkg, new AppMetrics(usageMs, lastUsed, sizeBytes, sizeApprox));
+        }
+        return out;
+    }
+
+    private static long computeApkSizeBytes(ApplicationInfo ai) {
+        long total = 0L;
+        if (ai.sourceDir != null) {
+            total += new File(ai.sourceDir).length();
+        }
+        if (ai.splitSourceDirs != null) {
+            for (String split : ai.splitSourceDirs) {
+                if (split != null) {
+                    total += new File(split).length();
+                }
+            }
+        }
+        return total;
+    }
+
+    private static void sortApps(
+            List<AppItem> list,
+            Map<String, AppMetrics> metrics,
+            AppTierSortPopover.SortMode mode
+    ) {
+        final Collator collator = Collator.getInstance(Locale.getDefault());
+        collator.setStrength(Collator.PRIMARY);
+        final Comparator<AppItem> nameAsc = (a, b) -> {
+            int ba = sectionBucket(a.getName());
+            int bb = sectionBucket(b.getName());
+            if (ba != bb) return Integer.compare(ba, bb);
+            int cmp = collator.compare(
+                    a.getName() == null ? "" : a.getName(),
+                    b.getName() == null ? "" : b.getName()
+            );
+            if (cmp != 0) return cmp;
+            return a.getPackageName().compareTo(b.getPackageName());
+        };
+
+        switch (mode) {
+            case NAME_DESC:
+                list.sort((a, b) -> nameAsc.compare(b, a));
+                break;
+            case USAGE_DESC:
+                list.sort((a, b) -> {
+                    long ua = getUsageMs(metrics, a);
+                    long ub = getUsageMs(metrics, b);
+                    int cmp = Long.compare(ub, ua);
+                    return cmp != 0 ? cmp : nameAsc.compare(a, b);
+                });
+                break;
+            case USAGE_ASC:
+                list.sort((a, b) -> {
+                    long ua = getUsageMs(metrics, a);
+                    long ub = getUsageMs(metrics, b);
+                    int cmp = Long.compare(ua, ub);
+                    return cmp != 0 ? cmp : nameAsc.compare(a, b);
+                });
+                break;
+            case LAST_USED_DESC:
+                list.sort((a, b) -> {
+                    long la = getLastUsedMs(metrics, a);
+                    long lb = getLastUsedMs(metrics, b);
+                    int cmp = Long.compare(lb, la);
+                    return cmp != 0 ? cmp : nameAsc.compare(a, b);
+                });
+                break;
+            case LAST_USED_ASC:
+                list.sort((a, b) -> {
+                    long la = getLastUsedMs(metrics, a);
+                    long lb = getLastUsedMs(metrics, b);
+                    if (la == 0L && lb > 0L) return 1;
+                    if (lb == 0L && la > 0L) return -1;
+                    int cmp = Long.compare(la, lb);
+                    return cmp != 0 ? cmp : nameAsc.compare(a, b);
+                });
+                break;
+            case SIZE_DESC:
+                list.sort((a, b) -> {
+                    long sa = getSizeBytes(metrics, a);
+                    long sb = getSizeBytes(metrics, b);
+                    int cmp = Long.compare(sb, sa);
+                    return cmp != 0 ? cmp : nameAsc.compare(a, b);
+                });
+                break;
+            case SIZE_ASC:
+                list.sort((a, b) -> {
+                    long sa = getSizeBytes(metrics, a);
+                    long sb = getSizeBytes(metrics, b);
+                    if (sa <= 0L && sb > 0L) return 1;
+                    if (sb <= 0L && sa > 0L) return -1;
+                    int cmp = Long.compare(sa, sb);
+                    return cmp != 0 ? cmp : nameAsc.compare(a, b);
+                });
+                break;
+            case NAME_ASC:
+            default:
+                list.sort(nameAsc);
+                break;
+        }
+    }
+
+    private static long getUsageMs(Map<String, AppMetrics> metrics, AppItem a) {
+        AppMetrics m = metrics.get(a.getPackageName());
+        return m != null ? m.usage30dMs : 0L;
+    }
+
+    private static long getLastUsedMs(Map<String, AppMetrics> metrics, AppItem a) {
+        AppMetrics m = metrics.get(a.getPackageName());
+        return m != null ? m.lastUsedMs : 0L;
+    }
+
+    private static long getSizeBytes(Map<String, AppMetrics> metrics, AppItem a) {
+        AppMetrics m = metrics.get(a.getPackageName());
+        return m != null ? m.sizeBytes : 0L;
+    }
+
+    private String formatMetaSubtitle(
+            Context loc,
+            AppTierSortPopover.SortMode mode,
+            AppMetrics m,
+            long nowMs
+    ) {
+        if (m == null) return "";
+        switch (mode) {
+            case USAGE_DESC:
+            case USAGE_ASC: {
+                if (m.usage30dMs <= 0L) {
+                    return loc.getString(R.string.tier_meta_usage_none);
+                }
+                String dur = formatDurationShort(loc, m.usage30dMs);
+                return loc.getString(R.string.tier_meta_usage_30d, dur);
+            }
+            case LAST_USED_DESC:
+            case LAST_USED_ASC: {
+                if (m.lastUsedMs <= 0L) {
+                    return loc.getString(R.string.tier_meta_last_used_none);
+                }
+                long diff = Math.max(0L, nowMs - m.lastUsedMs);
+                long mins = diff / 60_000L;
+                if (mins < 1L) {
+                    return loc.getString(R.string.tier_meta_last_used_now);
+                }
+                if (mins < 60L) {
+                    return loc.getString(R.string.tier_meta_last_used_min, BengaliDateFormat.digits(loc, String.valueOf(mins)));
+                }
+                long hrs = mins / 60L;
+                if (hrs < 24L) {
+                    return loc.getString(R.string.tier_meta_last_used_hr, BengaliDateFormat.digits(loc, String.valueOf(hrs)));
+                }
+                long days = hrs / 24L;
+                int res = days == 1L ? R.string.tier_meta_last_used_day : R.string.tier_meta_last_used_days;
+                return loc.getString(res, BengaliDateFormat.digits(loc, String.valueOf(days)));
+            }
+            case SIZE_DESC:
+            case SIZE_ASC: {
+                if (m.sizeBytes <= 0L) {
+                    return loc.getString(R.string.tier_meta_size_unknown);
+                }
+                String size = BengaliDateFormat.digits(loc, Formatter.formatShortFileSize(loc, m.sizeBytes));
+                return m.sizeApprox ? loc.getString(R.string.tier_meta_size_approx, size) : size;
+            }
+            default:
+                return "";
+        }
+    }
+
+    private static String formatDurationShort(Context loc, long ms) {
+        if (ms < 60_000L) {
+            return loc.getString(R.string.usage_duration_lt1m);
+        }
+        long totalMin = ms / 60_000L;
+        long hrs = totalMin / 60L;
+        long mins = totalMin % 60L;
+        if (hrs > 0L) {
+            return loc.getString(
+                    R.string.usage_duration_hm,
+                    BengaliDateFormat.digits(loc, String.valueOf(hrs)),
+                    BengaliDateFormat.digits(loc, String.format(Locale.US, "%02d", mins))
+            );
+        }
+        return loc.getString(R.string.usage_duration_m, BengaliDateFormat.digits(loc, String.valueOf(mins)));
+    }
+
+    private static char sectionChar(String raw) {
+        if (raw == null) return '#';
+        String s = raw.trim();
+        if (s.isEmpty()) return '#';
+        String norm = Normalizer.normalize(s, Normalizer.Form.NFD);
+        for (int i = 0; i < norm.length(); i++) {
+            char ch = norm.charAt(i);
+            if (Character.getType(ch) == Character.NON_SPACING_MARK) continue;
+            if (ch >= 'a' && ch <= 'z') return (char) (ch - 'a' + 'A');
+            if (ch >= 'A' && ch <= 'Z') return ch;
+            return '#';
+        }
+        return '#';
+    }
+
+    private static int sectionBucket(String raw) {
+        char c = sectionChar(raw);
+        return (c >= 'A' && c <= 'Z') ? (c - 'A') : 26;
+    }
+
+    private void updateIndexSections(List<AppItem> shownItems) {
+        if (alphabetIndex == null || !isAdded()) return;
+        AppTierSortPopover.SortMode mode = effectiveSortMode(requireContext());
+        if (!mode.isNameSort()) {
+            alphabetIndex.setThumbMode();
+            return;
+        }
+        boolean desc = mode == AppTierSortPopover.SortMode.NAME_DESC;
+        String[] labels = new String[27];
+        int[] positions = new int[27];
+        for (int i = 0; i < 27; i++) {
+            positions[i] = -1;
+            int bucket = desc ? (26 - i) : i;
+            labels[i] = bucket < 26 ? String.valueOf((char) ('A' + bucket)) : "#";
+        }
+        for (int pos = 0; pos < shownItems.size(); pos++) {
+            int bucket = sectionBucket(shownItems.get(pos).getName());
+            int idx = desc ? (26 - bucket) : bucket;
+            if (positions[idx] == -1) {
+                positions[idx] = pos;
+            }
+        }
+        alphabetIndex.setAlphabetMode(true, labels, positions);
     }
 
     public void refreshAccess() {
