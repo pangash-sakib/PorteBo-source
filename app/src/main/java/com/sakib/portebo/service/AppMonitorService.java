@@ -43,6 +43,7 @@ public class AppMonitorService extends AccessibilityService {
     private static final long REOPEN_GUARD_MS = 600L;
     private static final long CHECKPOINT_INTERVAL_MS = 20_000L;
     private static final long YES_EXIT_CHECK_DELAY_MS = 1_500L;
+    private static final long START_CHECK_RETRY_DELAY_MS = 400L;
 
     private static final String SESSION_PREFS_NAME = "portebo_greylist_session";
     private static final String KEY_SESSION_PKG = "session_pkg";
@@ -77,11 +78,14 @@ public class AppMonitorService extends AccessibilityService {
     private long sessionBaseUsedMs;
     private String yesExitCheckPkg;
     private AppItem yesExitCheckItem;
+    private String startCheckRetryPkg;
+    private String startCheckRetryActivePkg;
 
     private final Runnable stabilize = this::onStableForeground;
     private final Runnable closingRecheckRunnable = this::onClosingRecheck;
     private final Runnable keepVisibleRecheckRunnable = this::onKeepVisibleRecheck;
     private final Runnable yesExitCheckRunnable = this::onYesExitCheck;
+    private final Runnable startCheckRetryRunnable = this::onStartCheckRetry;
 
     private final Runnable bubbleTickRunnable = new Runnable() {
         @Override
@@ -352,12 +356,14 @@ public class AppMonitorService extends AccessibilityService {
         handler.removeCallbacks(checkpointRunnable);
         handler.removeCallbacks(keepVisibleRecheckRunnable);
         cancelYesExitCheck();
+        cancelStartCheckRetry();
     }
 
     private void onScreenOff() {
         DebugLog.add("SCREEN_OFF -> pausing greylist & stopping all callbacks");
         handler.removeCallbacks(closingRecheckRunnable);
         cancelYesExitCheck();
+        cancelStartCheckRetry();
         retriedRawPkg = null;
         pauseActiveGreylistSession(true);
         OverlayManager overlays = OverlayManager.getInstance(this);
@@ -726,6 +732,41 @@ public class AppMonitorService extends AccessibilityService {
         yesExitCheckItem = null;
     }
 
+    private void cancelStartCheckRetry() {
+        handler.removeCallbacks(startCheckRetryRunnable);
+        startCheckRetryPkg = null;
+    }
+
+    private void onStartCheckRetry() {
+        final String pkg = startCheckRetryPkg;
+        cancelStartCheckRetry();
+        if (!ready || pkg == null) return;
+        if (!LockdownManager.isLockdownActive(this)) return;
+        if (!screenInteractive || !isScreenOnAndUnlocked()) {
+            screenInteractive = false;
+            onScreenOff();
+            return;
+        }
+        if ((activeApp != null && !pkg.equals(activePkg))
+                || (doomscrollPaused && !pkg.equals(doomscrollPkg))) {
+            return;
+        }
+        final String prevPendingPkg = pendingPkg;
+        final long prevPendingSetAtMs = pendingSetAtMs;
+        startCheckRetryActivePkg = pkg;
+        pendingPkg = pkg;
+        pendingSetAtMs = SystemClock.elapsedRealtime();
+        try {
+            onStableForeground();
+        } finally {
+            startCheckRetryActivePkg = null;
+            if (pendingPkg == null && prevPendingPkg != null) {
+                pendingPkg = prevPendingPkg;
+                pendingSetAtMs = prevPendingSetAtMs;
+            }
+        }
+    }
+
     private void markKeepVisible(String logContext) {
         keepVisible = true;
         DebugLog.add("WINDOWS decision=KEEP_VISIBLE " + logContext);
@@ -824,6 +865,7 @@ public class AppMonitorService extends AccessibilityService {
                 && AppTierManager.getApp(rawPkg) != null;
         retriedRawPkg = null;
 
+        final String prevStablePkg = stablePkg;
         stablePkg = pkg;
         OverlayManager overlays = OverlayManager.getInstance(this);
 
@@ -990,6 +1032,24 @@ public class AppMonitorService extends AccessibilityService {
                             () -> homeAfterOverlay("quota", pkg), this::onBlockOverlayDismissed);
                     return;
                 }
+
+                boolean isStartRetry = pkg.equals(startCheckRetryActivePkg);
+                WindowProbeResult startProbe = probeActiveAppWindows(pkg);
+                if (!startProbe.failed && !startProbe.foundVisible) {
+                    stablePkg = prevStablePkg;
+                    if (isStartRetry) {
+                        DebugLog.add("START_CHECK result=rejected pkg=" + pkg + " list=" + startProbe.list);
+                    } else if (!pkg.equals(startCheckRetryPkg)) {
+                        startCheckRetryPkg = pkg;
+                        handler.removeCallbacks(startCheckRetryRunnable);
+                        handler.postDelayed(startCheckRetryRunnable, START_CHECK_RETRY_DELAY_MS);
+                    }
+                    return;
+                }
+                if (pkg.equals(startCheckRetryPkg)) {
+                    cancelStartCheckRetry();
+                }
+                DebugLog.add("START_CHECK result=accepted pkg=" + pkg);
 
                 // 15-second cooldown check after user tapped "Yes": immediately re-show cooldown overlay
                 long cooldownMs = PrefsManager.getDoomscrollCooldownRemainingMs(pkg);
@@ -1417,6 +1477,7 @@ public class AppMonitorService extends AccessibilityService {
         s.handler.post(() -> {
             if (!s.ready) return;
             s.cancelYesExitCheck();
+            s.cancelStartCheckRetry();
             if (!LockdownManager.isLockdownActive(s)) {
                 s.pauseActiveGreylistSession(true);
                 s.clearDoomscrollPause("lockdown_ended");
@@ -1438,6 +1499,7 @@ public class AppMonitorService extends AccessibilityService {
             s.handler.post(() -> {
                 if (!LockdownManager.isLockdownActive(s)) {
                     s.cancelYesExitCheck();
+                    s.cancelStartCheckRetry();
                     s.pauseActiveGreylistSession(true);
                     s.clearDoomscrollPause("lockdown_ended");
                     OverlayManager overlays = OverlayManager.getInstance(s);
@@ -1470,6 +1532,7 @@ public class AppMonitorService extends AccessibilityService {
         DebugLog.add("ACC_SVC onInterrupt elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
         cancelYesExitCheck();
+        cancelStartCheckRetry();
         pauseActiveGreylistSession(true);
         clearDoomscrollPause("interrupt");
         OverlayManager.getInstance(this).forceHideBlockOverlayImmediate("interrupt");
@@ -1480,6 +1543,7 @@ public class AppMonitorService extends AccessibilityService {
         DebugLog.add("ACC_SVC onUnbind elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
         cancelYesExitCheck();
+        cancelStartCheckRetry();
         pauseActiveGreylistSession(true);
         clearDoomscrollPause("unbind");
         OverlayManager.getInstance(this).cleanupImmediate();
@@ -1491,6 +1555,7 @@ public class AppMonitorService extends AccessibilityService {
         DebugLog.add("ACC_SVC onDestroy elapsed=" + SystemClock.elapsedRealtime() + "ms");
         handler.removeCallbacks(closingRecheckRunnable);
         cancelYesExitCheck();
+        cancelStartCheckRetry();
         pauseActiveGreylistSession(true);
         clearDoomscrollPause("destroy");
         if (screenReceiverRegistered) {
