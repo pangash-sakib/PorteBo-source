@@ -80,25 +80,21 @@ public class AppMonitorService extends AccessibilityService {
     private long sessionBaseUsedMs;
     private String yesExitCheckPkg;
     private AppItem yesExitCheckItem;
-    private void stopAllCallbacks() {
-        handler.removeCallbacks(stabilize);
-        handler.removeCallbacks(bubbleTickRunnable);
-        handler.removeCallbacks(doomscrollCheckRunnable);
-        handler.removeCallbacks(quotaExpiryRunnable);
-        handler.removeCallbacks(checkpointRunnable);
-        handler.removeCallbacks(keepVisibleRecheckRunnable);
-        handler.removeCallbacks(sessionWatchdogRunnable);
-        watchdogPauseUntilMs = -1L;
-        cancelYesExitCheck();
-        cancelStartCheckRetry();
-    }
+    private String startCheckRetryPkg;
+    private String startCheckRetryActivePkg;
+    private long lastWindowSeenAtMs;
+    private int watchdogMisses;
+    private boolean watchdogLastListed;
+    private boolean watchdogHasRun;
+    private long watchdogPauseUntilMs = -1L;
+    private String lastBubbleState = "unknown";
 
-    private void onScreenOff() {
-        DebugLog.add("SCREEN_OFF -> pausing greylist & stopping all callbacks");
-        handler.removeCallbacks(closingRecheckRunnable);
-        handler.removeCallbacks(sessionWatchdogRunnable);
-        cancelYesExitCheck();
-        cancelStartCheckRetry();
+    private final Runnable stabilize = this::onStableForeground;
+    private final Runnable closingRecheckRunnable = this::onClosingRecheck;
+    private final Runnable keepVisibleRecheckRunnable = this::onKeepVisibleRecheck;
+    private final Runnable yesExitCheckRunnable = this::onYesExitCheck;
+    private final Runnable startCheckRetryRunnable = this::onStartCheckRetry;
+    private final Runnable sessionWatchdogRunnable = this::onSessionWatchdog;
 
     private final Runnable bubbleTickRunnable = new Runnable() {
         @Override
@@ -368,6 +364,8 @@ public class AppMonitorService extends AccessibilityService {
         handler.removeCallbacks(quotaExpiryRunnable);
         handler.removeCallbacks(checkpointRunnable);
         handler.removeCallbacks(keepVisibleRecheckRunnable);
+        handler.removeCallbacks(sessionWatchdogRunnable);
+        watchdogPauseUntilMs = -1L;
         cancelYesExitCheck();
         cancelStartCheckRetry();
     }
@@ -375,6 +373,7 @@ public class AppMonitorService extends AccessibilityService {
     private void onScreenOff() {
         DebugLog.add("SCREEN_OFF -> pausing greylist & stopping all callbacks");
         handler.removeCallbacks(closingRecheckRunnable);
+        handler.removeCallbacks(sessionWatchdogRunnable);
         cancelYesExitCheck();
         cancelStartCheckRetry();
         retriedRawPkg = null;
