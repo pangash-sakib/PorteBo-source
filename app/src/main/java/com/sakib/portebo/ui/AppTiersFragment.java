@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.os.Process;
 import android.text.format.Formatter;
 import androidx.recyclerview.widget.DiffUtil;
+import com.sakib.portebo.data.AppCategories;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.data.UsageRepository;
 import com.sakib.portebo.util.UsageAccess;
@@ -321,6 +322,7 @@ public class AppTiersFragment extends Fragment {
         final AppTierSortPopover.SortMode mode = effectiveSortMode(appCtx);
         final List<AppItem> diffBaseItems = adapter != null ? adapter.getShownSnapshot() : new ArrayList<>();
         final Map<String, String> diffBaseSubs = adapter != null ? adapter.getSubtitlesSnapshot() : new HashMap<>();
+        final Map<String, String> diffBaseCats = adapter != null ? adapter.getCategoriesSnapshot() : new HashMap<>();
 
         AppTierManager.getAllAppsAsync(appCtx, apps -> {
             if (!isAdded() || getView() == null || gen != loadGen) return;
@@ -332,12 +334,14 @@ public class AppTiersFragment extends Fragment {
                     metricsLoadedForUsage = hasUsage;
                 }
                 final Map<String, AppMetrics> metrics = cachedMetrics;
+                Map<String, AppCategories.Result> catResults = AppCategories.resolveAll(appCtx, apps);
                 List<AppItem> sorted = new ArrayList<>(apps);
                 sortApps(sorted, metrics, mode);
 
                 Context loc = LanguageManager.wrap(appCtx);
                 long nowMs = System.currentTimeMillis();
                 Map<String, String> subtitles = new HashMap<>(sorted.size());
+                Map<String, String> categories = new HashMap<>(sorted.size());
                 int wc = 0, gc = 0, bc = 0;
                 String q = currentQuery.toLowerCase(Locale.ROOT).trim();
                 List<AppItem> filtered = new ArrayList<>(sorted.size());
@@ -347,27 +351,34 @@ public class AppTiersFragment extends Fragment {
                     else if (item.getTier() == AppItem.Tier.GREYLIST) gc++;
                     else bc++;
 
+                    String pkg = item.getPackageName();
+                    AppCategories.Result catRes = catResults.get(pkg);
+                    categories.put(
+                            pkg,
+                            catRes != null ? catRes.category.label(loc) : AppCategories.Category.OTHERS.label(loc)
+                    );
+
                     if (!mode.isNameSort()) {
                         subtitles.put(
-                                item.getPackageName(),
-                                formatMetaSubtitle(loc, mode, metrics.get(item.getPackageName()), nowMs)
+                                pkg,
+                                formatMetaSubtitle(loc, mode, metrics.get(pkg), nowMs)
                         );
                     }
 
                     boolean matchesText = q.isEmpty()
                             || item.getName().toLowerCase(Locale.ROOT).contains(q)
-                            || item.getPackageName().toLowerCase(Locale.ROOT).contains(q);
+                            || pkg.toLowerCase(Locale.ROOT).contains(q);
                     boolean matchesTier = tierSnapshot == null || item.getTier() == tierSnapshot;
                     if (matchesText && matchesTier) {
                         filtered.add(item);
                         if (iconPkgs.size() < 12) {
-                            iconPkgs.add(item.getPackageName());
+                            iconPkgs.add(pkg);
                         }
                     }
                 }
                 IconCache.preload(appCtx, iconPkgs);
                 DiffUtil.DiffResult diff = AppTierAdapter.calculateDiff(
-                        diffBaseItems, diffBaseSubs, filtered, subtitles
+                        diffBaseItems, diffBaseSubs, diffBaseCats, filtered, subtitles, categories
                 );
                 final int fw = wc, fg = gc, fb = bc, ft = sorted.size();
                 mainHandler.post(() -> {
@@ -378,9 +389,9 @@ public class AppTiersFragment extends Fragment {
                     blackCount = fb;
                     if (adapter != null) {
                         adapter.applySortedResult(
-                                sorted, filtered, subtitles, mode,
+                                sorted, filtered, subtitles, categories, mode,
                                 currentQuery, tierSnapshot,
-                                diffBaseItems, diffBaseSubs, diff
+                                diffBaseItems, diffBaseSubs, diffBaseCats, diff
                         );
                     }
                     drawCounts(ft);

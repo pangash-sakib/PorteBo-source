@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
+import com.sakib.portebo.data.AppCategories;
 import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.data.UsageRepository;
@@ -95,7 +96,11 @@ public class BootReceiver extends BroadcastReceiver {
             AppMonitorService.onTimeOrTimezoneChanged(c);
         } else if (Intent.ACTION_PACKAGE_ADDED.equals(a)
                 || Intent.ACTION_PACKAGE_REMOVED.equals(a)) {
-            new Thread(() -> AppTierManager.reconcileWithInstalledApps(c), "portebo-package-refresh").start();
+            final Context appCtx = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+            new Thread(() -> {
+                AppCategories.invalidate(appCtx);
+                AppTierManager.reconcileWithInstalledApps(appCtx);
+            }, "portebo-package-refresh").start();
         } else if ("com.sakib.portebo.DAILY_ROUTINE".equals(a)
                 || "com.sakib.portebo.EXAM_ROUTINE".equals(a)) {
             if ("com.sakib.portebo.DAILY_ROUTINE".equals(a)) {

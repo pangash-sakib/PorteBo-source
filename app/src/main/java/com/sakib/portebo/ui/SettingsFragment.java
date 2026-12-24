@@ -52,6 +52,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.sakib.portebo.AppConfig;
 import com.sakib.portebo.R;
+import com.sakib.portebo.data.AppCategories;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.data.UsageRepository;
 import com.sakib.portebo.overlay.DebugLog;
@@ -87,7 +88,7 @@ public class SettingsFragment extends Fragment {
     private AnimatedThemeToggleView themeToggle;
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
     private MaterialButton allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn;
-    private MaterialButton devDebugBtn, devUsageAccuracyBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn;
+    private MaterialButton devDebugBtn, devUsageAccuracyBtn, devAppCategoriesBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn;
     private MaterialButton sendFeedbackBtn, privacyPolicyBtn, collapseAboutBtn, checkUpdatesBtn, showGettingStartedBtn;
     private ScrollView lastCrashScroll;
     private TextView settingsTitle, settingsSubtitle, themeDesc, langDesc;
@@ -136,7 +137,7 @@ public class SettingsFragment extends Fragment {
         AnimUtils.attachPress(
                 eyeComfortBtn, themeToggle, englishBtn, banglaBtn, chooseColorBtn,
                 allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn,
-                devDebugBtn, devUsageAccuracyBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn,
+                devDebugBtn, devUsageAccuracyBtn, devAppCategoriesBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn,
                 collapseAboutBtn, sendFeedbackBtn, privacyPolicyBtn, checkUpdatesBtn, showGettingStartedBtn, versionPill, footerInstagram
         );
         applyBrandingAndCopy();
@@ -212,6 +213,7 @@ public class SettingsFragment extends Fragment {
         devToolsTitle = v.findViewById(R.id.tvDevToolsTitle);
         devDebugBtn = v.findViewById(R.id.btnDevDebugLog);
         devUsageAccuracyBtn = v.findViewById(R.id.btnDevUsageAccuracy);
+        devAppCategoriesBtn = v.findViewById(R.id.btnDevAppCategories);
         lastCrashTitle = v.findViewById(R.id.tvLastCrashTitle);
         lastCrashScroll = v.findViewById(R.id.scrollLastCrash);
         lastCrashContent = v.findViewById(R.id.tvLastCrashContent);
@@ -452,6 +454,9 @@ public class SettingsFragment extends Fragment {
         if (devUsageAccuracyBtn != null) {
             devUsageAccuracyBtn.setOnClickListener(v -> showUsageAccuracyReportDialog());
         }
+        if (devAppCategoriesBtn != null) {
+            devAppCategoriesBtn.setOnClickListener(v -> showAppCategoriesReportDialog());
+        }
         if (lastCrashScroll != null) {
             lastCrashScroll.setOnTouchListener((v, event) -> {
                 int action = event.getActionMasked();
@@ -636,6 +641,9 @@ public class SettingsFragment extends Fragment {
         if (devUsageAccuracyBtn != null) {
             ThemePaletteManager.applyNeutralOutline(devUsageAccuracyBtn, 14);
         }
+        if (devAppCategoriesBtn != null) {
+            ThemePaletteManager.applyNeutralOutline(devAppCategoriesBtn, 14);
+        }
         ThemePaletteManager.applyAccentBackground(crashCopyBtn, 12);
         ThemePaletteManager.applyNeutralOutline(crashShareBtn, 12);
         ThemePaletteManager.applyNeutralOutline(crashClearBtn, 12);
@@ -698,6 +706,9 @@ public class SettingsFragment extends Fragment {
         devDebugBtn.setText(R.string.debug_log_title);
         if (devUsageAccuracyBtn != null) {
             devUsageAccuracyBtn.setText(R.string.usage_accuracy_btn);
+        }
+        if (devAppCategoriesBtn != null) {
+            devAppCategoriesBtn.setText(R.string.app_categories_report_btn);
         }
         lastCrashTitle.setText(R.string.crash_last_section_title);
         crashCopyBtn.setText(R.string.crash_btn_copy);
@@ -1641,6 +1652,73 @@ public class SettingsFragment extends Fragment {
             reportTv.setText(text);
             shareBtn.setEnabled(true);
             shareBtn.setAlpha(1f);
+        });
+    }
+
+    private void showAppCategoriesReportDialog() {
+        if (!isAdded()) return;
+        Context ctx = requireContext();
+        View view = LayoutInflater.from(ctx).inflate(R.layout.dialog_usage_accuracy, null, false);
+        TextView reportTv = view.findViewById(R.id.tvUsageAccuracyReport);
+        MaterialButton shareBtn = view.findViewById(R.id.btnUsageAccuracyShare);
+
+        reportTv.setText(R.string.app_categories_report_loading);
+        shareBtn.setEnabled(false);
+        shareBtn.setAlpha(0.5f);
+        ThemePaletteManager.applyAccentBackground(shareBtn, 12);
+        AnimUtils.attachPress(shareBtn);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(ctx, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setTitle(R.string.app_categories_report_title)
+                .setView(view)
+                .setNegativeButton(R.string.debug_log_btn_close, null)
+                .create();
+
+        final String[] latestText = {""};
+        shareBtn.setOnClickListener(v -> shareAppCategoriesReport(shareBtn, latestText[0]));
+
+        ThemePaletteManager.styleDialog(dialog, ctx);
+        dialog.show();
+
+        AppCategories.buildReportAsync(ctx, text -> {
+            if (!isAdded() || !dialog.isShowing()) return;
+            latestText[0] = text;
+            reportTv.setText(text);
+            shareBtn.setEnabled(true);
+            shareBtn.setAlpha(1f);
+        });
+    }
+
+    private void shareAppCategoriesReport(MaterialButton shareBtn, String reportText) {
+        if (!isAdded() || TextUtils.isEmpty(reportText)) return;
+        setPermEnabled(shareBtn, false);
+        final Context appCtx = requireContext().getApplicationContext();
+        AppCategories.exportReportTempFileAsync(appCtx, reportText, exportFile -> {
+            if (!isAdded()) return;
+            setPermEnabled(shareBtn, true);
+            if (exportFile == null || !exportFile.isFile()) {
+                AppToast.error(requireActivity(), getString(R.string.app_categories_report_share_failed));
+                return;
+            }
+            try {
+                Uri contentUri = FileProvider.getUriForFile(
+                        appCtx,
+                        appCtx.getPackageName() + ".fileprovider",
+                        exportFile
+                );
+                String subject = getString(R.string.app_categories_report_share_subject);
+                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                shareIntent.setType("text/plain");
+                shareIntent.putExtra(Intent.EXTRA_SUBJECT, subject);
+                shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                shareIntent.setClipData(ClipData.newRawUri(subject, contentUri));
+                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent chooser = Intent.createChooser(shareIntent, getString(R.string.app_categories_report_title));
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(chooser);
+            } catch (Exception e) {
+                AppToast.error(requireActivity(), getString(R.string.app_categories_report_no_share_app));
+            }
         });
     }
 

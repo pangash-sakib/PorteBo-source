@@ -813,4 +813,27 @@
     <string name="tier_meta_last_used_none">সম্প্রতি ব্যবহৃত হয়নি</string>
     <string name="tier_meta_size_approx">প্রায় %1$s</string>
     <string name="tier_meta_size_unknown">আকার পাওয়া যায়নি</string>
+    <!-- FIX47 Stage 2 -->
+    <string name="app_cat_social">সোশ্যাল মিডিয়া</string>
+    <string name="app_cat_messaging">মেসেজিং</string>
+    <string name="app_cat_video">ভিডিও ও স্ট্রিমিং</string>
+    <string name="app_cat_games">গেমস</string>
+    <string name="app_cat_browser">ব্রাউজার</string>
+    <string name="app_cat_ai">AI</string>
+    <string name="app_cat_audio">গান ও অডিও</string>
+    <string name="app_cat_shopping">শপিং</string>
+    <string name="app_cat_news">সংবাদ</string>
+    <string name="app_cat_productivity">প্রোডাক্টিভিটি</string>
+    <string name="app_cat_education">শিক্ষা</string>
+    <string name="app_cat_finance">ফাইন্যান্স</string>
+    <string name="app_cat_maps">ম্যাপস ও ভ্রমণ</string>
+    <string name="app_cat_tools">টুলস</string>
+    <string name="app_cat_system">সিস্টেম অ্যাপ</string>
+    <string name="app_cat_others">অন্যান্য</string>
+    <string name="app_categories_report_btn">অ্যাপ ক্যাটাগরি রিপোর্ট</string>
+    <string name="app_categories_report_title">অ্যাপ ক্যাটাগরি রিপোর্ট</string>
+    <string name="app_categories_report_loading">রিপোর্ট তৈরি হচ্ছে…</string>
+    <string name="app_categories_report_share_subject">PorteBo অ্যাপ ক্যাটাগরি রিপোর্ট</string>
+    <string name="app_categories_report_share_failed">রিপোর্ট ফাইল তৈরি করা যায়নি</string>
+    <string name="app_categories_report_no_share_app">রিপোর্ট শেয়ার করার অ্যাপ পাওয়া যায়নি</string>
 </resources>

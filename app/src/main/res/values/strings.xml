@@ -814,4 +814,27 @@
     <string name="tier_meta_last_used_none">Not used recently</string>
     <string name="tier_meta_size_approx">%1$s approx.</string>
     <string name="tier_meta_size_unknown">Size unavailable</string>
+    <!-- FIX47 Stage 2 -->
+    <string name="app_cat_social">Social media</string>
+    <string name="app_cat_messaging">Messaging</string>
+    <string name="app_cat_video">Video &amp; streaming</string>
+    <string name="app_cat_games">Games</string>
+    <string name="app_cat_browser">Browser</string>
+    <string name="app_cat_ai">AI</string>
+    <string name="app_cat_audio">Music &amp; audio</string>
+    <string name="app_cat_shopping">Shopping</string>
+    <string name="app_cat_news">News</string>
+    <string name="app_cat_productivity">Productivity</string>
+    <string name="app_cat_education">Education</string>
+    <string name="app_cat_finance">Finance</string>
+    <string name="app_cat_maps">Maps &amp; travel</string>
+    <string name="app_cat_tools">Tools</string>
+    <string name="app_cat_system">System app</string>
+    <string name="app_cat_others">Others</string>
+    <string name="app_categories_report_btn">App categories report</string>
+    <string name="app_categories_report_title">App categories report</string>
+    <string name="app_categories_report_loading">Building report…</string>
+    <string name="app_categories_report_share_subject">PorteBo app categories report</string>
+    <string name="app_categories_report_share_failed">Could not create report file</string>
+    <string name="app_categories_report_no_share_app">No app found to share the report</string>
 </resources>

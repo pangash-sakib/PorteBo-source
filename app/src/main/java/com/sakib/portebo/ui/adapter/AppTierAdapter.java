@@ -55,6 +55,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     private final List<AppItem> all = new ArrayList<>();
     private final List<AppItem> shown = new ArrayList<>();
     private final Map<String, String> subtitleByPkg = new HashMap<>();
+    private final Map<String, String> categoryByPkg = new HashMap<>();
     private final Map<String, Long> stableIds = new HashMap<>();
     private long nextStableId = 1L;
     private final TierChangeListener changed;
@@ -100,24 +101,35 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         return new HashMap<>(subtitleByPkg);
     }
 
+    public Map<String, String> getCategoriesSnapshot() {
+        return new HashMap<>(categoryByPkg);
+    }
+
     public static DiffUtil.DiffResult calculateDiff(
             List<AppItem> oldItems,
             Map<String, String> oldSubtitles,
+            Map<String, String> oldCategories,
             List<AppItem> newItems,
-            Map<String, String> newSubtitles
+            Map<String, String> newSubtitles,
+            Map<String, String> newCategories
     ) {
-        return DiffUtil.calculateDiff(new AppDiffCallback(oldItems, oldSubtitles, newItems, newSubtitles), true);
+        return DiffUtil.calculateDiff(
+                new AppDiffCallback(oldItems, oldSubtitles, oldCategories, newItems, newSubtitles, newCategories),
+                true
+        );
     }
 
     public void applySortedResult(
             List<AppItem> fullList,
             List<AppItem> filteredList,
             Map<String, String> nextSubtitles,
+            Map<String, String> nextCategories,
             AppTierSortPopover.SortMode mode,
             String q,
             AppItem.Tier filter,
             List<AppItem> diffBaseItems,
             Map<String, String> diffBaseSubtitles,
+            Map<String, String> diffBaseCategories,
             DiffUtil.DiffResult precomputedDiff
     ) {
         if (sortMode != mode || lastAnimatedPosition >= 0) {
@@ -130,12 +142,16 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         tierFilter = filter;
 
         DiffUtil.DiffResult diff = precomputedDiff;
-        if (diff == null || !sameSnapshot(shown, diffBaseItems, subtitleByPkg, diffBaseSubtitles)) {
-            diff = calculateDiff(shown, subtitleByPkg, filteredList, nextSubtitles);
+        if (diff == null || !sameSnapshot(shown, diffBaseItems, subtitleByPkg, diffBaseSubtitles, categoryByPkg, diffBaseCategories)) {
+            diff = calculateDiff(shown, subtitleByPkg, categoryByPkg, filteredList, nextSubtitles, nextCategories);
         }
         subtitleByPkg.clear();
         if (nextSubtitles != null) {
             subtitleByPkg.putAll(nextSubtitles);
+        }
+        categoryByPkg.clear();
+        if (nextCategories != null) {
+            categoryByPkg.putAll(nextCategories);
         }
         shown.clear();
         shown.addAll(filteredList);
@@ -154,7 +170,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         all.addAll(fullList);
         query = q == null ? "" : q;
         tierFilter = filter;
-        DiffUtil.DiffResult diff = calculateDiff(shown, subtitleByPkg, filteredList, subtitleByPkg);
+        DiffUtil.DiffResult diff = calculateDiff(shown, subtitleByPkg, categoryByPkg, filteredList, subtitleByPkg, categoryByPkg);
         shown.clear();
         shown.addAll(filteredList);
         diff.dispatchUpdatesTo(this);
@@ -165,7 +181,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             List<AppItem> curItems,
             List<AppItem> baseItems,
             Map<String, String> curSubs,
-            Map<String, String> baseSubs
+            Map<String, String> baseSubs,
+            Map<String, String> curCats,
+            Map<String, String> baseCats
     ) {
         if (baseItems == null || curItems.size() != baseItems.size()) return false;
         for (int i = 0; i < curItems.size(); i++) {
@@ -184,6 +202,11 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             if (!String.valueOf(s1).equals(String.valueOf(s2))) {
                 return false;
             }
+            String c1 = curCats != null ? curCats.get(x.getPackageName()) : null;
+            String c2 = baseCats != null ? baseCats.get(y.getPackageName()) : null;
+            if (!String.valueOf(c1).equals(String.valueOf(c2))) {
+                return false;
+            }
         }
         return true;
     }
@@ -196,28 +219,53 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
 
     private String resolveSubtitle(AppItem a) {
         if (sortMode.isNameSort()) {
-            return a.getRole(c);
+            return "";
         }
         String meta = subtitleByPkg.get(a.getPackageName());
         return meta != null ? meta : "";
     }
 
+    private void bindCategoryAndSubtitle(Holder h, AppItem a) {
+        String cat = categoryByPkg.get(a.getPackageName());
+        if (cat != null && !cat.isEmpty()) {
+            h.category.setText(cat);
+            h.category.setVisibility(View.VISIBLE);
+        } else {
+            h.category.setText("");
+            h.category.setVisibility(View.GONE);
+        }
+        String sub = resolveSubtitle(a);
+        if (sub != null && !sub.isEmpty()) {
+            h.role.setText(sub);
+            h.role.setVisibility(View.VISIBLE);
+        } else {
+            h.role.setText("");
+            h.role.setVisibility(View.GONE);
+        }
+    }
+
     private static final class AppDiffCallback extends DiffUtil.Callback {
         private final List<AppItem> oldItems;
         private final Map<String, String> oldSubs;
+        private final Map<String, String> oldCats;
         private final List<AppItem> newItems;
         private final Map<String, String> newSubs;
+        private final Map<String, String> newCats;
 
         AppDiffCallback(
                 List<AppItem> oldItems,
                 Map<String, String> oldSubs,
+                Map<String, String> oldCats,
                 List<AppItem> newItems,
-                Map<String, String> newSubs
+                Map<String, String> newSubs,
+                Map<String, String> newCats
         ) {
             this.oldItems = oldItems;
             this.oldSubs = oldSubs;
+            this.oldCats = oldCats;
             this.newItems = newItems;
             this.newSubs = newSubs;
+            this.newCats = newCats;
         }
 
         @Override
@@ -243,12 +291,15 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             String pkg = x.getPackageName();
             String s1 = oldSubs != null ? oldSubs.get(pkg) : null;
             String s2 = newSubs != null ? newSubs.get(pkg) : null;
+            String c1 = oldCats != null ? oldCats.get(pkg) : null;
+            String c2 = newCats != null ? newCats.get(pkg) : null;
             return String.valueOf(x.getName()).equals(String.valueOf(y.getName()))
                     && x.getTier() == y.getTier()
                     && x.getQuotaSeconds() == y.getQuotaSeconds()
                     && x.isMuted() == y.isMuted()
                     && x.isProtected() == y.isProtected()
-                    && String.valueOf(s1).equals(String.valueOf(s2));
+                    && String.valueOf(s1).equals(String.valueOf(s2))
+                    && String.valueOf(c1).equals(String.valueOf(c2));
         }
 
         @Override
@@ -320,7 +371,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             boolean matchesTier = tierFilter == null || a.getTier() == tierFilter;
             if (matchesText && matchesTier) nextShown.add(a);
         }
-        DiffUtil.DiffResult diff = calculateDiff(shown, subtitleByPkg, nextShown, subtitleByPkg);
+        DiffUtil.DiffResult diff = calculateDiff(shown, subtitleByPkg, categoryByPkg, nextShown, subtitleByPkg, categoryByPkg);
         shown.clear();
         shown.addAll(nextShown);
         diff.dispatchUpdatesTo(this);
@@ -347,7 +398,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
                 handled = true;
             }
             if (payloads.contains(PAYLOAD_META)) {
-                h.role.setText(resolveSubtitle(a));
+                bindCategoryAndSubtitle(h, a);
                 handled = true;
             }
             if (handled) {
@@ -394,7 +445,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             h.itemView.setTranslationY(0f);
         }
         h.name.setText(a.getName());
-        h.role.setText(resolveSubtitle(a));
+        bindCategoryAndSubtitle(h, a);
         IconCache.load(c, a.getPackageName(), h.icon);
 
         String accentKey = ThemePaletteManager.isGradientMode(c)
@@ -633,7 +684,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         AppItem bound;
         String accentKey;
         final ImageView icon, muteIcon;
-        final TextView name, role, protectedBadge, muteLabel, white, grey, black, quotaLabel, quotaValue;
+        final TextView name, category, role, protectedBadge, muteLabel, white, grey, black, quotaLabel, quotaValue;
         final FrameLayout pill;
         final View indicator, muteBtn;
         final LinearLayout quota;
@@ -643,6 +694,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             super(v);
             icon = v.findViewById(R.id.ivAppIcon);
             name = v.findViewById(R.id.tvAppName);
+            category = v.findViewById(R.id.tvAppCategory);
             role = v.findViewById(R.id.tvAppRole);
             protectedBadge = v.findViewById(R.id.tvProtectedBadge);
             muteBtn = v.findViewById(R.id.btnMuteApp);
