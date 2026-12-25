@@ -34,6 +34,7 @@ import com.sakib.portebo.ui.ThemePaletteManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.IconCache;
+import java.text.Normalizer;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -63,6 +64,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     private final List<AppItem> shown = new ArrayList<>();
     private final Map<String, String> subtitleByPkg = new HashMap<>();
     private final Map<String, String> categoryByPkg = new HashMap<>();
+    private final Map<String, String> searchTagsByPkg = new HashMap<>();
     private final Map<String, AppTiersViewModel.PendingEdit> stagedByPkg = new HashMap<>();
     private final Map<String, Long> stableIds = new HashMap<>();
     private long nextStableId = 1L;
@@ -111,6 +113,57 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
 
     public Map<String, String> getCategoriesSnapshot() {
         return new HashMap<>(categoryByPkg);
+    }
+
+    public void setSearchTags(@Nullable Map<String, String> nextSearchTags) {
+        searchTagsByPkg.clear();
+        if (nextSearchTags != null) {
+            searchTagsByPkg.putAll(nextSearchTags);
+        }
+    }
+
+    @NonNull
+    public static String normalizeForSearch(@Nullable String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String nfd = Normalizer.normalize(raw, Normalizer.Form.NFD);
+        StringBuilder sb = new StringBuilder(nfd.length());
+        for (int i = 0; i < nfd.length(); i++) {
+            char ch = nfd.charAt(i);
+            if (ch >= '\u0300' && ch <= '\u036F') continue;
+            sb.append(ch);
+        }
+        return Normalizer.normalize(sb.toString(), Normalizer.Form.NFC)
+                .toLowerCase(Locale.ROOT)
+                .trim();
+    }
+
+    @NonNull
+    public static String[] splitQueryWords(@Nullable String rawQuery) {
+        String norm = normalizeForSearch(rawQuery);
+        if (norm.isEmpty()) {
+            return new String[0];
+        }
+        return norm.split("\\s+");
+    }
+
+    public static boolean matchesSearch(
+            @NonNull AppItem item,
+            @Nullable String normalizedTags,
+            @Nullable String[] queryWords
+    ) {
+        if (queryWords == null || queryWords.length == 0) {
+            return true;
+        }
+        String name = normalizeForSearch(item.getName());
+        String pkg = normalizeForSearch(item.getPackageName());
+        String tags = normalizedTags != null ? normalizedTags : "";
+        for (String word : queryWords) {
+            if (word.isEmpty()) continue;
+            if (!name.contains(word) && !pkg.contains(word) && !tags.contains(word)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public Map<String, AppTiersViewModel.PendingEdit> getStagedSnapshot() {
@@ -478,12 +531,11 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     }
 
     private void applyFilters() {
-        String x = query.toLowerCase(Locale.ROOT).trim();
+        String[] queryWords = splitQueryWords(query);
         List<AppItem> nextShown = new ArrayList<>();
         for (AppItem a : all) {
-            boolean matchesText = x.isEmpty()
-                    || a.getName().toLowerCase(Locale.ROOT).contains(x)
-                    || a.getPackageName().toLowerCase(Locale.ROOT).contains(x);
+            String tags = searchTagsByPkg.get(a.getPackageName());
+            boolean matchesText = matchesSearch(a, tags, queryWords);
             boolean matchesTier = tierFilter == null || a.getTier() == tierFilter;
             if (matchesText && matchesTier) nextShown.add(a);
         }

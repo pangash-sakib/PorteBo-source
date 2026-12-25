@@ -527,11 +527,16 @@ public class AppTiersFragment extends Fragment {
                 sortApps(sorted, metrics, mode);
 
                 Context loc = LanguageManager.wrap(appCtx);
+                Context enCtx = contextForLocale(appCtx, Locale.ENGLISH);
+                Context bnCtx = contextForLocale(appCtx, new Locale("bn", "BD"));
+                String protectedEn = enCtx.getString(R.string.tier_protected_badge);
+                String protectedBn = bnCtx.getString(R.string.tier_protected_badge);
                 long nowMs = System.currentTimeMillis();
                 Map<String, String> subtitles = new HashMap<>(sorted.size());
                 Map<String, String> categories = new HashMap<>(sorted.size());
+                Map<String, String> searchTags = new HashMap<>(sorted.size());
                 int wc = 0, gc = 0, bc = 0;
-                String q = currentQuery.toLowerCase(Locale.ROOT).trim();
+                String[] queryWords = AppTierAdapter.splitQueryWords(currentQuery);
                 List<AppItem> filtered = new ArrayList<>(sorted.size());
                 List<String> iconPkgs = new ArrayList<>(12);
                 for (AppItem item : sorted) {
@@ -541,10 +546,15 @@ public class AppTiersFragment extends Fragment {
 
                     String pkg = item.getPackageName();
                     AppCategories.Result catRes = catResults.get(pkg);
-                    categories.put(
-                            pkg,
-                            catRes != null ? catRes.category.label(loc) : AppCategories.Category.OTHERS.label(loc)
-                    );
+                    AppCategories.Category cat = catRes != null ? catRes.category : AppCategories.Category.OTHERS;
+                    categories.put(pkg, cat.label(loc));
+                    StringBuilder tagBuilder = new StringBuilder();
+                    tagBuilder.append(cat.label(enCtx)).append(' ').append(cat.label(bnCtx));
+                    if (item.isProtected()) {
+                        tagBuilder.append(' ').append(protectedEn).append(' ').append(protectedBn);
+                    }
+                    String normalizedTags = AppTierAdapter.normalizeForSearch(tagBuilder.toString());
+                    searchTags.put(pkg, normalizedTags);
 
                     if (!mode.isNameSort()) {
                         subtitles.put(
@@ -553,9 +563,7 @@ public class AppTiersFragment extends Fragment {
                         );
                     }
 
-                    boolean matchesText = q.isEmpty()
-                            || item.getName().toLowerCase(Locale.ROOT).contains(q)
-                            || pkg.toLowerCase(Locale.ROOT).contains(q);
+                    boolean matchesText = AppTierAdapter.matchesSearch(item, normalizedTags, queryWords);
                     boolean matchesTier = tierSnapshot == null || item.getTier() == tierSnapshot;
                     if (matchesText && matchesTier) {
                         filtered.add(item);
@@ -593,6 +601,7 @@ public class AppTiersFragment extends Fragment {
                         }
                     } : null;
                     if (adapter != null) {
+                        adapter.setSearchTags(searchTags);
                         adapter.applySortedResult(
                                 sorted, filtered, subtitles, categories, nextStaged, mode,
                                 currentQuery, tierSnapshot,
@@ -884,6 +893,16 @@ public class AppTiersFragment extends Fragment {
             pattern = "%.0f";
         }
         return String.format(Locale.US, pattern, result) + " " + unit;
+    }
+
+    private static Context contextForLocale(@NonNull Context base, @NonNull Locale locale) {
+        Configuration cfg = new Configuration(base.getResources().getConfiguration());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            cfg.setLocales(new android.os.LocaleList(locale));
+        } else {
+            cfg.locale = locale;
+        }
+        return base.createConfigurationContext(cfg);
     }
 
     private static String formatDurationShort(Context loc, long ms) {
