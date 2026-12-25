@@ -39,6 +39,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ProgressBar;
@@ -100,6 +101,7 @@ public class AppTiersFragment extends Fragment {
     }
 
     private EditText search;
+    private ImageButton clearSearchBtn;
     private AppItem.Tier selectedTier;
     private AppTiersViewModel viewModel;
     private MaterialButton saveButton;
@@ -188,6 +190,10 @@ public class AppTiersFragment extends Fragment {
         g = r.findViewById(R.id.tvCountGreylist);
         b = r.findViewById(R.id.tvCountBlacklist);
         search = r.findViewById(R.id.etSearchApps);
+        clearSearchBtn = r.findViewById(R.id.btnClearSearch);
+        if (clearSearchBtn != null) {
+            clearSearchBtn.setOnClickListener(v -> clearSearch());
+        }
         viewModel = new ViewModelProvider(this).get(AppTiersViewModel.class);
         saveButton = r.findViewById(R.id.btnSaveTiers);
         saveButton.setOnClickListener(v -> saveStagedChanges());
@@ -242,7 +248,7 @@ public class AppTiersFragment extends Fragment {
                     InfoPopover.show(infoBtn, R.string.info_tiers_title, R.string.info_tiers_body)
             );
         }
-        AnimUtils.attachPress(saveButton, all, w, g, b, infoBtn);
+        AnimUtils.attachPress(saveButton, all, w, g, b, infoBtn, clearSearchBtn);
 
         search.addTextChangedListener(new TextWatcher() {
             @Override
@@ -251,6 +257,7 @@ public class AppTiersFragment extends Fragment {
             @Override
             public void onTextChanged(CharSequence s, int st, int before, int count) {
                 adapter.filter(s.toString());
+                updateClearButtonVisibility();
                 updateStripVisibility(true);
             }
 
@@ -259,6 +266,7 @@ public class AppTiersFragment extends Fragment {
         });
         search.setOnFocusChangeListener((v, hasFocus) -> {
             searchFocused = hasFocus;
+            updateClearButtonVisibility();
             updateStripVisibility(true);
         });
 
@@ -277,6 +285,7 @@ public class AppTiersFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         observedRootView = view;
         searchFocused = search != null && search.hasFocus();
+        updateClearButtonVisibility();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             ViewCompat.setOnApplyWindowInsetsListener(view, (v, insets) -> {
                 boolean visible = insets.isVisible(WindowInsetsCompat.Type.ime())
@@ -382,6 +391,10 @@ public class AppTiersFragment extends Fragment {
         if (search != null) {
             search.setOnFocusChangeListener(null);
         }
+        if (clearSearchBtn != null) {
+            clearSearchBtn.setOnClickListener(null);
+            clearSearchBtn = null;
+        }
         if (observedRootView != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 ViewCompat.setOnApplyWindowInsetsListener(observedRootView, null);
@@ -453,6 +466,7 @@ public class AppTiersFragment extends Fragment {
             return;
         }
         UsageAccess.recheck(requireContext());
+        updateClearButtonVisibility();
         updateStripVisibility(false);
         if (skipNextResumeLoad) {
             skipNextResumeLoad = false;
@@ -938,6 +952,31 @@ public class AppTiersFragment extends Fragment {
 
     private boolean isSearchQueryNonEmpty() {
         return search != null && search.getText() != null && search.getText().length() > 0;
+    }
+
+    private void updateClearButtonVisibility() {
+        if (clearSearchBtn == null) return;
+        boolean show = isSearchQueryNonEmpty() || searchFocused;
+        clearSearchBtn.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void clearSearch() {
+        if (search == null) return;
+        search.setText("");
+        search.clearFocus();
+        searchFocused = false;
+        hideKeyboard(search);
+        updateClearButtonVisibility();
+        updateStripVisibility(true);
+    }
+
+    private void hideKeyboard(@NonNull View view) {
+        Context ctx = getContext();
+        if (ctx == null) return;
+        InputMethodManager imm = (InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
+        }
     }
 
     private void onImeVisibilityChanged(boolean visible) {

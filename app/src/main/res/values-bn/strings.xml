@@ -842,4 +842,6 @@
     <string name="tier_discard">বাদ দিন</string>
     <string name="tier_unsaved_title">অসংরক্ষিত পরিবর্তন</string>
     <string name="tier_unsaved_message">বের হওয়ার আগে অ্যাপ টিয়ারের অসংরক্ষিত পরিবর্তন সেভ করবেন নাকি বাদ দেবেন?</string>
+    <!-- Fix 47 stage 4b: Search clear button -->
+    <string name="app_tiers_search_clear">সার্চ মুছো</string>
 </resources>

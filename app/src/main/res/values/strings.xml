@@ -843,4 +843,6 @@
     <string name="tier_discard">Discard</string>
     <string name="tier_unsaved_title">Unsaved changes</string>
     <string name="tier_unsaved_message">Save or discard your pending app tier changes before leaving?</string>
+    <!-- Fix 47 stage 4b: Search clear button -->
+    <string name="app_tiers_search_clear">Clear search</string>
 </resources>
