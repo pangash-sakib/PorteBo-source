@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "exact": {
     "com.facebook.katana": "social",
     "com.facebook.lite": "social",
@@ -13,6 +13,7 @@
     "com.linkedin.android": "social",
     "com.pinterest": "social",
     "com.tumblr": "social",
+    "com.realmecomm.app": "social",
 
     "com.whatsapp": "messaging",
     "com.whatsapp.w4b": "messaging",
@@ -37,6 +38,7 @@
     "com.vimeo.android.videoapp": "video",
     "com.mxtech.videoplayer.ad": "video",
     "org.videolan.vlc": "video",
+    "com.google.android.videos": "video",
 
     "com.supercell.clashofclans": "games",
     "com.supercell.clashroyale": "games",
@@ -49,6 +51,7 @@
     "com.king.candycrushsaga": "games",
     "com.innersloth.spacemafia": "games",
     "com.activision.callofduty.shooter": "games",
+    "com.google.android.play.games": "games",
 
     "com.android.chrome": "browser",
     "org.mozilla.firefox": "browser",
@@ -67,6 +70,12 @@
     "ai.perplexity.app.android": "ai",
     "com.microsoft.copilot": "ai",
     "com.deepseek.chat": "ai",
+    "ai.x.grok": "ai",
+    "com.moonshot.kimichat": "ai",
+    "tech.butterfly.app": "ai",
+    "com.poe.android": "ai",
+    "com.tongyi.intl": "ai",
+    "ai.studley.app": "ai",
 
     "com.spotify.music": "audio",
     "com.google.android.apps.youtube.music": "audio",
@@ -108,6 +117,10 @@
     "us.zoom.videomeetings": "productivity",
     "com.slack": "productivity",
     "com.adobe.reader": "productivity",
+    "com.arena.banglalinkmela.app": "productivity",
+    "net.omobio.robisc": "productivity",
+    "teletalk.teletalkcustomerapp": "productivity",
+    "net.omobio.airtelsc": "productivity",
 
     "com.duolingo": "education",
     "org.khanacademy.android": "education",
@@ -118,6 +131,8 @@
     "com.udemy.android": "education",
     "com.microblink.photomath": "education",
     "org.wikipedia": "education",
+    "com.hdictionary.bn": "education",
+    "com.dotlanguages.languages": "education",
 
     "com.bKash.customerapp": "finance",
     "com.konasl.nagad": "finance",
@@ -125,6 +140,7 @@
     "com.google.android.apps.nbu.paisa.user": "finance",
     "com.google.android.apps.walletnfcrel": "finance",
     "com.binance.dev": "finance",
+    "com.ebl.skybanking": "finance",
 
     "com.google.android.apps.maps": "maps",
     "com.waze": "maps",
@@ -146,7 +162,9 @@
     "com.github.android": "tools",
     "com.termux": "tools",
     "com.google.android.inputmethod.latin": "tools",
-    "com.sakib.portebo": "tools"
+    "com.sakib.portebo": "tools",
+    "free.vpn.unblock.proxy.turbovpn": "tools",
+    "com.canva.editor": "tools"
   },
   "prefixes": {
     "com.supercell.": "games",
