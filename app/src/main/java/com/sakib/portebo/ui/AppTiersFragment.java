@@ -806,12 +806,51 @@ public class AppTiersFragment extends Fragment {
                 if (m.sizeBytes <= 0L) {
                     return loc.getString(R.string.tier_meta_size_unknown);
                 }
-                String size = BengaliDateFormat.digits(loc, Formatter.formatShortFileSize(loc, m.sizeBytes));
+                String size = BengaliDateFormat.digits(loc, formatBinarySizeShort(loc, m.sizeBytes));
                 return m.sizeApprox ? loc.getString(R.string.tier_meta_size_approx, size) : size;
             }
             default:
                 return "";
         }
+    }
+
+    private static String formatBinarySizeShort(Context loc, long sizeBytes) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return Formatter.formatShortFileSize(loc, sizeBytes);
+        }
+        double result = sizeBytes;
+        String unit = "B";
+        if (result > 900.0) {
+            unit = "KB";
+            result /= 1024.0;
+        }
+        if (result > 900.0) {
+            unit = "MB";
+            result /= 1024.0;
+        }
+        if (result > 900.0) {
+            unit = "GB";
+            result /= 1024.0;
+        }
+        if (result > 900.0) {
+            unit = "TB";
+            result /= 1024.0;
+        }
+        if (result > 900.0) {
+            unit = "PB";
+            result /= 1024.0;
+        }
+        String pattern;
+        if ("B".equals(unit) || result >= 100.0) {
+            pattern = "%.0f";
+        } else if (result < 1.0) {
+            pattern = "%.2f";
+        } else if (result < 10.0) {
+            pattern = "%.1f";
+        } else {
+            pattern = "%.0f";
+        }
+        return String.format(Locale.US, pattern, result) + " " + unit;
     }
 
     private static String formatDurationShort(Context loc, long ms) {
