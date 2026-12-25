@@ -2,15 +2,20 @@ package com.sakib.portebo.data;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 
+import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.model.AppItem;
+import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AppMonitorService;
+import com.sakib.portebo.util.UsageAccess;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -25,9 +30,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.Calendar;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class AppTierManager {
     public interface AppListCallback {
@@ -48,6 +55,14 @@ public final class AppTierManager {
             "com.android.camera2", "com.google.android.contacts", "com.android.contacts",
             "com.android.systemui"
     ));
+    private static final Set<String> AUTO_TIER_SKIP_PACKAGES = new HashSet<>(Arrays.asList(
+            "com.google.android.apps.nbu.files",
+            "com.google.android.apps.photos",
+            "com.google.android.gallery3d"
+    ));
+    private static final long AUTO_TIER_THRESHOLD_MS_PER_DAY = 10L * 60L * 1000L;
+    private static final long DAY_MS = 24L * 60L * 60L * 1000L;
+    private static final AtomicBoolean AUTO_TIER_RUNNING = new AtomicBoolean(false);
     private static final Object RECONCILE_LOCK = new Object();
     private static final ExecutorService IO_EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
@@ -190,6 +205,7 @@ public final class AppTierManager {
         boolean changed = x.getTier() != tier;
         x.setTier(tier);
         if (changed) {
+            x.setUserSet(true);
             PrefsManager.markTierChanged(c);
         }
         refreshSnapshot();
@@ -201,10 +217,27 @@ public final class AppTierManager {
         }
     }
 
+    private static AppItem.Tier defaultTierForCategory(AppCategories.Category cat) {
+        if (cat == null) return AppItem.Tier.WHITELIST;
+        switch (cat) {
+            case SOCIAL:
+            case MESSAGING:
+            case VIDEO:
+                return AppItem.Tier.GREYLIST;
+            case GAMES:
+                return AppItem.Tier.BLACKLIST;
+            default:
+                return AppItem.Tier.WHITELIST;
+        }
+    }
+
     public static synchronized void addApp(Context c, String pkg, String name) {
         if (!ParentControlManager.canEdit(c) || appMap.containsKey(pkg)) return;
         boolean p = isProtectedSystemApp(c, pkg);
-        appMap.put(pkg, new AppItem(pkg, name, AppItem.Tier.WHITELIST, 300, 0, p));
+        AppItem.Tier defTier = p
+                ? AppItem.Tier.WHITELIST
+                : defaultTierForCategory(AppCategories.getCachedCategoryIfReady(pkg));
+        appMap.put(pkg, new AppItem(pkg, name, defTier, 300, 0, p, false));
         refreshSnapshot();
         dataVersion++;
         saveTiersDebounced(c);
@@ -251,6 +284,8 @@ public final class AppTierManager {
                 }
             }
 
+            List<String> newlyAddedUnprotected = new ArrayList<>();
+            List<AppItem> snapshotForCats = null;
             synchronized (AppTierManager.class) {
                 HOME_PACKAGES.clear();
                 HOME_PACKAGES.addAll(newHome);
@@ -268,8 +303,12 @@ public final class AppTierManager {
                                 AppItem.Tier.WHITELIST,
                                 300,
                                 PrefsManager.getGreylistUsedSeconds(pkg),
-                                prot
+                                prot,
+                                false
                         ));
+                        if (!prot) {
+                            newlyAddedUnprotected.add(pkg);
+                        }
                     }
                 }
                 for (AppItem item : appMap.values()) {
@@ -278,10 +317,47 @@ public final class AppTierManager {
                         item.setTier(AppItem.Tier.WHITELIST);
                     }
                 }
-                refreshSnapshot();
-                dataVersion++;
-                initialized = true;
-                saveTiersDebounced(ac);
+                if (!newlyAddedUnprotected.isEmpty()) {
+                    snapshotForCats = new ArrayList<>(appMap.values());
+                } else {
+                    refreshSnapshot();
+                    dataVersion++;
+                    initialized = true;
+                    saveTiersDebounced(ac);
+                }
+            }
+
+            if (snapshotForCats != null) {
+                Map<String, AppCategories.Result> catResults = null;
+                if (Looper.myLooper() != Looper.getMainLooper()) {
+                    try {
+                        catResults = AppCategories.resolveAll(ac, snapshotForCats);
+                    } catch (Exception ignored) { }
+                }
+                synchronized (AppTierManager.class) {
+                    for (String pkg : newlyAddedUnprotected) {
+                        AppItem item = appMap.get(pkg);
+                        if (item == null || item.isProtected() || item.isUserSet()
+                                || item.getTier() != AppItem.Tier.WHITELIST) {
+                            continue;
+                        }
+                        AppCategories.Category cat = null;
+                        if (catResults != null) {
+                            AppCategories.Result res = catResults.get(pkg);
+                            if (res != null) cat = res.category;
+                        } else {
+                            cat = AppCategories.getCachedCategoryIfReady(pkg);
+                        }
+                        AppItem.Tier defTier = defaultTierForCategory(cat);
+                        if (defTier != AppItem.Tier.WHITELIST) {
+                            item.setTier(defTier);
+                        }
+                    }
+                    refreshSnapshot();
+                    dataVersion++;
+                    initialized = true;
+                    saveTiersDebounced(ac);
+                }
             }
             notifyListeners();
         }
@@ -304,7 +380,8 @@ public final class AppTierManager {
                             t,
                             o.optInt("quota", 300),
                             PrefsManager.getGreylistUsedSeconds(p),
-                            prot
+                            prot,
+                            o.optBoolean("userSet", true)
                     );
                     item.setMuted(o.optBoolean("muted", false));
                     appMap.put(p, item);
@@ -341,9 +418,186 @@ public final class AppTierManager {
                 o.put("tier", x.getTier().name());
                 o.put("quota", x.getQuotaSeconds());
                 o.put("muted", x.isMuted());
+                o.put("userSet", x.isUserSet());
                 a.put(o);
             }
             c.getSharedPreferences("portebo_tiers", 0).edit().putString("tiers_json", a.toString()).apply();
         } catch (Exception ignored) { }
+    }
+
+    public static void scheduleDailyAutoTierPassIfNeeded(Context c) {
+        if (c == null) return;
+        Context ac = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+        IO_EXECUTOR.execute(() -> runDailyAutoTierPassIfNeeded(ac));
+    }
+
+    public static void runDailyAutoTierPassIfNeededAsync(Context c, Runnable onDone) {
+        if (c == null) {
+            if (onDone != null) onDone.run();
+            return;
+        }
+        Context ac = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+        IO_EXECUTOR.execute(() -> {
+            try {
+                runDailyAutoTierPassIfNeeded(ac);
+            } finally {
+                if (onDone != null) onDone.run();
+            }
+        });
+    }
+
+    private static void runDailyAutoTierPassIfNeeded(Context ac) {
+        if (ac == null) return;
+        if (LockdownManager.isLockdownActive(ac) || PrefsManager.wasAutoTierRunToday(ac)) {
+            return;
+        }
+        if (!AUTO_TIER_RUNNING.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            if (LockdownManager.isLockdownActive(ac) || PrefsManager.wasAutoTierRunToday(ac)) {
+                return;
+            }
+            ensureSavedLoaded(ac);
+            synchronized (RECONCILE_LOCK) {
+                if (!initialized) {
+                    reconcileWithInstalledApps(ac);
+                }
+            }
+            List<AppItem> snapshot = getAllApps();
+            boolean hasCandidate = false;
+            for (AppItem item : snapshot) {
+                if (!item.isProtected() && !item.isUserSet() && item.getTier() == AppItem.Tier.WHITELIST) {
+                    hasCandidate = true;
+                    break;
+                }
+            }
+            if (!hasCandidate) {
+                PrefsManager.markAutoTierRunToday(ac);
+                return;
+            }
+
+            Map<String, AppCategories.Result> catResults = null;
+            try {
+                catResults = AppCategories.resolveAll(ac, snapshot);
+            } catch (Exception ignored) { }
+
+            boolean hasUsage = UsageAccess.isGranted(ac);
+            Map<String, Long> fgByPkg = new HashMap<>();
+            long spanDays = 7L;
+            if (hasUsage) {
+                try {
+                    UsageRepository.UsageReport report = UsageRepository.loadCached(ac, UsageRepository.Period.DAYS_7);
+                    if (report == null) {
+                        report = UsageRepository.load(ac, UsageRepository.Period.DAYS_7);
+                    }
+                    if (report != null && report.dataSinceMillis > 0L) {
+                        Calendar today = Calendar.getInstance();
+                        today.set(Calendar.HOUR_OF_DAY, 0);
+                        today.set(Calendar.MINUTE, 0);
+                        today.set(Calendar.SECOND, 0);
+                        today.set(Calendar.MILLISECOND, 0);
+                        long elapsedDays = Math.round((today.getTimeInMillis() - report.dataSinceMillis) / (double) DAY_MS) + 1L;
+                        spanDays = Math.max(1L, Math.min(7L, elapsedDays));
+                        for (UsageRepository.AppUsage u : report.apps) {
+                            if (u != null && u.packageName != null && u.foregroundMs > 0L) {
+                                fgByPkg.put(u.packageName, u.foregroundMs);
+                            }
+                        }
+                    }
+                } catch (Exception ignored) { }
+            }
+
+            PackageManager pm = ac.getPackageManager();
+            Map<String, AppItem.Tier> pendingUpdates = new HashMap<>();
+            Map<String, Double> usageAvgMins = new HashMap<>();
+            for (AppItem item : snapshot) {
+                if (item.isProtected() || item.isUserSet() || item.getTier() != AppItem.Tier.WHITELIST) {
+                    continue;
+                }
+                String pkg = item.getPackageName();
+                AppItem.Tier target = null;
+                if (catResults != null) {
+                    AppCategories.Result res = catResults.get(pkg);
+                    if (res != null) {
+                        AppItem.Tier catDefault = defaultTierForCategory(res.category);
+                        if (catDefault == AppItem.Tier.GREYLIST || catDefault == AppItem.Tier.BLACKLIST) {
+                            target = catDefault;
+                        }
+                    }
+                }
+                if (target == null && hasUsage && !AUTO_TIER_SKIP_PACKAGES.contains(pkg)) {
+                    Long fgObj = fgByPkg.get(pkg);
+                    if (fgObj != null && fgObj > spanDays * AUTO_TIER_THRESHOLD_MS_PER_DAY) {
+                        try {
+                            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                            boolean isSys = (ai.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+                            boolean isImage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                                    && ai.category == ApplicationInfo.CATEGORY_IMAGE;
+                            if (isSys && !isImage) {
+                                target = AppItem.Tier.GREYLIST;
+                                usageAvgMins.put(pkg, (fgObj / 60_000.0) / spanDays);
+                            }
+                        } catch (Exception ignored) { }
+                    }
+                }
+                if (target != null) {
+                    pendingUpdates.put(pkg, target);
+                }
+            }
+
+            if (LockdownManager.isLockdownActive(ac)) {
+                return;
+            }
+
+            List<String> logLines = new ArrayList<>();
+            int changedCount = 0;
+            synchronized (AppTierManager.class) {
+                if (LockdownManager.isLockdownActive(ac)) {
+                    return;
+                }
+                for (Map.Entry<String, AppItem.Tier> e : pendingUpdates.entrySet()) {
+                    String pkg = e.getKey();
+                    AppItem.Tier target = e.getValue();
+                    AppItem live = appMap.get(pkg);
+                    if (live == null || live.isProtected() || live.isUserSet()
+                            || live.getTier() != AppItem.Tier.WHITELIST) {
+                        continue;
+                    }
+                    if (target != AppItem.Tier.GREYLIST && target != AppItem.Tier.BLACKLIST) {
+                        continue;
+                    }
+                    live.setTier(target);
+                    if (target == AppItem.Tier.GREYLIST) {
+                        live.setQuotaSeconds(300);
+                    }
+                    changedCount++;
+                    Double avgMin = usageAvgMins.get(pkg);
+                    if (avgMin != null) {
+                        logLines.add("AUTOTIER pkg=" + pkg
+                                + " avgMin=" + String.format(Locale.US, "%.1f", avgMin)
+                                + " from=WHITELIST to=GREYLIST");
+                    }
+                }
+                PrefsManager.markAutoTierRunToday(ac);
+                if (changedCount > 0) {
+                    refreshSnapshot();
+                    dataVersion++;
+                    saveTiersDebounced(ac);
+                }
+            }
+
+            if (!logLines.isEmpty()) {
+                DebugLog.init(ac);
+                for (String line : logLines) {
+                    DebugLog.add(line);
+                }
+            }
+            if (changedCount > 0) {
+                notifyListeners();
+            }
+        } finally {
+            AUTO_TIER_RUNNING.set(false);
+        }
     }
 }

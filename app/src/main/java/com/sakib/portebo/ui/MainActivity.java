@@ -394,6 +394,7 @@ public class MainActivity extends PaletteActivity {
             if (!isFinishing() && !isDestroyed() && PrefsManager.isPrivacyAccepted(this)) {
                 MessageManager.refreshReleases(this);
                 UsageRepository.scheduleDailySnapshotIfNeeded(getApplicationContext());
+                AppTierManager.scheduleDailyAutoTierPassIfNeeded(getApplicationContext());
             }
         }, 1500L);
     }

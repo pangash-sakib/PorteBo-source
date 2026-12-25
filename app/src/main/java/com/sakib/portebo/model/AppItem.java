@@ -14,14 +14,20 @@ public class AppItem {
     private int usedSeconds;
     private boolean isProtected;
     private boolean isMuted;
+    private boolean userSet;
 
     public AppItem(String packageName, String name, Tier tier, int quotaSeconds, int usedSeconds, boolean isProtected) {
+        this(packageName, name, tier, quotaSeconds, usedSeconds, isProtected, true);
+    }
+
+    public AppItem(String packageName, String name, Tier tier, int quotaSeconds, int usedSeconds, boolean isProtected, boolean userSet) {
         this.packageName = packageName;
         this.name = name;
         this.tier = tier;
         this.quotaSeconds = quotaSeconds > 0 ? quotaSeconds : 300;
         this.usedSeconds = usedSeconds;
         this.isProtected = isProtected;
+        this.userSet = userSet;
     }
 
     public String getPackageName() { return packageName; }
@@ -46,4 +52,6 @@ public class AppItem {
     public void setProtected(boolean isProtected) { this.isProtected = isProtected; }
     public boolean isMuted() { return isMuted; }
     public void setMuted(boolean muted) { this.isMuted = muted; }
+    public boolean isUserSet() { return userSet; }
+    public void setUserSet(boolean userSet) { this.userSet = userSet; }
 }

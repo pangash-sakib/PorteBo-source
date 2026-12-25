@@ -51,7 +51,7 @@ public class BootReceiver extends BroadcastReceiver {
             final Context appContext = c.getApplicationContext() != null ? c.getApplicationContext() : c;
             final PendingResult pendingResult = goAsync();
             final AtomicBoolean finished = new AtomicBoolean(false);
-            final AtomicInteger pendingTasks = new AtomicInteger(2);
+            final AtomicInteger pendingTasks = new AtomicInteger(3);
             final Handler mainHandler = new Handler(Looper.getMainLooper());
             final Runnable finishSafely = () -> {
                 if (finished.compareAndSet(false, true)) {
@@ -68,6 +68,7 @@ public class BootReceiver extends BroadcastReceiver {
             };
             mainHandler.postDelayed(finishSafely, 45_000L);
             UsageRepository.runDailySnapshotIfNeededAsync(appContext, markTaskDone);
+            AppTierManager.runDailyAutoTierPassIfNeededAsync(appContext, markTaskDone);
             try {
                 UpdateManager.checkForUpdate(appContext, (hasUpdate, latestVersion, releaseNotes) -> {
                     try {

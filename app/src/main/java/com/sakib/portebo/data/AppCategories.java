@@ -158,6 +158,17 @@ public final class AppCategories {
 
     private AppCategories() {}
 
+    @Nullable
+    public static Category getCachedCategoryIfReady(@NonNull String pkg) {
+        synchronized (LOCK) {
+            if (!diskCacheLoaded || invalidated) {
+                return null;
+            }
+            CacheEntry entry = cache.get(pkg);
+            return entry != null ? entry.category : null;
+        }
+    }
+
     public static void invalidate(@Nullable Context context) {
         synchronized (LOCK) {
             cache.clear();

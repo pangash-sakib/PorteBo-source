@@ -709,4 +709,18 @@ public final class PrefsManager {
         String safe = (sortKey == null || sortKey.isEmpty()) ? "NAME_ASC" : sortKey;
         prefs.edit().putString(KEY_APP_TIERS_SORT, safe).apply();
     }
+
+    public static boolean wasAutoTierRunToday(Context context) {
+        init(context);
+        if (prefs == null) return false;
+        String lastDay = prefs.getString("auto_tier_last_day", "");
+        return getCurrentDayKey().equals(lastDay);
+    }
+
+    public static void markAutoTierRunToday(Context context) {
+        init(context);
+        if (prefs != null) {
+            prefs.edit().putString("auto_tier_last_day", getCurrentDayKey()).apply();
+        }
+    }
 }
