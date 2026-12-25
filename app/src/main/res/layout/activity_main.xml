@@ -104,7 +104,7 @@
                 android:contentDescription="@string/tier_sort_more_desc"
                 android:padding="8dp"
                 android:scaleType="centerInside"
-                android:src="@drawable/ic_more_vert"
+                android:src="@drawable/ic_menu_hamburger"
                 android:visibility="gone"
                 app:tint="@color/text_primary" />
         </FrameLayout>

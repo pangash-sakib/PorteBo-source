@@ -368,6 +368,9 @@ public class MainActivity extends PaletteActivity {
         badge = findViewById(R.id.tvBellBadge);
         bellIcon = findViewById(R.id.ivBellIcon);
         moreBtn = findViewById(R.id.btnAppTiersMore);
+        if (moreBtn != null) {
+            moreBtn.setImageDrawable(new MenuCloseDrawable(this));
+        }
 
         if (floatingNavContainer != null) {
             floatingNavContainer.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
@@ -1702,6 +1705,9 @@ public class MainActivity extends PaletteActivity {
         }
         if (moreBtn != null) {
             moreBtn.animate().cancel();
+            if (moreBtn.getDrawable() instanceof MenuCloseDrawable) {
+                ((MenuCloseDrawable) moreBtn.getDrawable()).cancelAnimation();
+            }
         }
         captureInProgress = false;
         if (!recreatingForTheme) {

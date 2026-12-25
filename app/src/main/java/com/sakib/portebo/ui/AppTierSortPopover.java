@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.graphics.drawable.Drawable;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -78,6 +79,35 @@ public final class AppTierSortPopover {
 
     private static ActiveState activeState;
 
+    @Nullable
+    private static MenuCloseDrawable findMenuIcon(@Nullable View anchor) {
+        if (anchor instanceof ImageView) {
+            Drawable d = ((ImageView) anchor).getDrawable();
+            if (d instanceof MenuCloseDrawable) {
+                return (MenuCloseDrawable) d;
+            }
+        }
+        return null;
+    }
+
+    private static void morphIcon(@Nullable View anchor, float target, long durationMs, boolean opening) {
+        MenuCloseDrawable icon = findMenuIcon(anchor);
+        if (icon == null || anchor == null) return;
+        icon.animateTo(
+                target,
+                durationMs,
+                opening ? AnimUtils.DECELERATE : AnimUtils.ACCELERATE,
+                anchor.getContext()
+        );
+    }
+
+    private static void resetIconImmediate(@Nullable View anchor) {
+        MenuCloseDrawable icon = findMenuIcon(anchor);
+        if (icon != null) {
+            icon.snapTo(0f);
+        }
+    }
+
     private static final class ActiveState {
         final WeakReference<View> anchorRef;
         final WeakReference<FrameLayout> scrimRef;
@@ -108,7 +138,8 @@ public final class AppTierSortPopover {
             dismiss();
             return;
         }
-        dismissImmediate();
+        boolean reopenSameAnchor = activeState != null && activeState.anchorRef.get() == anchor;
+        dismissImmediate(!reopenSameAnchor);
 
         Context context = anchor.getContext();
         Context loc = LanguageManager.wrap(context);
@@ -334,6 +365,7 @@ public final class AppTierSortPopover {
         }
         anchor.addOnAttachStateChangeListener(state.attachListener);
         activeState = state;
+        morphIcon(anchor, 1f, ENTER_MS, true);
     }
 
     private static void addGroupHeader(
@@ -497,6 +529,7 @@ public final class AppTierSortPopover {
         }
         state.dismissing = true;
         detachListeners(state);
+        morphIcon(state.anchorRef.get(), 0f, EXIT_MS, false);
 
         MaterialCardView card = state.cardRef.get();
         FrameLayout scrim = state.scrimRef.get();
@@ -520,8 +553,19 @@ public final class AppTierSortPopover {
         if (state == null) {
             return;
         }
+        dismissImmediate(true);
+    }
+
+    private static void dismissImmediate(boolean resetIcon) {
+        ActiveState state = activeState;
+        if (state == null) {
+            return;
+        }
         state.dismissing = true;
         detachListeners(state);
+        if (resetIcon) {
+            resetIconImmediate(state.anchorRef.get());
+        }
         MaterialCardView card = state.cardRef.get();
         if (card != null) {
             card.animate().cancel();

@@ -98,6 +98,7 @@ public class AppTiersFragment extends Fragment {
     private Map<String, AppMetrics> cachedMetrics = new HashMap<>();
     private boolean metricsLoadedOnce = false;
     private boolean metricsLoadedForUsage = false;
+    private boolean pendingScrollToTop = false;
 
     private final UsageAccess.Listener usageAccessListener = granted -> {
         if (!isAdded() || getView() == null) return;
@@ -226,6 +227,7 @@ public class AppTiersFragment extends Fragment {
     private void onSortSelected(@NonNull AppTierSortPopover.SortMode mode) {
         if (!isAdded()) return;
         sortMode = mode;
+        pendingScrollToTop = true;
         PrefsManager.setAppTiersSort(requireContext(), mode.name());
         loadAppsAsync(false);
     }
@@ -264,6 +266,7 @@ public class AppTiersFragment extends Fragment {
             alphabetIndex.detachFromRecyclerView();
             alphabetIndex = null;
         }
+        pendingScrollToTop = false;
         mainHandler.removeCallbacksAndMessages(null);
         progressBar = null;
         super.onDestroyView();
@@ -383,15 +386,32 @@ public class AppTiersFragment extends Fragment {
                 final int fw = wc, fg = gc, fb = bc, ft = sorted.size();
                 mainHandler.post(() -> {
                     if (!isAdded() || getView() == null || gen != loadGen) return;
+                    final boolean scrollToTop = pendingScrollToTop;
+                    pendingScrollToTop = false;
                     appliedDataVersion = versionSnapshot;
                     whiteCount = fw;
                     greyCount = fg;
                     blackCount = fb;
+                    final Runnable commitCallback = scrollToTop ? () -> {
+                        if (list != null) {
+                            list.stopScroll();
+                            RecyclerView.LayoutManager lm = list.getLayoutManager();
+                            if (lm instanceof LinearLayoutManager) {
+                                ((LinearLayoutManager) lm).scrollToPositionWithOffset(0, 0);
+                            } else {
+                                list.scrollToPosition(0);
+                            }
+                        }
+                        if (alphabetIndex != null) {
+                            alphabetIndex.resetToTop();
+                        }
+                    } : null;
                     if (adapter != null) {
                         adapter.applySortedResult(
                                 sorted, filtered, subtitles, categories, mode,
                                 currentQuery, tierSnapshot,
-                                diffBaseItems, diffBaseSubs, diffBaseCats, diff
+                                diffBaseItems, diffBaseSubs, diffBaseCats, diff,
+                                commitCallback
                         );
                     }
                     drawCounts(ft);

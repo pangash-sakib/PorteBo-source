@@ -13,6 +13,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
@@ -130,7 +131,8 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             List<AppItem> diffBaseItems,
             Map<String, String> diffBaseSubtitles,
             Map<String, String> diffBaseCategories,
-            DiffUtil.DiffResult precomputedDiff
+            DiffUtil.DiffResult precomputedDiff,
+            @Nullable Runnable commitCallback
     ) {
         if (sortMode != mode || lastAnimatedPosition >= 0) {
             staggerActive = false;
@@ -157,6 +159,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         shown.addAll(filteredList);
         diff.dispatchUpdatesTo(this);
         notifyListChanged();
+        if (commitCallback != null) {
+            commitCallback.run();
+        }
     }
 
     public void updateData(List<AppItem> a) {

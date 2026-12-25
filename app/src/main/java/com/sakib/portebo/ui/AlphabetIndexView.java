@@ -145,6 +145,14 @@ public class AlphabetIndexView extends View {
         invalidate();
     }
 
+    public void resetToTop() {
+        activeSectionIndex = -1;
+        dragging = false;
+        thumbFraction = 0f;
+        hideBubbleImmediate();
+        invalidate();
+    }
+
     private void syncThumbFromRecycler(@NonNull RecyclerView rv) {
         int range = rv.computeVerticalScrollRange();
         int extent = rv.computeVerticalScrollExtent();
