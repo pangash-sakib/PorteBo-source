@@ -43,6 +43,7 @@ import org.json.JSONObject;
 
 public final class AppCategories {
     private static final String ASSET_FILE = "app_categories.json";
+    private static final int RESOLVER_VERSION = 2;
     private static final String PREFS_NAME = "portebo_app_categories";
     private static final String KEY_CACHE_JSON = "cache_json";
     private static final String KEY_RULES_HASH = "rules_hash";
@@ -300,7 +301,11 @@ public final class AppCategories {
                 sb.append(name).append('\n');
                 sb.append("  pkg: ").append(pkg).append('\n');
                 sb.append("  category: ").append(cat.label(enCtx)).append(" (").append(cat.key).append(")\n");
-                sb.append("  rule: ").append(rule).append('\n');
+                sb.append("  rule: ").append(rule);
+                if (isWeakRule(rule)) {
+                    sb.append(" [weak]");
+                }
+                sb.append('\n');
             }
 
             final String text = sb.toString();
@@ -337,13 +342,32 @@ public final class AppCategories {
         });
     }
 
+    private static boolean isWeakRule(@NonNull String rule) {
+        return rule.startsWith("app_info:");
+    }
+
     private static Result classifyPackage(
             PackageManager pm,
             String pkg,
             RuleSet rules,
             Set<String> browserPkgs
     ) {
-        // (a) rules from assets/app_categories.json (exact package, then longest prefix)
+        ApplicationInfo ai = null;
+        try {
+            ai = pm.getApplicationInfo(pkg, 0);
+        } catch (Exception ignored) { }
+
+        // (a) system / preinstalled updated-system apps (cannot be uninstalled)
+        if (ai != null) {
+            if ((ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0) {
+                return new Result(Category.SYSTEM, "flag:FLAG_UPDATED_SYSTEM_APP");
+            }
+            if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) {
+                return new Result(Category.SYSTEM, "flag:FLAG_SYSTEM");
+            }
+        }
+
+        // (b) rules from assets/app_categories.json (exact package, then longest prefix)
         Category exactCat = rules.exact.get(pkg);
         if (exactCat != null) {
             return new Result(exactCat, "json:exact:" + pkg);
@@ -354,14 +378,13 @@ public final class AppCategories {
             }
         }
 
-        // (b) browsers via resolving a browsable http intent
+        // (c) browsers via resolving a browsable http intent
         if (browserPkgs.contains(pkg)) {
             return new Result(Category.BROWSER, "intent:http_browsable");
         }
 
-        // (c) ApplicationInfo.category (API 26+; legacy FLAG_IS_GAME on API 24-25)
-        try {
-            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+        // (d) ApplicationInfo.category (API 26+; legacy FLAG_IS_GAME on API 24-25), weakest signal
+        if (ai != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 switch (ai.category) {
                     case ApplicationInfo.CATEGORY_GAME:
@@ -386,15 +409,7 @@ public final class AppCategories {
             } else if ((ai.flags & ApplicationInfo.FLAG_IS_GAME) != 0) {
                 return new Result(Category.GAMES, "app_info:FLAG_IS_GAME");
             }
-
-            // (d) system / preinstalled updated-system app
-            if ((ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0) {
-                return new Result(Category.SYSTEM, "flag:FLAG_UPDATED_SYSTEM_APP");
-            }
-            if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) {
-                return new Result(Category.SYSTEM, "flag:FLAG_SYSTEM");
-            }
-        } catch (Exception ignored) { }
+        }
 
         // (e) fallback
         return new Result(Category.OTHERS, "default:others");
@@ -463,7 +478,7 @@ public final class AppCategories {
             }
             Collections.sort(prefixes, (a, b) -> Integer.compare(b.prefix.length(), a.prefix.length()));
         } catch (Exception ignored) { }
-        loadedRules = new RuleSet(version, fnv1aHex(raw), exact, prefixes);
+        loadedRules = new RuleSet(version, fnv1aHex(raw) + ":r" + RESOLVER_VERSION, exact, prefixes);
         return loadedRules;
     }
 
