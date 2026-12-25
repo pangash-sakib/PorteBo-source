@@ -3,6 +3,7 @@ package com.sakib.portebo.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -122,11 +123,15 @@ public class AlphabetIndexView extends View {
     }
 
     public boolean canFitAllLetters(int viewHeightPx) {
-        if (!alphabetMode) return true;
-        int n = labels.length;
-        if (n <= 0 || viewHeightPx <= 0) return true;
-        float usableH = viewHeightPx - padTopPx - padBottomPx;
-        return usableH >= n * minLetterHeightPx;
+        return true;
+    }
+
+    private float effectiveTopPad(float h) {
+        return h > padTopPx + padBottomPx ? padTopPx : 0f;
+    }
+
+    private float effectiveUsableH(float h) {
+        return h > padTopPx + padBottomPx ? (h - padTopPx - padBottomPx) : h;
     }
 
     public void attachToRecyclerView(@NonNull RecyclerView rv) {
@@ -259,18 +264,23 @@ public class AlphabetIndexView extends View {
         super.onDraw(canvas);
         float w = getWidth();
         float h = getHeight();
-        float usableH = h - padTopPx - padBottomPx;
-        if (w <= 0f || usableH <= 0f) return;
+        if (w <= 0f || h <= 0f) return;
+        float topPad = effectiveTopPad(h);
+        float usableH = effectiveUsableH(h);
+        if (usableH <= 0f) return;
 
         if (alphabetMode) {
             int n = labels.length;
             if (n <= 0) return;
             float cellH = usableH / n;
-            if (cellH < minLetterHeightPx) return;
+            int step = 1;
+            while (step < n && cellH * step < minLetterHeightPx) {
+                step++;
+            }
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             float textOffsetY = -(fm.ascent + fm.descent) * 0.5f;
             float centerX = w * 0.5f;
-            for (int i = 0; i < n; i++) {
+            for (int i = 0; i < n; i += step) {
                 if (i == activeSectionIndex) {
                     textPaint.setColor(activeColor);
                     textPaint.setFakeBoldText(true);
@@ -278,7 +288,7 @@ public class AlphabetIndexView extends View {
                     textPaint.setColor(textColor);
                     textPaint.setFakeBoldText(false);
                 }
-                float cy = padTopPx + cellH * (i + 0.5f) + textOffsetY;
+                float cy = topPad + cellH * (i + 0.5f) + textOffsetY;
                 canvas.drawText(labels[i], centerX, cy, textPaint);
             }
             textPaint.setFakeBoldText(false);
@@ -292,7 +302,7 @@ public class AlphabetIndexView extends View {
 
         float thumbH = Math.max(minThumbHeightPx, usableH * (extent / (float) range));
         thumbH = Math.min(usableH, thumbH);
-        float top = padTopPx + (usableH - thumbH) * thumbFraction;
+        float top = topPad + (usableH - thumbH) * thumbFraction;
         float left = (w - thumbWidthPx) * 0.5f;
         thumbRect.set(left, top, left + thumbWidthPx, top + thumbH);
         thumbPaint.setColor(dragging ? activeColor : thumbColor);
@@ -311,9 +321,6 @@ public class AlphabetIndexView extends View {
         }
         int action = event.getActionMasked();
         if (alphabetMode) {
-            if (!canFitAllLetters()) {
-                return false;
-            }
             return handleAlphabetTouch(action, event.getY());
         }
         return handleThumbTouch(action, event.getY());
@@ -322,7 +329,9 @@ public class AlphabetIndexView extends View {
     private boolean handleAlphabetTouch(int action, float y) {
         int n = labels.length;
         if (n <= 0) return false;
-        float usableH = getHeight() - padTopPx - padBottomPx;
+        float h = getHeight();
+        float topPad = effectiveTopPad(h);
+        float usableH = effectiveUsableH(h);
         if (usableH <= 0f) return false;
 
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
@@ -334,7 +343,7 @@ public class AlphabetIndexView extends View {
             if (getParent() != null) {
                 getParent().requestDisallowInterceptTouchEvent(true);
             }
-            float frac = Math.max(0f, Math.min(0.9999f, (y - padTopPx) / usableH));
+            float frac = Math.max(0f, Math.min(0.9999f, (y - topPad) / usableH));
             int idx = Math.max(0, Math.min(n - 1, (int) (frac * n)));
             if (action == MotionEvent.ACTION_DOWN || idx != activeSectionIndex) {
                 int targetPos = findNearestSectionPosition(idx);
@@ -394,7 +403,9 @@ public class AlphabetIndexView extends View {
         int extent = recyclerView.computeVerticalScrollExtent();
         if (range <= extent || extent <= 0) return false;
 
-        float usableH = getHeight() - padTopPx - padBottomPx;
+        float h = getHeight();
+        float topPad = effectiveTopPad(h);
+        float usableH = effectiveUsableH(h);
         if (usableH <= 0f) return false;
 
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
@@ -402,7 +413,7 @@ public class AlphabetIndexView extends View {
             if (getParent() != null) {
                 getParent().requestDisallowInterceptTouchEvent(true);
             }
-            float frac = Math.max(0f, Math.min(1f, (y - padTopPx) / usableH));
+            float frac = Math.max(0f, Math.min(1f, (y - topPad) / usableH));
             thumbFraction = frac;
             int itemCount = recyclerView.getAdapter().getItemCount();
             int targetPos = Math.max(0, Math.min(itemCount - 1, Math.round(frac * (itemCount - 1))));
@@ -484,7 +495,10 @@ public class AlphabetIndexView extends View {
         x = Math.max(ThemePaletteManager.dpToPx(getContext(), 8),
                 Math.min(host.getWidth() - size - ThemePaletteManager.dpToPx(getContext(), 8), x));
 
-        float clampedLocalY = Math.max(padTopPx, Math.min(getHeight() - padBottomPx, localY));
+        float selfH = getHeight();
+        float topPad = effectiveTopPad(selfH);
+        float bottomPad = selfH > padTopPx + padBottomPx ? padBottomPx : 0f;
+        float clampedLocalY = Math.max(topPad, Math.min(selfH - bottomPad, localY));
         int y = Math.round(selfLoc[1] - hostLoc[1] + clampedLocalY - size * 0.5f);
         y = Math.max(ThemePaletteManager.dpToPx(getContext(), 8),
                 Math.min(host.getHeight() - size - ThemePaletteManager.dpToPx(getContext(), 8), y));
@@ -525,6 +539,34 @@ public class AlphabetIndexView extends View {
             bubbleView = null;
         }
         bubbleHost = null;
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w <= 0 || h <= 0) return;
+        if (w != oldw || h != oldh) {
+            hideBubbleImmediate();
+            if (alphabetMode && !dragging && recyclerView != null) {
+                removeCallbacks(deferredSectionSync);
+                post(deferredSectionSync);
+            } else if (!alphabetMode && !dragging && recyclerView != null) {
+                syncThumbFromRecycler(recyclerView);
+            }
+            invalidate();
+        }
+    }
+
+    @Override
+    protected void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        padTopPx = ThemePaletteManager.dpToPx(getContext(), 4);
+        padBottomPx = ThemePaletteManager.dpToPx(getContext(), 12);
+        thumbWidthPx = ThemePaletteManager.dpToPx(getContext(), 4);
+        minThumbHeightPx = ThemePaletteManager.dpToPx(getContext(), 36);
+        minLetterHeightPx = ThemePaletteManager.dpToPx(getContext(), 14);
+        hideBubbleImmediate();
+        invalidate();
     }
 
     @Override

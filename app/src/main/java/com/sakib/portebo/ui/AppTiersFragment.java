@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
@@ -128,8 +129,12 @@ public class AppTiersFragment extends Fragment {
             (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                 int h = bottom - top;
                 int oldH = oldBottom - oldTop;
+                if (h <= 0) {
+                    return;
+                }
                 if (h != oldH) {
-                    if (oldH == 0) {
+                    v.invalidate();
+                    if (oldH <= 0) {
                         v.post(() -> {
                             if (isAdded() && getView() != null) {
                                 updateStripVisibility(false);
@@ -424,6 +429,20 @@ public class AppTiersFragment extends Fragment {
             if (alphabetIndex != null) alphabetIndex.refreshTheme();
             updateStripVisibility(false);
             loadAppsAsync(false);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        stripStateInitialized = false;
+        if (alphabetIndex != null) {
+            alphabetIndex.post(() -> {
+                if (isAdded() && getView() != null && alphabetIndex != null) {
+                    alphabetIndex.invalidate();
+                    updateStripVisibility(false);
+                }
+            });
         }
     }
 
@@ -933,8 +952,7 @@ public class AppTiersFragment extends Fragment {
 
     private void updateStripVisibility(boolean animate) {
         if (!isAdded() || alphabetIndex == null || list == null) return;
-        boolean tooShort = alphabetIndex.isAlphabetMode() && !alphabetIndex.canFitAllLetters();
-        boolean shouldHide = searchFocused || imeVisible || isSearchQueryNonEmpty() || tooShort;
+        boolean shouldHide = searchFocused || imeVisible || isSearchQueryNonEmpty();
         if (stripStateInitialized && shouldHide == stripHidden) {
             return;
         }
