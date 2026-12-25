@@ -836,4 +836,10 @@
     <string name="app_categories_report_share_subject">PorteBo অ্যাপ ক্যাটাগরি রিপোর্ট</string>
     <string name="app_categories_report_share_failed">রিপোর্ট ফাইল তৈরি করা যায়নি</string>
     <string name="app_categories_report_no_share_app">রিপোর্ট শেয়ার করার অ্যাপ পাওয়া যায়নি</string>
+    <string name="tier_save_changes_count">সেভ (%1$s)</string>
+    <string name="tier_saved_toast">%1$sটি অ্যাপের পরিবর্তন সেভ হয়েছে</string>
+    <string name="tier_discard_changes">পরিবর্তন বাদ দিন</string>
+    <string name="tier_discard">বাদ দিন</string>
+    <string name="tier_unsaved_title">অসংরক্ষিত পরিবর্তন</string>
+    <string name="tier_unsaved_message">বের হওয়ার আগে অ্যাপ টিয়ারের অসংরক্ষিত পরিবর্তন সেভ করবেন নাকি বাদ দেবেন?</string>
 </resources>

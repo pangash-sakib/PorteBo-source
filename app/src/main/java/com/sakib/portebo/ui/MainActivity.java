@@ -34,6 +34,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -80,6 +81,7 @@ public class MainActivity extends PaletteActivity {
     private View fragmentContainerView;
     private View navItemsView;
     private GuardianAccessController guardianAccess;
+    private OnBackPressedCallback pendingTiersBackCallback;
     private static final long THEME_FADE_IN_MS = 220L;
     private static final ExecutorService IO_EXEC = Executors.newSingleThreadExecutor();
     private static Bitmap recreateOverlayBitmap;
@@ -194,6 +196,24 @@ public class MainActivity extends PaletteActivity {
 
         setupTabs();
         ensureFragments();
+        pendingTiersBackCallback = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                Fragment tiers = getSupportFragmentManager().findFragmentByTag(tag(1));
+                if (currentTab == 1 && tiers instanceof AppTiersFragment
+                        && ((AppTiersFragment) tiers).hasPendingChanges()) {
+                    ((AppTiersFragment) tiers).confirmLeave(() -> {
+                        pendingTiersBackCallback.setEnabled(false);
+                        getOnBackPressedDispatcher().onBackPressed();
+                    });
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, pendingTiersBackCallback);
+        updatePendingTiersBackCallback();
         now = SystemClock.elapsedRealtime();
         DebugLog.add("Perf: MainActivity.bindAndFragments " + (now - stepMs) + "ms");
         stepMs = now;
@@ -1183,14 +1203,24 @@ public class MainActivity extends PaletteActivity {
         }
         AnimUtils.attachPress(bell);
         bell.setOnClickListener(view -> {
-            startActivity(new Intent(this, NotificationsActivity.class));
-            if (!AnimUtils.areAnimationsEnabled(this)) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0);
-                } else {
-                    overridePendingTransition(0, 0);
+            Runnable openNotifs = () -> {
+                startActivity(new Intent(this, NotificationsActivity.class));
+                if (!AnimUtils.areAnimationsEnabled(this)) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0);
+                    } else {
+                        overridePendingTransition(0, 0);
+                    }
+                }
+            };
+            if (currentTab == 1) {
+                Fragment tiers = getSupportFragmentManager().findFragmentByTag(tag(1));
+                if (tiers instanceof AppTiersFragment && ((AppTiersFragment) tiers).hasPendingChanges()) {
+                    ((AppTiersFragment) tiers).confirmLeave(openNotifs);
+                    return;
                 }
             }
+            openNotifs.run();
         });
         if (moreBtn != null) {
             AnimUtils.attachPress(moreBtn);
@@ -1242,7 +1272,27 @@ public class MainActivity extends PaletteActivity {
         if (index < 0 || index > 3 || index == currentTab || manager.isStateSaved()) {
             return;
         }
+        if (currentTab == 1) {
+            Fragment tiers = manager.findFragmentByTag(tag(1));
+            if (tiers instanceof AppTiersFragment && ((AppTiersFragment) tiers).hasPendingChanges()) {
+                ((AppTiersFragment) tiers).confirmLeave(() -> {
+                    if (!isFinishing() && !isDestroyed() && !getSupportFragmentManager().isStateSaved()) {
+                        showTab(index, true);
+                    }
+                });
+                return;
+            }
+        }
         showTab(index, true);
+    }
+
+    public void updatePendingTiersBackCallback() {
+        if (pendingTiersBackCallback == null) return;
+        Fragment tiers = getSupportFragmentManager().findFragmentByTag(tag(1));
+        boolean intercept = currentTab == 1
+                && tiers instanceof AppTiersFragment
+                && ((AppTiersFragment) tiers).hasPendingChanges();
+        pendingTiersBackCallback.setEnabled(intercept);
     }
 
     public void openGuardianSetup() {
@@ -1299,6 +1349,7 @@ public class MainActivity extends PaletteActivity {
         updateMoreVisibility(index == 1, shouldAnimate);
         moveNavIndicator(index, shouldAnimate);
         animateTabViews(manager, index, previousTab, forward, shouldAnimate);
+        updatePendingTiersBackCallback();
         if (index == 0) {
             maybeSwingBellForHome();
         }

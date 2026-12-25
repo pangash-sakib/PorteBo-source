@@ -134,6 +134,18 @@ public final class AppTierSortPopover {
             @NonNull OnSortSelectedListener onSelected,
             @NonNull Runnable onAllowUsage
     ) {
+        show(anchor, selected, hasUsageAccess, onSelected, onAllowUsage, false, null);
+    }
+
+    public static void show(
+            @NonNull View anchor,
+            @NonNull SortMode selected,
+            boolean hasUsageAccess,
+            @NonNull OnSortSelectedListener onSelected,
+            @NonNull Runnable onAllowUsage,
+            boolean hasPendingChanges,
+            @Nullable Runnable onDiscardChanges
+    ) {
         if (isShowingFor(anchor)) {
             dismiss();
             return;
@@ -226,6 +238,40 @@ public final class AppTierSortPopover {
                 selected == SortMode.SIZE_DESC, true, accent, textPrimary, onSelected);
         addOptionRow(content, context, loc, SortMode.SIZE_ASC, R.string.tier_sort_size_asc,
                 selected == SortMode.SIZE_ASC, true, accent, textPrimary, onSelected);
+
+        if (hasPendingChanges && onDiscardChanges != null) {
+            addDivider(content, context, dividerColor);
+            LinearLayout discardRow = new LinearLayout(context);
+            discardRow.setOrientation(LinearLayout.HORIZONTAL);
+            discardRow.setGravity(Gravity.CENTER_VERTICAL);
+            int dPadH = ThemePaletteManager.dpToPx(context, 16);
+            int dPadV = ThemePaletteManager.dpToPx(context, 10);
+            discardRow.setPadding(dPadH, dPadV, dPadH, dPadV);
+            discardRow.setMinimumHeight(ThemePaletteManager.dpToPx(context, 42));
+            TypedValue outVal = new TypedValue();
+            if (context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, outVal, true)) {
+                discardRow.setBackgroundResource(outVal.resourceId);
+            }
+            discardRow.setClickable(true);
+            discardRow.setFocusable(true);
+            discardRow.setOnClickListener(v -> {
+                dismiss();
+                onDiscardChanges.run();
+            });
+            TextView discardLabel = new TextView(context);
+            discardLabel.setText(loc.getString(R.string.tier_discard_changes));
+            discardLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            discardLabel.setTextColor(ContextCompat.getColor(context, R.color.tier_blacklist));
+            discardLabel.setTypeface(discardLabel.getTypeface(), Typeface.BOLD);
+            discardRow.addView(discardLabel, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            ));
+            content.addView(discardRow, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            ));
+        }
 
         scroll.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

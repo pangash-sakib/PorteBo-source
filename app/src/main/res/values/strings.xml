@@ -837,4 +837,10 @@
     <string name="app_categories_report_share_subject">PorteBo app categories report</string>
     <string name="app_categories_report_share_failed">Could not create report file</string>
     <string name="app_categories_report_no_share_app">No app found to share the report</string>
+    <string name="tier_save_changes_count">Save (%1$s)</string>
+    <string name="tier_saved_toast">Saved %1$s app changes</string>
+    <string name="tier_discard_changes">Discard changes</string>
+    <string name="tier_discard">Discard</string>
+    <string name="tier_unsaved_title">Unsaved changes</string>
+    <string name="tier_unsaved_message">Save or discard your pending app tier changes before leaving?</string>
 </resources>

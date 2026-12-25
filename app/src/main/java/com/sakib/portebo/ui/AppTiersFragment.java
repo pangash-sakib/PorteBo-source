@@ -13,7 +13,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
 import android.text.format.Formatter;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.DiffUtil;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Set;
 import com.sakib.portebo.data.AppCategories;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.data.UsageRepository;
@@ -52,12 +57,12 @@ import com.sakib.portebo.data.AppTierManager;
 import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
-import com.sakib.portebo.ui.adapter.AppPickerAdapter;
+
 import com.sakib.portebo.ui.adapter.AppTierAdapter;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.IconCache;
-import com.sakib.portebo.util.SuccessSnackbar;
+import com.sakib.portebo.util.AppToast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -95,7 +100,10 @@ public class AppTiersFragment extends Fragment {
 
     private EditText search;
     private AppItem.Tier selectedTier;
-    private MaterialButton addAppButton;
+    private AppTiersViewModel viewModel;
+    private MaterialButton saveButton;
+    private boolean saveButtonShown = false;
+    private static final long SAVE_SLIDE_MS = 200L;
     private AlphabetIndexView alphabetIndex;
     private AppTierSortPopover.SortMode sortMode = AppTierSortPopover.SortMode.NAME_ASC;
     private Map<String, AppMetrics> cachedMetrics = new HashMap<>();
@@ -175,17 +183,44 @@ public class AppTiersFragment extends Fragment {
         g = r.findViewById(R.id.tvCountGreylist);
         b = r.findViewById(R.id.tvCountBlacklist);
         search = r.findViewById(R.id.etSearchApps);
-        addAppButton = r.findViewById(R.id.btnAddNewApp);
-
-        addAppButton.setOnClickListener(v -> {
-            if (ParentControlManager.requireEditAccess(requireContext())) {
-                showPicker();
-            }
-        });
+        viewModel = new ViewModelProvider(this).get(AppTiersViewModel.class);
+        saveButton = r.findViewById(R.id.btnSaveTiers);
+        saveButton.setOnClickListener(v -> saveStagedChanges());
 
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
         list.setItemAnimator(null);
-        adapter = new AppTierAdapter(requireContext(), new ArrayList<>(), this::onTierChanged);
+        adapter = new AppTierAdapter(requireContext(), new ArrayList<>(), new AppTierAdapter.OnStageActionListener() {
+            @Override
+            public void onStageTier(@NonNull AppItem baseItem, @NonNull AppItem.Tier nextTier) {
+                if (!isAdded() || !ParentControlManager.canEdit(requireContext()) || baseItem.isProtected()) return;
+                viewModel.stageTier(baseItem, nextTier);
+                String pkg = baseItem.getPackageName();
+                adapter.setStagedEntry(pkg, viewModel.get(pkg));
+                updateSaveButton(true);
+                syncBackCallback();
+            }
+
+            @Override
+            public void onStageQuota(@NonNull AppItem baseItem, int nextQuotaSeconds) {
+                if (!isAdded() || !ParentControlManager.canEdit(requireContext()) || baseItem.isProtected()) return;
+                viewModel.stageQuota(baseItem, nextQuotaSeconds);
+                String pkg = baseItem.getPackageName();
+                adapter.setStagedEntry(pkg, viewModel.get(pkg));
+                updateSaveButton(true);
+                syncBackCallback();
+            }
+
+            @Override
+            public void onStageMuted(@NonNull AppItem baseItem, boolean nextMuted) {
+                if (!isAdded() || !ParentControlManager.canEdit(requireContext()) || baseItem.isProtected()) return;
+                viewModel.stageMuted(baseItem, nextMuted);
+                String pkg = baseItem.getPackageName();
+                adapter.setStagedEntry(pkg, viewModel.get(pkg));
+                updateSaveButton(true);
+                syncBackCallback();
+            }
+        });
+        adapter.replaceStagedMap(viewModel.snapshot());
         adapter.setOnListChangedListener(this::updateIndexSections);
         list.setAdapter(adapter);
         if (alphabetIndex != null) {
@@ -202,7 +237,7 @@ public class AppTiersFragment extends Fragment {
                     InfoPopover.show(infoBtn, R.string.info_tiers_title, R.string.info_tiers_body)
             );
         }
-        AnimUtils.attachPress(addAppButton, all, w, g, b, infoBtn);
+        AnimUtils.attachPress(saveButton, all, w, g, b, infoBtn);
 
         search.addTextChangedListener(new TextWatcher() {
             @Override
@@ -225,6 +260,8 @@ public class AppTiersFragment extends Fragment {
         applyBrandingAndCopy();
         applyFilterHighlights();
         applyAccess();
+        updateSaveButton(false);
+        syncBackCallback();
         DebugLog.add("Perf: AppTiersFragment.onCreateView " + (SystemClock.elapsedRealtime() - t0) + "ms");
         return r;
     }
@@ -274,13 +311,15 @@ public class AppTiersFragment extends Fragment {
 
     private void applyBrandingAndCopy() {
         if (!isAdded()) return;
-        ThemePaletteManager.applyAccentBackground(addAppButton, 12);
+        if (saveButton != null) {
+            ThemePaletteManager.applyAccentBackground(saveButton, 12);
+        }
         if (progressBar != null) {
             progressBar.setIndeterminateTintList(ColorStateList.valueOf(ThemePaletteManager.resolvePrimaryColor(requireContext())));
         }
         title.setText(R.string.app_tiers_title);
         search.setHint(R.string.app_tiers_search_hint);
-        addAppButton.setText(R.string.app_tiers_add_app);
+        updateSaveButton(false);
     }
 
     public void showSortMenu(@NonNull View anchor) {
@@ -291,7 +330,9 @@ public class AppTiersFragment extends Fragment {
                 effectiveSortMode(ctx),
                 UsageAccess.isGranted(ctx),
                 this::onSortSelected,
-                () -> UsageAccess.openSettings(ctx)
+                () -> UsageAccess.openSettings(ctx),
+                hasPendingChanges(),
+                this::discardStagedChanges
         );
     }
 
@@ -359,6 +400,11 @@ public class AppTiersFragment extends Fragment {
         stripHidden = false;
         stripStateInitialized = false;
         pendingScrollToTop = false;
+        if (saveButton != null) {
+            saveButton.animate().cancel();
+            saveButton = null;
+        }
+        saveButtonShown = false;
         mainHandler.removeCallbacksAndMessages(null);
         progressBar = null;
         super.onDestroyView();
@@ -420,10 +466,22 @@ public class AppTiersFragment extends Fragment {
         final List<AppItem> diffBaseItems = adapter != null ? adapter.getShownSnapshot() : new ArrayList<>();
         final Map<String, String> diffBaseSubs = adapter != null ? adapter.getSubtitlesSnapshot() : new HashMap<>();
         final Map<String, String> diffBaseCats = adapter != null ? adapter.getCategoriesSnapshot() : new HashMap<>();
+        final Map<String, AppTiersViewModel.PendingEdit> diffBaseStaged =
+                adapter != null ? adapter.getStagedSnapshot() : new HashMap<>();
 
         AppTierManager.getAllAppsAsync(appCtx, apps -> {
             if (!isAdded() || getView() == null || gen != loadGen) return;
             final long versionSnapshot = AppTierManager.getDataVersion();
+            final Set<String> installedPkgs = new HashSet<>(apps.size());
+            for (AppItem item : apps) {
+                installedPkgs.add(item.getPackageName());
+            }
+            if (viewModel != null && viewModel.pruneRemovedPackages(installedPkgs)) {
+                updateSaveButton(false);
+                syncBackCallback();
+            }
+            final Map<String, AppTiersViewModel.PendingEdit> nextStaged =
+                    viewModel != null ? viewModel.snapshot() : new HashMap<>();
             WORKER.execute(() -> {
                 if (forceRefreshMetrics || !metricsLoadedOnce || metricsLoadedForUsage != hasUsage) {
                     cachedMetrics = computeMetrics(appCtx, apps, hasUsage);
@@ -475,7 +533,8 @@ public class AppTiersFragment extends Fragment {
                 }
                 IconCache.preload(appCtx, iconPkgs);
                 DiffUtil.DiffResult diff = AppTierAdapter.calculateDiff(
-                        diffBaseItems, diffBaseSubs, diffBaseCats, filtered, subtitles, categories
+                        diffBaseItems, diffBaseSubs, diffBaseCats, diffBaseStaged,
+                        filtered, subtitles, categories, nextStaged
                 );
                 final int fw = wc, fg = gc, fb = bc, ft = sorted.size();
                 mainHandler.post(() -> {
@@ -502,9 +561,9 @@ public class AppTiersFragment extends Fragment {
                     } : null;
                     if (adapter != null) {
                         adapter.applySortedResult(
-                                sorted, filtered, subtitles, categories, mode,
+                                sorted, filtered, subtitles, categories, nextStaged, mode,
                                 currentQuery, tierSnapshot,
-                                diffBaseItems, diffBaseSubs, diffBaseCats, diff,
+                                diffBaseItems, diffBaseSubs, diffBaseCats, diffBaseStaged, diff,
                                 commitCallback
                         );
                     }
@@ -903,10 +962,6 @@ public class AppTiersFragment extends Fragment {
     private void applyAccess() {
         if (!isAdded()) return;
         boolean edit = ParentControlManager.canEdit(requireContext());
-        if (addAppButton != null) {
-            addAppButton.setEnabled(edit);
-            addAppButton.setAlpha(edit ? 1f : 0.45f);
-        }
         if (adapter != null) adapter.setEditingEnabled(edit);
     }
 
@@ -974,53 +1029,156 @@ public class AppTiersFragment extends Fragment {
                 BengaliDateFormat.digits(requireContext(), String.valueOf(blackCount))));
     }
 
-    private void showPicker() {
-        if (!ParentControlManager.requireEditAccess(requireContext())) return;
-        View v = getLayoutInflater().inflate(R.layout.dialog_app_picker, null);
-        TextView pickerTitle = v.findViewById(R.id.tvPickerTitle);
-        EditText pickerSearch = v.findViewById(R.id.etPickerSearch);
-        RecyclerView rv = v.findViewById(R.id.rvPickerApps);
-        MaterialButton doneBtn = v.findViewById(R.id.btnDonePicker);
+    public boolean hasPendingChanges() {
+        return viewModel != null && viewModel.hasPending();
+    }
 
-        pickerTitle.setText(R.string.picker_title);
-        pickerSearch.setHint(R.string.picker_search_hint);
-        doneBtn.setText(R.string.btn_done);
-        ThemePaletteManager.applyAccentBackground(doneBtn, 14);
+    public void confirmLeave(@Nullable Runnable onLeave) {
+        if (!isAdded() || !hasPendingChanges()) {
+            if (onLeave != null) onLeave.run();
+            return;
+        }
+        Context ctx = requireContext();
+        AlertDialog dialog = new MaterialAlertDialogBuilder(ctx, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setTitle(R.string.tier_unsaved_title)
+                .setMessage(R.string.tier_unsaved_message)
+                .setNegativeButton(R.string.tier_discard, (d, which) -> {
+                    discardStagedChanges();
+                    if (onLeave != null) onLeave.run();
+                })
+                .setPositiveButton(R.string.btn_save, (d, which) -> {
+                    if (saveStagedChanges() && onLeave != null) {
+                        onLeave.run();
+                    }
+                })
+                .create();
+        ThemePaletteManager.styleDialog(dialog, ctx);
+        dialog.show();
+    }
 
-        final boolean[] addedAny = {false};
-        rv.setLayoutManager(new LinearLayoutManager(requireContext()));
-        AppPickerAdapter a = new AppPickerAdapter(requireContext(), (p, n) -> {
-            if (!ParentControlManager.requireEditAccess(requireContext())) return;
-            AppTierManager.addApp(requireContext(), p, n);
-            addedAny[0] = true;
-            appliedDataVersion = AppTierManager.getDataVersion();
-            adapter.updateData(AppTierManager.getAllApps());
-            count();
-        });
-        rv.setAdapter(a);
+    private boolean saveStagedChanges() {
+        if (!isAdded() || viewModel == null || !viewModel.hasPending()) {
+            return true;
+        }
+        Context ctx = requireContext();
+        Map<String, AppTiersViewModel.PendingEdit> snap = viewModel.snapshot();
+        Map<String, AppTierManager.StagedEdit> payload = new LinkedHashMap<>(snap.size());
+        for (Map.Entry<String, AppTiersViewModel.PendingEdit> e : snap.entrySet()) {
+            AppTiersViewModel.PendingEdit p = e.getValue();
+            payload.put(e.getKey(), new AppTierManager.StagedEdit(p.tier, p.quotaSeconds, p.muted));
+        }
+        if (!AppTierManager.applyStaged(ctx, payload)) {
+            return false;
+        }
+        int savedCount = payload.size();
+        viewModel.clear();
+        if (adapter != null) {
+            adapter.replaceStagedMap(new HashMap<>());
+        }
+        updateSaveButton(true);
+        syncBackCallback();
+        appliedDataVersion = AppTierManager.getDataVersion();
+        AppToast.success(
+                requireActivity(),
+                getString(R.string.tier_saved_toast, BengaliDateFormat.digits(ctx, String.valueOf(savedCount)))
+        );
+        loadAppsAsync(false);
+        return true;
+    }
 
-        pickerSearch.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+    private void discardStagedChanges() {
+        if (!isAdded() || viewModel == null) return;
+        viewModel.clear();
+        if (adapter != null) {
+            adapter.replaceStagedMap(new HashMap<>());
+        }
+        updateSaveButton(true);
+        syncBackCallback();
+    }
 
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                a.filter(s.toString());
+    private void syncBackCallback() {
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).updatePendingTiersBackCallback();
+        }
+    }
+
+    private void updateSaveButton(boolean animate) {
+        if (saveButton == null || !isAdded()) return;
+        Context ctx = requireContext();
+        int count = viewModel != null ? viewModel.pendingCount() : 0;
+        boolean shouldShow = count > 0;
+        boolean shouldAnimate = animate && AnimUtils.areAnimationsEnabled(ctx);
+        float hiddenY = ThemePaletteManager.dpToPx(ctx, 48);
+
+        if (shouldShow) {
+            saveButton.setText(getString(
+                    R.string.tier_save_changes_count,
+                    BengaliDateFormat.digits(ctx, String.valueOf(count))
+            ));
+            saveButton.setEnabled(true);
+            applyBottomInsetsForSaveBar(true);
+            if (!saveButtonShown) {
+                saveButtonShown = true;
+                saveButton.animate().cancel();
+                saveButton.setVisibility(View.VISIBLE);
+                if (shouldAnimate) {
+                    saveButton.setTranslationY(hiddenY);
+                    saveButton.setAlpha(0f);
+                    saveButton.animate()
+                            .translationY(0f)
+                            .alpha(1f)
+                            .setDuration(SAVE_SLIDE_MS)
+                            .setInterpolator(AnimUtils.DECELERATE)
+                            .withEndAction(null)
+                            .start();
+                } else {
+                    saveButton.setTranslationY(0f);
+                    saveButton.setAlpha(1f);
+                }
             }
-
-            @Override
-            public void afterTextChanged(Editable s) {}
-        });
-
-        AlertDialog d = new AlertDialog.Builder(requireContext()).setView(v).create();
-        AnimUtils.attachPress(doneBtn);
-        doneBtn.setOnClickListener(x -> {
-            d.dismiss();
-            if (addedAny[0] && isAdded() && getView() != null) {
-                SuccessSnackbar.show(getView(), getString(R.string.tiers_picker_done_snackbar));
+        } else {
+            saveButton.setEnabled(false);
+            applyBottomInsetsForSaveBar(false);
+            if (saveButtonShown || saveButton.getVisibility() == View.VISIBLE) {
+                saveButtonShown = false;
+                saveButton.animate().cancel();
+                if (shouldAnimate) {
+                    saveButton.animate()
+                            .translationY(hiddenY)
+                            .alpha(0f)
+                            .setDuration(SAVE_SLIDE_MS)
+                            .setInterpolator(AnimUtils.ACCELERATE)
+                            .withEndAction(() -> {
+                                if (saveButton != null && !hasPendingChanges()) {
+                                    saveButton.setVisibility(View.GONE);
+                                }
+                            })
+                            .start();
+                } else {
+                    saveButton.setTranslationY(hiddenY);
+                    saveButton.setAlpha(0f);
+                    saveButton.setVisibility(View.GONE);
+                }
             }
-        });
-        ThemePaletteManager.styleDialog(d, requireContext());
-        d.show();
+        }
+    }
+
+    private void applyBottomInsetsForSaveBar(boolean visible) {
+        if (!isAdded()) return;
+        Context ctx = requireContext();
+        if (list != null) {
+            int padBottom = ThemePaletteManager.dpToPx(ctx, visible ? 144 : 92);
+            if (list.getPaddingBottom() != padBottom) {
+                list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(), padBottom);
+            }
+        }
+        if (alphabetIndex != null && alphabetIndex.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) alphabetIndex.getLayoutParams();
+            int marginBottom = ThemePaletteManager.dpToPx(ctx, visible ? 142 : 86);
+            if (lp.bottomMargin != marginBottom) {
+                lp.bottomMargin = marginBottom;
+                alphabetIndex.setLayoutParams(lp);
+            }
+        }
     }
 }

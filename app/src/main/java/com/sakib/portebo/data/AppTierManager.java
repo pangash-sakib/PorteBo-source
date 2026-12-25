@@ -15,11 +15,14 @@ import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AppMonitorService;
+import androidx.annotation.Nullable;
+import com.sakib.portebo.util.NotificationMuteHelper;
 import com.sakib.portebo.util.UsageAccess;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -196,6 +199,98 @@ public final class AppTierManager {
 
     public static synchronized AppItem getApp(String p) {
         return appMap.get(p);
+    }
+
+    public static final class StagedEdit {
+        @Nullable public final AppItem.Tier tier;
+        @Nullable public final Integer quotaSeconds;
+        @Nullable public final Boolean muted;
+
+        public StagedEdit(@Nullable AppItem.Tier tier, @Nullable Integer quotaSeconds, @Nullable Boolean muted) {
+            this.tier = tier;
+            this.quotaSeconds = quotaSeconds;
+            this.muted = muted;
+        }
+    }
+
+    public static boolean applyStaged(Context c, Map<String, StagedEdit> staged) {
+        if (c == null) return false;
+        if (!ParentControlManager.requireEditAccess(c)) return false;
+        if (staged == null || staged.isEmpty()) return true;
+
+        List<String> quotaOrTierChangedPkgs = new ArrayList<>();
+        List<Map.Entry<String, Boolean>> muteChangedEntries = new ArrayList<>();
+        boolean anyTierChanged = false;
+        boolean anyChanged = false;
+
+        synchronized (AppTierManager.class) {
+            for (Map.Entry<String, StagedEdit> entry : staged.entrySet()) {
+                String pkg = entry.getKey();
+                StagedEdit edit = entry.getValue();
+                if (pkg == null || edit == null) continue;
+                AppItem item = appMap.get(pkg);
+                if (item == null || item.isProtected()) continue;
+
+                boolean itemTierChanged = false;
+                boolean itemQuotaChanged = false;
+                if (edit.tier != null && item.getTier() != edit.tier) {
+                    item.setTier(edit.tier);
+                    item.setUserSet(true);
+                    itemTierChanged = true;
+                    anyTierChanged = true;
+                }
+                if (edit.quotaSeconds != null) {
+                    int clampedQuota = Math.max(60, Math.min(10800, edit.quotaSeconds));
+                    if (item.getQuotaSeconds() != clampedQuota) {
+                        int used = item.getUsedSeconds();
+                        item.setQuotaSeconds(clampedQuota);
+                        if (used > clampedQuota) {
+                            item.setUsedSeconds(clampedQuota);
+                            PrefsManager.saveGreylistUsedSeconds(pkg, clampedQuota);
+                        }
+                        itemQuotaChanged = true;
+                    }
+                }
+                if (edit.muted != null && item.isMuted() != edit.muted) {
+                    item.setMuted(edit.muted);
+                    muteChangedEntries.add(new AbstractMap.SimpleEntry<>(pkg, edit.muted));
+                    anyChanged = true;
+                }
+                if (itemTierChanged || itemQuotaChanged) {
+                    quotaOrTierChangedPkgs.add(pkg);
+                    anyChanged = true;
+                }
+            }
+            if (anyTierChanged) {
+                PrefsManager.markTierChanged(c);
+            }
+            if (anyChanged) {
+                refreshSnapshot();
+                dataVersion++;
+                saveTiersDebounced(c);
+            }
+        }
+
+        if (anyChanged) {
+            notifyListeners();
+        }
+        for (String pkg : quotaOrTierChangedPkgs) {
+            AppMonitorService.onQuotaChanged(c, pkg);
+        }
+        if (!muteChangedEntries.isEmpty()) {
+            if (NotificationMuteHelper.isNotificationAccessGranted(c)) {
+                for (Map.Entry<String, Boolean> me : muteChangedEntries) {
+                    NotificationMuteHelper.setMuted(c, me.getKey(), me.getValue());
+                }
+            } else {
+                Map.Entry<String, Boolean> first = muteChangedEntries.get(0);
+                NotificationMuteHelper.setMuted(c, first.getKey(), first.getValue());
+            }
+        }
+        if (LockdownManager.isLockdownActive(c)) {
+            AppMonitorService.checkImmediateForegroundLock(c);
+        }
+        return true;
     }
 
     public static synchronized void setTier(Context c, String pkg, AppItem.Tier tier) {

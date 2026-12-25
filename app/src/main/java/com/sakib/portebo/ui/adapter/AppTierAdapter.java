@@ -20,6 +20,7 @@ import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 import com.sakib.portebo.ui.AppTierSortPopover;
+import com.sakib.portebo.ui.AppTiersViewModel;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
@@ -33,7 +34,9 @@ import com.sakib.portebo.ui.ThemePaletteManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
 import com.sakib.portebo.util.IconCache;
-import com.sakib.portebo.util.NotificationMuteHelper;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -43,9 +46,12 @@ import java.util.Map;
 public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> {
     private static final String PAYLOAD_ACCESS = "ACCESS";
     private static final String PAYLOAD_META = "META";
+    private static final String PAYLOAD_STAGED = "STAGED";
 
-    public interface TierChangeListener {
-        void onChanged(AppItem.Tier oldTier, AppItem.Tier newTier);
+    public interface OnStageActionListener {
+        void onStageTier(@NonNull AppItem baseItem, @NonNull AppItem.Tier nextTier);
+        void onStageQuota(@NonNull AppItem baseItem, int nextQuotaSeconds);
+        void onStageMuted(@NonNull AppItem baseItem, boolean nextMuted);
     }
 
     public interface OnListChangedListener {
@@ -57,9 +63,10 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     private final List<AppItem> shown = new ArrayList<>();
     private final Map<String, String> subtitleByPkg = new HashMap<>();
     private final Map<String, String> categoryByPkg = new HashMap<>();
+    private final Map<String, AppTiersViewModel.PendingEdit> stagedByPkg = new HashMap<>();
     private final Map<String, Long> stableIds = new HashMap<>();
     private long nextStableId = 1L;
-    private final TierChangeListener changed;
+    private final OnStageActionListener stageListener;
     private OnListChangedListener listChanged;
     private AppTierSortPopover.SortMode sortMode = AppTierSortPopover.SortMode.NAME_ASC;
     private String query = "";
@@ -68,9 +75,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     private boolean staggerActive = true;
     private int lastAnimatedPosition = -1;
 
-    public AppTierAdapter(Context c, List<AppItem> a, TierChangeListener changed) {
+    public AppTierAdapter(Context c, List<AppItem> a, OnStageActionListener stageListener) {
         this.c = c;
-        this.changed = changed;
+        this.stageListener = stageListener;
         setHasStableIds(true);
         updateData(a);
     }
@@ -106,16 +113,74 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         return new HashMap<>(categoryByPkg);
     }
 
+    public Map<String, AppTiersViewModel.PendingEdit> getStagedSnapshot() {
+        Map<String, AppTiersViewModel.PendingEdit> copy = new HashMap<>(stagedByPkg.size());
+        for (Map.Entry<String, AppTiersViewModel.PendingEdit> e : stagedByPkg.entrySet()) {
+            if (e.getValue() != null && !e.getValue().isEmpty()) {
+                copy.put(e.getKey(), e.getValue().copy());
+            }
+        }
+        return copy;
+    }
+
+    public void setStagedEntry(@NonNull String pkg, @Nullable AppTiersViewModel.PendingEdit entry) {
+        if (entry == null || entry.isEmpty()) {
+            stagedByPkg.remove(pkg);
+        } else {
+            stagedByPkg.put(pkg, entry.copy());
+        }
+        for (int i = 0; i < shown.size(); i++) {
+            if (pkg.equals(shown.get(i).getPackageName())) {
+                notifyItemChanged(i, PAYLOAD_STAGED);
+                break;
+            }
+        }
+    }
+
+    public void replaceStagedMap(@Nullable Map<String, AppTiersViewModel.PendingEdit> nextStaged) {
+        Set<String> affected = new HashSet<>(stagedByPkg.keySet());
+        stagedByPkg.clear();
+        if (nextStaged != null) {
+            for (Map.Entry<String, AppTiersViewModel.PendingEdit> e : nextStaged.entrySet()) {
+                if (e.getValue() != null && !e.getValue().isEmpty()) {
+                    stagedByPkg.put(e.getKey(), e.getValue().copy());
+                    affected.add(e.getKey());
+                }
+            }
+        }
+        for (int i = 0; i < shown.size(); i++) {
+            if (affected.contains(shown.get(i).getPackageName())) {
+                notifyItemChanged(i, PAYLOAD_STAGED);
+            }
+        }
+    }
+
+    private static boolean stagedEqual(
+            @Nullable AppTiersViewModel.PendingEdit a,
+            @Nullable AppTiersViewModel.PendingEdit b
+    ) {
+        boolean aEmpty = a == null || a.isEmpty();
+        boolean bEmpty = b == null || b.isEmpty();
+        if (aEmpty && bEmpty) return true;
+        if (aEmpty || bEmpty) return false;
+        return Objects.equals(a.tier, b.tier)
+                && Objects.equals(a.quotaSeconds, b.quotaSeconds)
+                && Objects.equals(a.muted, b.muted);
+    }
+
     public static DiffUtil.DiffResult calculateDiff(
             List<AppItem> oldItems,
             Map<String, String> oldSubtitles,
             Map<String, String> oldCategories,
+            Map<String, AppTiersViewModel.PendingEdit> oldStaged,
             List<AppItem> newItems,
             Map<String, String> newSubtitles,
-            Map<String, String> newCategories
+            Map<String, String> newCategories,
+            Map<String, AppTiersViewModel.PendingEdit> newStaged
     ) {
         return DiffUtil.calculateDiff(
-                new AppDiffCallback(oldItems, oldSubtitles, oldCategories, newItems, newSubtitles, newCategories),
+                new AppDiffCallback(oldItems, oldSubtitles, oldCategories, oldStaged,
+                        newItems, newSubtitles, newCategories, newStaged),
                 true
         );
     }
@@ -125,12 +190,14 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             List<AppItem> filteredList,
             Map<String, String> nextSubtitles,
             Map<String, String> nextCategories,
+            Map<String, AppTiersViewModel.PendingEdit> nextStaged,
             AppTierSortPopover.SortMode mode,
             String q,
             AppItem.Tier filter,
             List<AppItem> diffBaseItems,
             Map<String, String> diffBaseSubtitles,
             Map<String, String> diffBaseCategories,
+            Map<String, AppTiersViewModel.PendingEdit> diffBaseStaged,
             DiffUtil.DiffResult precomputedDiff,
             @Nullable Runnable commitCallback
     ) {
@@ -144,8 +211,10 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         tierFilter = filter;
 
         DiffUtil.DiffResult diff = precomputedDiff;
-        if (diff == null || !sameSnapshot(shown, diffBaseItems, subtitleByPkg, diffBaseSubtitles, categoryByPkg, diffBaseCategories)) {
-            diff = calculateDiff(shown, subtitleByPkg, categoryByPkg, filteredList, nextSubtitles, nextCategories);
+        if (diff == null || !sameSnapshot(shown, diffBaseItems, subtitleByPkg, diffBaseSubtitles,
+                categoryByPkg, diffBaseCategories, stagedByPkg, diffBaseStaged)) {
+            diff = calculateDiff(shown, subtitleByPkg, categoryByPkg, stagedByPkg,
+                    filteredList, nextSubtitles, nextCategories, nextStaged);
         }
         subtitleByPkg.clear();
         if (nextSubtitles != null) {
@@ -154,6 +223,14 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         categoryByPkg.clear();
         if (nextCategories != null) {
             categoryByPkg.putAll(nextCategories);
+        }
+        stagedByPkg.clear();
+        if (nextStaged != null) {
+            for (Map.Entry<String, AppTiersViewModel.PendingEdit> e : nextStaged.entrySet()) {
+                if (e.getValue() != null && !e.getValue().isEmpty()) {
+                    stagedByPkg.put(e.getKey(), e.getValue().copy());
+                }
+            }
         }
         shown.clear();
         shown.addAll(filteredList);
@@ -175,7 +252,8 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         all.addAll(fullList);
         query = q == null ? "" : q;
         tierFilter = filter;
-        DiffUtil.DiffResult diff = calculateDiff(shown, subtitleByPkg, categoryByPkg, filteredList, subtitleByPkg, categoryByPkg);
+        DiffUtil.DiffResult diff = calculateDiff(shown, subtitleByPkg, categoryByPkg, stagedByPkg,
+                filteredList, subtitleByPkg, categoryByPkg, stagedByPkg);
         shown.clear();
         shown.addAll(filteredList);
         diff.dispatchUpdatesTo(this);
@@ -188,7 +266,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             Map<String, String> curSubs,
             Map<String, String> baseSubs,
             Map<String, String> curCats,
-            Map<String, String> baseCats
+            Map<String, String> baseCats,
+            Map<String, AppTiersViewModel.PendingEdit> curStaged,
+            Map<String, AppTiersViewModel.PendingEdit> baseStaged
     ) {
         if (baseItems == null || curItems.size() != baseItems.size()) return false;
         for (int i = 0; i < curItems.size(); i++) {
@@ -202,14 +282,20 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
                     || x.isProtected() != y.isProtected()) {
                 return false;
             }
-            String s1 = curSubs != null ? curSubs.get(x.getPackageName()) : null;
-            String s2 = baseSubs != null ? baseSubs.get(y.getPackageName()) : null;
+            String pkg = x.getPackageName();
+            String s1 = curSubs != null ? curSubs.get(pkg) : null;
+            String s2 = baseSubs != null ? baseSubs.get(pkg) : null;
             if (!String.valueOf(s1).equals(String.valueOf(s2))) {
                 return false;
             }
-            String c1 = curCats != null ? curCats.get(x.getPackageName()) : null;
-            String c2 = baseCats != null ? baseCats.get(y.getPackageName()) : null;
+            String c1 = curCats != null ? curCats.get(pkg) : null;
+            String c2 = baseCats != null ? baseCats.get(pkg) : null;
             if (!String.valueOf(c1).equals(String.valueOf(c2))) {
+                return false;
+            }
+            AppTiersViewModel.PendingEdit p1 = curStaged != null ? curStaged.get(pkg) : null;
+            AppTiersViewModel.PendingEdit p2 = baseStaged != null ? baseStaged.get(pkg) : null;
+            if (!stagedEqual(p1, p2)) {
                 return false;
             }
         }
@@ -253,24 +339,30 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         private final List<AppItem> oldItems;
         private final Map<String, String> oldSubs;
         private final Map<String, String> oldCats;
+        private final Map<String, AppTiersViewModel.PendingEdit> oldStaged;
         private final List<AppItem> newItems;
         private final Map<String, String> newSubs;
         private final Map<String, String> newCats;
+        private final Map<String, AppTiersViewModel.PendingEdit> newStaged;
 
         AppDiffCallback(
                 List<AppItem> oldItems,
                 Map<String, String> oldSubs,
                 Map<String, String> oldCats,
+                Map<String, AppTiersViewModel.PendingEdit> oldStaged,
                 List<AppItem> newItems,
                 Map<String, String> newSubs,
-                Map<String, String> newCats
+                Map<String, String> newCats,
+                Map<String, AppTiersViewModel.PendingEdit> newStaged
         ) {
             this.oldItems = oldItems;
             this.oldSubs = oldSubs;
             this.oldCats = oldCats;
+            this.oldStaged = oldStaged;
             this.newItems = newItems;
             this.newSubs = newSubs;
             this.newCats = newCats;
+            this.newStaged = newStaged;
         }
 
         @Override
@@ -298,25 +390,44 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             String s2 = newSubs != null ? newSubs.get(pkg) : null;
             String c1 = oldCats != null ? oldCats.get(pkg) : null;
             String c2 = newCats != null ? newCats.get(pkg) : null;
+            AppTiersViewModel.PendingEdit p1 = oldStaged != null ? oldStaged.get(pkg) : null;
+            AppTiersViewModel.PendingEdit p2 = newStaged != null ? newStaged.get(pkg) : null;
             return String.valueOf(x.getName()).equals(String.valueOf(y.getName()))
                     && x.getTier() == y.getTier()
                     && x.getQuotaSeconds() == y.getQuotaSeconds()
                     && x.isMuted() == y.isMuted()
                     && x.isProtected() == y.isProtected()
                     && String.valueOf(s1).equals(String.valueOf(s2))
-                    && String.valueOf(c1).equals(String.valueOf(c2));
+                    && String.valueOf(c1).equals(String.valueOf(c2))
+                    && stagedEqual(p1, p2);
         }
 
         @Override
         public Object getChangePayload(int oldItemPosition, int newItemPosition) {
             AppItem x = oldItems.get(oldItemPosition);
             AppItem y = newItems.get(newItemPosition);
-            boolean coreSame = String.valueOf(x.getName()).equals(String.valueOf(y.getName()))
+            String pkg = x.getPackageName();
+            boolean baseSame = String.valueOf(x.getName()).equals(String.valueOf(y.getName()))
                     && x.getTier() == y.getTier()
                     && x.getQuotaSeconds() == y.getQuotaSeconds()
                     && x.isMuted() == y.isMuted()
                     && x.isProtected() == y.isProtected();
-            if (coreSame) {
+            if (!baseSame) {
+                return null;
+            }
+            String s1 = oldSubs != null ? oldSubs.get(pkg) : null;
+            String s2 = newSubs != null ? newSubs.get(pkg) : null;
+            String c1 = oldCats != null ? oldCats.get(pkg) : null;
+            String c2 = newCats != null ? newCats.get(pkg) : null;
+            boolean metaSame = String.valueOf(s1).equals(String.valueOf(s2))
+                    && String.valueOf(c1).equals(String.valueOf(c2));
+            AppTiersViewModel.PendingEdit p1 = oldStaged != null ? oldStaged.get(pkg) : null;
+            AppTiersViewModel.PendingEdit p2 = newStaged != null ? newStaged.get(pkg) : null;
+            boolean stagedSame = stagedEqual(p1, p2);
+            if (!stagedSame && metaSame) {
+                return PAYLOAD_STAGED;
+            }
+            if (stagedSame && !metaSame) {
                 return PAYLOAD_META;
             }
             return null;
@@ -376,7 +487,8 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             boolean matchesTier = tierFilter == null || a.getTier() == tierFilter;
             if (matchesText && matchesTier) nextShown.add(a);
         }
-        DiffUtil.DiffResult diff = calculateDiff(shown, subtitleByPkg, categoryByPkg, nextShown, subtitleByPkg, categoryByPkg);
+        DiffUtil.DiffResult diff = calculateDiff(shown, subtitleByPkg, categoryByPkg, stagedByPkg,
+                nextShown, subtitleByPkg, categoryByPkg, stagedByPkg);
         shown.clear();
         shown.addAll(nextShown);
         diff.dispatchUpdatesTo(this);
@@ -404,6 +516,10 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             }
             if (payloads.contains(PAYLOAD_META)) {
                 bindCategoryAndSubtitle(h, a);
+                handled = true;
+            }
+            if (payloads.contains(PAYLOAD_STAGED)) {
+                bindStagedState(h, a, true);
                 handled = true;
             }
             if (handled) {
@@ -462,9 +578,16 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             h.accentKey = accentKey;
             ThemePaletteManager.applyAccentBackground(h.indicator, 13);
             ThemePaletteManager.applyAccentText(h.protectedBadge);
+            if (h.stagedDot != null) {
+                GradientDrawable dot = new GradientDrawable();
+                dot.setShape(GradientDrawable.OVAL);
+                dot.setColor(ThemePaletteManager.resolvePrimaryColor(c));
+                h.stagedDot.setBackground(dot);
+            }
         }
 
         if (a.isProtected()) {
+            if (h.stagedDot != null) h.stagedDot.setVisibility(View.GONE);
             h.protectedBadge.setVisibility(View.VISIBLE);
             h.protectedBadge.setText(c.getString(R.string.tier_protected_badge));
             h.muteBtn.setVisibility(View.GONE);
@@ -476,47 +599,32 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         h.protectedBadge.setVisibility(View.GONE);
         h.muteBtn.setVisibility(View.VISIBLE);
         h.pill.setVisibility(View.VISIBLE);
-        h.quota.setVisibility(a.getTier() == AppItem.Tier.GREYLIST ? View.VISIBLE : View.GONE);
+        h.quotaLabel.setText(c.getString(R.string.tier_daily_quota_label));
 
         applyEditState(h);
+        bindStagedState(h, a, false);
 
-        styleMutePill(h, a.isMuted());
         h.muteBtn.setOnClickListener(v -> {
-            if (!canEdit()) return;
-            boolean nextMuted = !a.isMuted();
-            a.setMuted(nextMuted);
-            AppTierManager.saveTiersDebounced(c);
-            NotificationMuteHelper.setMuted(c, a.getPackageName(), nextMuted);
-            styleMutePill(h, nextMuted);
+            if (!canEdit() || stageListener == null) return;
+            stageListener.onStageMuted(a, !effectiveMuted(a));
         });
 
         h.white.setOnClickListener(v -> setTier(h, a, AppItem.Tier.WHITELIST, 0));
         h.grey.setOnClickListener(v -> setTier(h, a, AppItem.Tier.GREYLIST, 1));
         h.black.setOnClickListener(v -> setTier(h, a, AppItem.Tier.BLACKLIST, 2));
 
-        positionIndicator(h, a, index(a.getTier()));
-        color(h, a.getTier());
-
-        h.quotaLabel.setText(c.getString(R.string.tier_daily_quota_label));
-        h.quotaValue.setText(formatMinutes(a.getQuotaSeconds() / 60));
         h.quotaValue.setOnClickListener(v -> {
             if (canEdit()) editQuota(a, h);
         });
         h.dec.setOnClickListener(v -> {
-            if (!canEdit()) return;
-            int n = Math.max(60, a.getQuotaSeconds() - 60);
-            a.setQuotaSeconds(n);
-            AppTierManager.saveTiersDebounced(c);
-            AppMonitorService.onQuotaChanged(c, a.getPackageName());
-            h.quotaValue.setText(formatMinutes(a.getQuotaSeconds() / 60));
+            if (!canEdit() || stageListener == null) return;
+            int n = Math.max(60, effectiveQuota(a) - 60);
+            stageListener.onStageQuota(a, n);
         });
         h.inc.setOnClickListener(v -> {
-            if (!canEdit()) return;
-            int n = Math.min(10800, a.getQuotaSeconds() + 60);
-            a.setQuotaSeconds(n);
-            AppTierManager.saveTiersDebounced(c);
-            AppMonitorService.onQuotaChanged(c, a.getPackageName());
-            h.quotaValue.setText(formatMinutes(a.getQuotaSeconds() / 60));
+            if (!canEdit() || stageListener == null) return;
+            int n = Math.min(10800, effectiveQuota(a) + 60);
+            stageListener.onStageQuota(a, n);
         });
     }
 
@@ -583,7 +691,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         hint.setText(context.getString(R.string.quota_editor_hint));
         field.setHint(context.getString(R.string.quota_editor_daily_quota_hint));
         field.setSuffixText(context.getString(R.string.unit_min_short));
-        input.setText(String.valueOf(Math.max(1, app.getQuotaSeconds() / 60)));
+        input.setText(String.valueOf(Math.max(1, effectiveQuota(app) / 60)));
         input.setSelection(input.getText().length());
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(context, R.style.ThemeOverlay_PorteBo_Dialog)
@@ -608,16 +716,8 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             }
             field.setError(null);
             int seconds = minutes * 60;
-            int used = app.getUsedSeconds();
-            app.setQuotaSeconds(seconds);
-            if (used > seconds) {
-                app.setUsedSeconds(seconds);
-                PrefsManager.saveGreylistUsedSeconds(app.getPackageName(), seconds);
-            }
-            AppTierManager.saveTiersDebounced(c);
-            AppMonitorService.onQuotaChanged(c, app.getPackageName());
-            if (holder.bound == app) {
-                holder.quotaValue.setText(formatMinutes(app.getQuotaSeconds() / 60));
+            if (stageListener != null) {
+                stageListener.onStageQuota(app, seconds);
             }
             dialog.dismiss();
         }));
@@ -644,22 +744,55 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         h.black.setTextColor(t == AppItem.Tier.BLACKLIST ? white : normal);
     }
 
-    private void setTier(Holder h, AppItem a, AppItem.Tier t, int ix) {
-        if (!canEdit() || a.getTier() == t) return;
-        AppItem.Tier old = a.getTier();
-        AppTierManager.setTier(c, a.getPackageName(), t);
-        int w = (h.pill.getWidth() - h.pill.getPaddingLeft() - h.pill.getPaddingRight()) / 3;
-        ViewGroup.LayoutParams lp = h.indicator.getLayoutParams();
-        if (w > 0 && lp.width != w) {
-            lp.width = w;
-            h.indicator.setLayoutParams(lp);
+    private AppItem.Tier effectiveTier(AppItem a) {
+        AppTiersViewModel.PendingEdit p = stagedByPkg.get(a.getPackageName());
+        return (p != null && p.tier != null) ? p.tier : a.getTier();
+    }
+
+    private int effectiveQuota(AppItem a) {
+        AppTiersViewModel.PendingEdit p = stagedByPkg.get(a.getPackageName());
+        return (p != null && p.quotaSeconds != null) ? p.quotaSeconds : a.getQuotaSeconds();
+    }
+
+    private boolean effectiveMuted(AppItem a) {
+        AppTiersViewModel.PendingEdit p = stagedByPkg.get(a.getPackageName());
+        return (p != null && p.muted != null) ? p.muted : a.isMuted();
+    }
+
+    private void bindStagedState(Holder h, AppItem a, boolean animateIndicator) {
+        if (a.isProtected()) {
+            if (h.stagedDot != null) h.stagedDot.setVisibility(View.GONE);
+            return;
         }
-        float x = ix * w;
-        AnimUtils.animateX(h.indicator, x, 220L);
-        color(h, t);
-        h.quota.setVisibility(t == AppItem.Tier.GREYLIST ? View.VISIBLE : View.GONE);
-        h.quotaValue.setText(formatMinutes(a.getQuotaSeconds() / 60));
-        if (changed != null) changed.onChanged(old, t);
+        AppTiersViewModel.PendingEdit pending = stagedByPkg.get(a.getPackageName());
+        boolean isPending = pending != null && !pending.isEmpty();
+        if (h.stagedDot != null) {
+            h.stagedDot.setVisibility(isPending ? View.VISIBLE : View.GONE);
+        }
+        AppItem.Tier effTier = effectiveTier(a);
+        int effQuota = effectiveQuota(a);
+        boolean effMuted = effectiveMuted(a);
+        styleMutePill(h, effMuted);
+        int ix = index(effTier);
+        if (animateIndicator && h.pill.getWidth() > 0) {
+            int w = (h.pill.getWidth() - h.pill.getPaddingLeft() - h.pill.getPaddingRight()) / 3;
+            ViewGroup.LayoutParams lp = h.indicator.getLayoutParams();
+            if (w > 0 && lp.width != w) {
+                lp.width = w;
+                h.indicator.setLayoutParams(lp);
+            }
+            AnimUtils.animateX(h.indicator, ix * w, 220L);
+        } else {
+            positionIndicator(h, a, ix);
+        }
+        color(h, effTier);
+        h.quota.setVisibility(effTier == AppItem.Tier.GREYLIST ? View.VISIBLE : View.GONE);
+        h.quotaValue.setText(formatMinutes(effQuota / 60));
+    }
+
+    private void setTier(Holder h, AppItem a, AppItem.Tier t, int ix) {
+        if (!canEdit() || effectiveTier(a) == t || stageListener == null) return;
+        stageListener.onStageTier(a, t);
     }
 
     @Override
@@ -691,7 +824,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         final ImageView icon, muteIcon;
         final TextView name, category, role, protectedBadge, muteLabel, white, grey, black, quotaLabel, quotaValue;
         final FrameLayout pill;
-        final View indicator, muteBtn;
+        final View indicator, muteBtn, stagedDot;
         final LinearLayout quota;
         final MaterialButton dec, inc;
 
@@ -705,6 +838,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             muteBtn = v.findViewById(R.id.btnMuteApp);
             muteIcon = v.findViewById(R.id.ivMuteIcon);
             muteLabel = v.findViewById(R.id.tvMuteLabel);
+            stagedDot = v.findViewById(R.id.viewStagedDot);
             pill = v.findViewById(R.id.pillToggleContainer);
             indicator = v.findViewById(R.id.pillIndicatorView);
             white = v.findViewById(R.id.btnTierWhitelist);
