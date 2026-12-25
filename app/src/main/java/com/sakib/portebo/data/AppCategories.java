@@ -7,9 +7,11 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
+import android.os.LocaleList;
 import android.os.Looper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -17,7 +19,6 @@ import androidx.annotation.StringRes;
 import androidx.annotation.WorkerThread;
 import com.sakib.portebo.R;
 import com.sakib.portebo.model.AppItem;
-import com.sakib.portebo.ui.LanguageManager;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -245,7 +246,7 @@ public final class AppCategories {
                 rules = ensureRulesLoaded(appCtx);
             }
             Map<String, Result> resolved = resolveAll(appCtx, apps);
-            Context enCtx = LanguageManager.wrap(appCtx, LanguageManager.LANG_EN);
+            Context enCtx = englishContext(appCtx);
 
             List<AppItem> sorted = new ArrayList<>(apps);
             Collections.sort(sorted, (a, b) -> {
@@ -513,6 +514,17 @@ public final class AppCategories {
                     .putString(KEY_CACHE_JSON, arr.toString())
                     .apply();
         } catch (Exception ignored) { }
+    }
+
+    private static Context englishContext(Context context) {
+        Configuration configuration = new Configuration(context.getResources().getConfiguration());
+        if (Build.VERSION.SDK_INT >= 24) {
+            configuration.setLocales(new LocaleList(Locale.ENGLISH));
+        } else {
+            configuration.locale = Locale.ENGLISH;
+        }
+        configuration.setLayoutDirection(Locale.ENGLISH);
+        return context.createConfigurationContext(configuration);
     }
 
     private static String fnv1aHex(String s) {
