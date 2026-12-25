@@ -39,10 +39,11 @@ public class AlphabetIndexView extends View {
 
     private int activeColor;
     private int textColor;
-    private int dimmedColor;
     private int thumbColor;
     private int activeSectionIndex = -1;
+    private int lastJumpTargetPos = -1;
     private boolean dragging = false;
+    private float minLetterHeightPx;
 
     private float padTopPx;
     private float padBottomPx;
@@ -57,10 +58,19 @@ public class AlphabetIndexView extends View {
     @Nullable
     private FrameLayout bubbleHost;
 
+    private final Runnable deferredSectionSync = () -> {
+        if (alphabetMode && !dragging && recyclerView != null) {
+            syncActiveSectionFromRecycler(recyclerView);
+        }
+    };
+
     private final RecyclerView.OnScrollListener scrollListener = new RecyclerView.OnScrollListener() {
         @Override
         public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
-            if (!alphabetMode && !dragging) {
+            if (dragging) return;
+            if (alphabetMode) {
+                syncActiveSectionFromRecycler(rv);
+            } else {
                 syncThumbFromRecycler(rv);
             }
         }
@@ -85,6 +95,7 @@ public class AlphabetIndexView extends View {
         padBottomPx = ThemePaletteManager.dpToPx(context, 12);
         thumbWidthPx = ThemePaletteManager.dpToPx(context, 4);
         minThumbHeightPx = ThemePaletteManager.dpToPx(context, 36);
+        minLetterHeightPx = ThemePaletteManager.dpToPx(context, 14);
         refreshTheme();
     }
 
@@ -92,7 +103,6 @@ public class AlphabetIndexView extends View {
         Context c = getContext();
         activeColor = ThemePaletteManager.resolvePrimaryColor(c);
         textColor = ContextCompat.getColor(c, R.color.text_secondary);
-        dimmedColor = ColorUtils.setAlphaComponent(textColor, 85);
         thumbColor = ColorUtils.setAlphaComponent(textColor, 95);
         if (bubbleView != null) {
             GradientDrawable bg = new GradientDrawable();
@@ -103,16 +113,35 @@ public class AlphabetIndexView extends View {
         invalidate();
     }
 
+    public boolean isAlphabetMode() {
+        return alphabetMode;
+    }
+
+    public boolean canFitAllLetters() {
+        return canFitAllLetters(getHeight());
+    }
+
+    public boolean canFitAllLetters(int viewHeightPx) {
+        if (!alphabetMode) return true;
+        int n = labels.length;
+        if (n <= 0 || viewHeightPx <= 0) return true;
+        float usableH = viewHeightPx - padTopPx - padBottomPx;
+        return usableH >= n * minLetterHeightPx;
+    }
+
     public void attachToRecyclerView(@NonNull RecyclerView rv) {
         detachFromRecyclerView();
         recyclerView = rv;
         rv.addOnScrollListener(scrollListener);
-        if (!alphabetMode) {
+        if (alphabetMode) {
+            syncActiveSectionFromRecycler(rv);
+        } else {
             syncThumbFromRecycler(rv);
         }
     }
 
     public void detachFromRecyclerView() {
+        removeCallbacks(deferredSectionSync);
         if (recyclerView != null) {
             recyclerView.removeOnScrollListener(scrollListener);
             recyclerView = null;
@@ -124,11 +153,18 @@ public class AlphabetIndexView extends View {
         alphabetMode = enabled;
         labels = nextLabels;
         sectionPositions = nextPositions;
-        activeSectionIndex = -1;
+        removeCallbacks(deferredSectionSync);
         if (!enabled) {
+            activeSectionIndex = -1;
+            lastJumpTargetPos = -1;
             hideBubbleImmediate();
             if (recyclerView != null) {
                 syncThumbFromRecycler(recyclerView);
+            }
+        } else if (!dragging) {
+            syncActiveSectionFromRecycler(recyclerView);
+            if (recyclerView != null) {
+                post(deferredSectionSync);
             }
         }
         invalidate();
@@ -137,7 +173,9 @@ public class AlphabetIndexView extends View {
     public void setThumbMode() {
         alphabetMode = false;
         activeSectionIndex = -1;
+        lastJumpTargetPos = -1;
         dragging = false;
+        removeCallbacks(deferredSectionSync);
         hideBubbleImmediate();
         if (recyclerView != null) {
             syncThumbFromRecycler(recyclerView);
@@ -146,11 +184,65 @@ public class AlphabetIndexView extends View {
     }
 
     public void resetToTop() {
-        activeSectionIndex = -1;
         dragging = false;
         thumbFraction = 0f;
+        lastJumpTargetPos = -1;
+        removeCallbacks(deferredSectionSync);
+        if (alphabetMode) {
+            activeSectionIndex = firstOccupiedSectionIndex();
+            if (recyclerView != null) {
+                post(deferredSectionSync);
+            }
+        } else {
+            activeSectionIndex = -1;
+        }
         hideBubbleImmediate();
         invalidate();
+    }
+
+    private void syncActiveSectionFromRecycler(@Nullable RecyclerView rv) {
+        int next = -1;
+        if (alphabetMode && labels.length > 0 && sectionPositions.length > 0) {
+            int first = RecyclerView.NO_POSITION;
+            if (rv != null) {
+                RecyclerView.LayoutManager lm = rv.getLayoutManager();
+                if (lm instanceof LinearLayoutManager) {
+                    first = ((LinearLayoutManager) lm).findFirstVisibleItemPosition();
+                }
+            }
+            if (first != RecyclerView.NO_POSITION) {
+                next = findSectionIndexForPosition(first);
+            } else {
+                next = firstOccupiedSectionIndex();
+            }
+        }
+        if (next != activeSectionIndex) {
+            activeSectionIndex = next;
+            invalidate();
+        }
+    }
+
+    private int findSectionIndexForPosition(int pos) {
+        if (pos < 0) return -1;
+        int limit = Math.min(labels.length, sectionPositions.length);
+        int found = -1;
+        for (int i = 0; i < limit; i++) {
+            int sectionPos = sectionPositions[i];
+            if (sectionPos >= 0 && sectionPos <= pos) {
+                found = i;
+            }
+        }
+        return found != -1 ? found : firstOccupiedSectionIndex();
+    }
+
+    private int firstOccupiedSectionIndex() {
+        int limit = Math.min(labels.length, sectionPositions.length);
+        for (int i = 0; i < limit; i++) {
+            if (sectionPositions[i] >= 0) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private void syncThumbFromRecycler(@NonNull RecyclerView rv) {
@@ -174,16 +266,16 @@ public class AlphabetIndexView extends View {
             int n = labels.length;
             if (n <= 0) return;
             float cellH = usableH / n;
+            if (cellH < minLetterHeightPx) return;
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             float textOffsetY = -(fm.ascent + fm.descent) * 0.5f;
             float centerX = w * 0.5f;
             for (int i = 0; i < n; i++) {
-                boolean hasItems = i < sectionPositions.length && sectionPositions[i] >= 0;
-                if (i == activeSectionIndex && hasItems) {
+                if (i == activeSectionIndex) {
                     textPaint.setColor(activeColor);
                     textPaint.setFakeBoldText(true);
                 } else {
-                    textPaint.setColor(hasItems ? textColor : dimmedColor);
+                    textPaint.setColor(textColor);
                     textPaint.setFakeBoldText(false);
                 }
                 float cy = padTopPx + cellH * (i + 0.5f) + textOffsetY;
@@ -210,12 +302,18 @@ public class AlphabetIndexView extends View {
 
     @Override
     public boolean onTouchEvent(@NonNull MotionEvent event) {
+        if (!isEnabled() || getVisibility() != VISIBLE || getAlpha() <= 0.01f) {
+            return false;
+        }
         if (recyclerView == null || recyclerView.getAdapter() == null
                 || recyclerView.getAdapter().getItemCount() == 0) {
             return false;
         }
         int action = event.getActionMasked();
         if (alphabetMode) {
+            if (!canFitAllLetters()) {
+                return false;
+            }
             return handleAlphabetTouch(action, event.getY());
         }
         return handleThumbTouch(action, event.getY());
@@ -228,15 +326,20 @@ public class AlphabetIndexView extends View {
         if (usableH <= 0f) return false;
 
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+            if (action == MotionEvent.ACTION_DOWN) {
+                lastJumpTargetPos = -1;
+                removeCallbacks(deferredSectionSync);
+            }
             dragging = true;
             if (getParent() != null) {
                 getParent().requestDisallowInterceptTouchEvent(true);
             }
             float frac = Math.max(0f, Math.min(0.9999f, (y - padTopPx) / usableH));
             int idx = Math.max(0, Math.min(n - 1, (int) (frac * n)));
-            int targetPos = findNearestSectionPosition(idx);
-            if (idx != activeSectionIndex) {
+            if (action == MotionEvent.ACTION_DOWN || idx != activeSectionIndex) {
+                int targetPos = findNearestSectionPosition(idx);
                 activeSectionIndex = idx;
+                lastJumpTargetPos = targetPos;
                 if (targetPos >= 0 && recyclerView != null) {
                     RecyclerView.LayoutManager lm = recyclerView.getLayoutManager();
                     if (lm instanceof LinearLayoutManager) {
@@ -252,29 +355,34 @@ public class AlphabetIndexView extends View {
         }
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             dragging = false;
-            activeSectionIndex = -1;
             if (getParent() != null) {
                 getParent().requestDisallowInterceptTouchEvent(false);
             }
             hideBubble();
-            invalidate();
+            if (lastJumpTargetPos >= 0) {
+                int landed = findSectionIndexForPosition(lastJumpTargetPos);
+                lastJumpTargetPos = -1;
+                if (landed != activeSectionIndex) {
+                    activeSectionIndex = landed;
+                    invalidate();
+                }
+                if (recyclerView != null) {
+                    removeCallbacks(deferredSectionSync);
+                    post(deferredSectionSync);
+                }
+            } else {
+                syncActiveSectionFromRecycler(recyclerView);
+            }
             return true;
         }
         return false;
     }
 
     private int findNearestSectionPosition(int idx) {
-        if (idx >= 0 && idx < sectionPositions.length && sectionPositions[idx] >= 0) {
-            return sectionPositions[idx];
-        }
-        for (int delta = 1; delta < sectionPositions.length; delta++) {
-            int next = idx + delta;
-            if (next < sectionPositions.length && sectionPositions[next] >= 0) {
-                return sectionPositions[next];
-            }
-            int prev = idx - delta;
-            if (prev >= 0 && sectionPositions[prev] >= 0) {
-                return sectionPositions[prev];
+        if (idx < 0) idx = 0;
+        for (int i = idx; i < sectionPositions.length; i++) {
+            if (sectionPositions[i] >= 0) {
+                return sectionPositions[i];
             }
         }
         return -1;
@@ -421,6 +529,7 @@ public class AlphabetIndexView extends View {
 
     @Override
     protected void onDetachedFromWindow() {
+        removeCallbacks(deferredSectionSync);
         hideBubbleImmediate();
         super.onDetachedFromWindow();
     }

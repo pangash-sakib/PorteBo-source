@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
@@ -39,6 +40,8 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -99,6 +102,50 @@ public class AppTiersFragment extends Fragment {
     private boolean metricsLoadedOnce = false;
     private boolean metricsLoadedForUsage = false;
     private boolean pendingScrollToTop = false;
+    private static final long INDEX_FADE_MS = 120L;
+    private static final int LIST_MARGIN_END_WITH_INDEX_DP = 24;
+    private static final int LIST_MARGIN_END_FULL_DP = 16;
+    private View observedRootView;
+    private boolean imeVisible = false;
+    private boolean searchFocused = false;
+    private boolean stripHidden = false;
+    private boolean stripStateInitialized = false;
+    private final Rect visibleFrameRect = new Rect();
+    private final Runnable deferredStripUpdate = () -> {
+        if (isAdded() && getView() != null) {
+            updateStripVisibility(true);
+        }
+    };
+    private final View.OnLayoutChangeListener stripLayoutListener =
+            (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                int h = bottom - top;
+                int oldH = oldBottom - oldTop;
+                if (h != oldH) {
+                    if (oldH == 0) {
+                        v.post(() -> {
+                            if (isAdded() && getView() != null) {
+                                updateStripVisibility(false);
+                            }
+                        });
+                    } else {
+                        v.removeCallbacks(deferredStripUpdate);
+                        v.post(deferredStripUpdate);
+                    }
+                }
+            };
+    private final ViewTreeObserver.OnGlobalLayoutListener imeLayoutListener = () -> {
+        View root = observedRootView;
+        if (root == null) return;
+        View rootView = root.getRootView();
+        if (rootView == null) return;
+        int screenHeight = rootView.getHeight();
+        if (screenHeight <= 0) return;
+        rootView.getWindowVisibleDisplayFrame(visibleFrameRect);
+        int[] rootLoc = new int[2];
+        rootView.getLocationOnScreen(rootLoc);
+        int keypadHeight = (rootLoc[1] + screenHeight) - visibleFrameRect.bottom;
+        onImeVisibilityChanged(keypadHeight > screenHeight * 0.15f);
+    };
 
     private final UsageAccess.Listener usageAccessListener = granted -> {
         if (!isAdded() || getView() == null) return;
@@ -143,6 +190,7 @@ public class AppTiersFragment extends Fragment {
         list.setAdapter(adapter);
         if (alphabetIndex != null) {
             alphabetIndex.attachToRecyclerView(list);
+            alphabetIndex.addOnLayoutChangeListener(stripLayoutListener);
         }
 
         all.setOnClickListener(v -> selectTier(null));
@@ -163,10 +211,15 @@ public class AppTiersFragment extends Fragment {
             @Override
             public void onTextChanged(CharSequence s, int st, int before, int count) {
                 adapter.filter(s.toString());
+                updateStripVisibility(true);
             }
 
             @Override
             public void afterTextChanged(Editable e) {}
+        });
+        search.setOnFocusChangeListener((v, hasFocus) -> {
+            searchFocused = hasFocus;
+            updateStripVisibility(true);
         });
 
         applyBrandingAndCopy();
@@ -180,6 +233,24 @@ public class AppTiersFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         long t0 = SystemClock.elapsedRealtime();
         super.onViewCreated(view, savedInstanceState);
+        observedRootView = view;
+        searchFocused = search != null && search.hasFocus();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            ViewCompat.setOnApplyWindowInsetsListener(view, (v, insets) -> {
+                boolean visible = insets.isVisible(WindowInsetsCompat.Type.ime())
+                        || insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                        > insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
+                onImeVisibilityChanged(visible);
+                return insets;
+            });
+            ViewCompat.requestApplyInsets(view);
+        } else {
+            ViewTreeObserver vto = view.getViewTreeObserver();
+            if (vto.isAlive()) {
+                vto.addOnGlobalLayoutListener(imeLayoutListener);
+            }
+        }
+        updateStripVisibility(false);
         if (!isHidden()) {
             skipNextResumeLoad = true;
             loadAppsAsync();
@@ -262,10 +333,31 @@ public class AppTiersFragment extends Fragment {
     public void onDestroyView() {
         InfoPopover.dismiss();
         AppTierSortPopover.dismissImmediate();
+        if (search != null) {
+            search.setOnFocusChangeListener(null);
+        }
+        if (observedRootView != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                ViewCompat.setOnApplyWindowInsetsListener(observedRootView, null);
+            } else {
+                ViewTreeObserver vto = observedRootView.getViewTreeObserver();
+                if (vto.isAlive()) {
+                    vto.removeOnGlobalLayoutListener(imeLayoutListener);
+                }
+            }
+            observedRootView = null;
+        }
         if (alphabetIndex != null) {
+            alphabetIndex.animate().cancel();
+            alphabetIndex.removeCallbacks(deferredStripUpdate);
+            alphabetIndex.removeOnLayoutChangeListener(stripLayoutListener);
             alphabetIndex.detachFromRecyclerView();
             alphabetIndex = null;
         }
+        imeVisible = false;
+        searchFocused = false;
+        stripHidden = false;
+        stripStateInitialized = false;
         pendingScrollToTop = false;
         mainHandler.removeCallbacksAndMessages(null);
         progressBar = null;
@@ -284,6 +376,7 @@ public class AppTiersFragment extends Fragment {
             applyFilterHighlights();
             applyAccess();
             if (alphabetIndex != null) alphabetIndex.refreshTheme();
+            updateStripVisibility(false);
             loadAppsAsync(false);
         }
     }
@@ -295,6 +388,7 @@ public class AppTiersFragment extends Fragment {
             return;
         }
         UsageAccess.recheck(requireContext());
+        updateStripVisibility(false);
         if (skipNextResumeLoad) {
             skipNextResumeLoad = false;
             return;
@@ -703,6 +797,7 @@ public class AppTiersFragment extends Fragment {
         AppTierSortPopover.SortMode mode = effectiveSortMode(requireContext());
         if (!mode.isNameSort()) {
             alphabetIndex.setThumbMode();
+            updateStripVisibility(true);
             return;
         }
         boolean desc = mode == AppTierSortPopover.SortMode.NAME_DESC;
@@ -721,6 +816,84 @@ public class AppTiersFragment extends Fragment {
             }
         }
         alphabetIndex.setAlphabetMode(true, labels, positions);
+        updateStripVisibility(true);
+    }
+
+    private boolean isSearchQueryNonEmpty() {
+        return search != null && search.getText() != null && search.getText().length() > 0;
+    }
+
+    private void onImeVisibilityChanged(boolean visible) {
+        if (visible == imeVisible) return;
+        boolean wasVisible = imeVisible;
+        imeVisible = visible;
+        if (wasVisible && !visible && search != null && search.hasFocus() && !isSearchQueryNonEmpty()) {
+            search.clearFocus();
+        }
+        updateStripVisibility(true);
+    }
+
+    private void updateStripVisibility(boolean animate) {
+        if (!isAdded() || alphabetIndex == null || list == null) return;
+        boolean tooShort = alphabetIndex.isAlphabetMode() && !alphabetIndex.canFitAllLetters();
+        boolean shouldHide = searchFocused || imeVisible || isSearchQueryNonEmpty() || tooShort;
+        if (stripStateInitialized && shouldHide == stripHidden) {
+            return;
+        }
+        stripStateInitialized = true;
+        stripHidden = shouldHide;
+
+        int targetMarginEnd = ThemePaletteManager.dpToPx(
+                requireContext(),
+                shouldHide ? LIST_MARGIN_END_FULL_DP : LIST_MARGIN_END_WITH_INDEX_DP
+        );
+        ViewGroup.LayoutParams rawLp = list.getLayoutParams();
+        if (rawLp instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) rawLp;
+            if (lp.getMarginEnd() != targetMarginEnd) {
+                lp.setMarginEnd(targetMarginEnd);
+                list.setLayoutParams(lp);
+            }
+        }
+
+        boolean doAnim = animate && AnimUtils.areAnimationsEnabled(getContext());
+        alphabetIndex.animate().cancel();
+        if (shouldHide) {
+            alphabetIndex.hideBubbleImmediate();
+            alphabetIndex.setEnabled(false);
+            if (doAnim && alphabetIndex.getVisibility() == View.VISIBLE && alphabetIndex.getAlpha() > 0f) {
+                alphabetIndex.animate()
+                        .alpha(0f)
+                        .setDuration(INDEX_FADE_MS)
+                        .setInterpolator(AnimUtils.ACCELERATE)
+                        .withEndAction(() -> {
+                            if (stripHidden && alphabetIndex != null) {
+                                alphabetIndex.setVisibility(View.INVISIBLE);
+                            }
+                        })
+                        .start();
+            } else {
+                alphabetIndex.setAlpha(0f);
+                alphabetIndex.setVisibility(View.INVISIBLE);
+            }
+        } else {
+            alphabetIndex.setEnabled(true);
+            if (doAnim) {
+                if (alphabetIndex.getVisibility() != View.VISIBLE) {
+                    alphabetIndex.setAlpha(0f);
+                    alphabetIndex.setVisibility(View.VISIBLE);
+                }
+                alphabetIndex.animate()
+                        .alpha(1f)
+                        .setDuration(INDEX_FADE_MS)
+                        .setInterpolator(AnimUtils.DECELERATE)
+                        .withEndAction(null)
+                        .start();
+            } else {
+                alphabetIndex.setAlpha(1f);
+                alphabetIndex.setVisibility(View.VISIBLE);
+            }
+        }
     }
 
     public void refreshAccess() {
