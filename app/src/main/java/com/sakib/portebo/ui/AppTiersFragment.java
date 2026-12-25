@@ -846,7 +846,7 @@ public class AppTiersFragment extends Fragment {
         } else if (result < 1.0) {
             pattern = "%.2f";
         } else if (result < 10.0) {
-            pattern = "%.1f";
+            pattern = "%.2f";
         } else {
             pattern = "%.0f";
         }
