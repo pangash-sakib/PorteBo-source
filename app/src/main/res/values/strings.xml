@@ -717,11 +717,11 @@
     <string name="info_greylist_title">Greylist timers</string>
     <string name="info_greylist_body">Counts daily limit and blocks the app when used up. The floating timer and Doomscroll check run only while open in lockdown.</string>
     <string name="info_daily_routine_title">Daily routine</string>
-    <string name="info_daily_routine_body">Repeats daily between your start and end times. Deleting stops future repeats, without ending an active lock screen or Quick lockdown.</string>
+    <string name="info_daily_routine_body">Repeats daily between your start and end times. Deleting stops future repeats, without ending an active lockdown or Quick lockdown.</string>
     <string name="info_quick_lock_title">Quick lockdown</string>
     <string name="info_quick_lock_body">Starts a 1, 2, or 4-hour lockdown right away. Once started, it cannot be canceled or deleted until the timer ends.</string>
     <string name="info_exam_routine_title">Scheduled Lockdown</string>
-    <string name="info_exam_routine_body">Runs across set start and end dates, with optional Exam Mode. Deleting removes the schedule without stopping an active lock screen.</string>
+    <string name="info_exam_routine_body">Runs across set start and end dates, with optional Exam Mode. Deleting removes the schedule without stopping an active lockdown.</string>
     <string name="get_started_title">Get started</string>
     <string name="get_started_progress">%1$s of %2$s</string>
     <string name="get_started_all_set">You\'re all set</string>

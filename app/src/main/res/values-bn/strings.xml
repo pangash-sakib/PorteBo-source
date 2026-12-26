@@ -716,11 +716,11 @@
     <string name="info_greylist_title">Greylist টাইমার</string>
     <string name="info_greylist_body">দৈনিক সময় সীমা গুনে রাখে ও শেষ হলে অ্যাপ ব্লক করে। শুধু Lockdown-এ অ্যাপটি খোলা থাকলে ভাসমান টাইমার ও Doomscroll চেক চলে।</string>
     <string name="info_daily_routine_title">ডেইলি Routine</string>
-    <string name="info_daily_routine_body">প্রতিদিন দেওয়া শুরু ও শেষের সময়ের মধ্যে চলে। ডিলিট করলে পরের দিনের রুটিন থামে, কিন্তু চালু লক স্ক্রিন বা কুইক Lockdown থামে না।</string>
+    <string name="info_daily_routine_body">প্রতিদিন দেওয়া শুরু ও শেষের সময়ের মধ্যে চলে। ডিলিট করলে পরের দিনের রুটিন থামে, কিন্তু চালু Lockdown বা কুইক Lockdown থামে না।</string>
     <string name="info_quick_lock_title">কুইক Lockdown</string>
     <string name="info_quick_lock_body">১, ২ বা ৪ ঘণ্টার Lockdown সাথে সাথে শুরু করে। একবার শুরু হলে সময় শেষ না হওয়া পর্যন্ত বাতিল বা ডিলিট করা যায় না।</string>
     <string name="info_exam_routine_title">Scheduled Lockdown</string>
-    <string name="info_exam_routine_body">নির্দিষ্ট তারিখ ও সময়ে চলে, চাইলে Exam Mode-ও নেওয়া যায়। ডিলিট করলে শিডিউল মুছে যায়, তবে চালু থাকা লক স্ক্রিন থামে না।</string>
+    <string name="info_exam_routine_body">নির্দিষ্ট তারিখ ও সময়ে চলে, চাইলে Exam Mode-ও নেওয়া যায়। ডিলিট করলে শিডিউল মুছে যায়, তবে চালু থাকা Lockdown থামে না।</string>
     <string name="get_started_title">শুরু করো</string>
     <string name="get_started_progress">%2$sটির মধ্যে %1$sটি</string>
     <string name="get_started_all_set">সবকিছু তৈরি</string>
