@@ -33,5 +33,5 @@ Block overlay (Fix 20 and Fix 23)
 ## Earlier additions
 - Block overlay: it holds for BLOCK_HOLD_MS (5 s) and the re-open guard (REOPEN_GUARD_MS, 600 ms) stays.
 - PENDING keep (STALE_REPLACE_MS, 200 ms) and ACTIVE keep (STALE_ACTIVE_EXIT_MS, 300 ms) stay as they are.
-- (Applies from Fix 47 stage 3 on; until then tier changes are written immediately.) App Tiers uses staged edits: tier pills, quota steppers and mute toggles are written only by Save, in one transaction, with one notification, then the lockdown is re-evaluated through the same entry the routine save uses. Leaving with pending changes asks Save or Discard.
-- Usage data stays on the device (daily snapshots for 45 days). Nothing is sent anywhere.
+- App Tiers uses staged edits: tier pills, quota steppers and mute toggles are written only by Save, in one transaction, with one notification, then the lockdown is re-evaluated through the same entry the routine save uses. Leaving with pending changes asks Save or Discard.
+- Usage data is read with Usage access only and stays on the device (daily snapshots for 45 days). Nothing is sent anywhere.
