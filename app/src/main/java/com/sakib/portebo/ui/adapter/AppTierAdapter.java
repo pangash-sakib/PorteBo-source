@@ -953,6 +953,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
 
     @Override
     public void onViewRecycled(@NonNull Holder holder) {
+        if (holder.itemView == pulsingCard) {
+            cancelPulse();
+        }
         holder.itemView.animate().cancel();
         holder.indicator.animate().cancel();
         holder.itemView.setAlpha(1f);
@@ -965,14 +968,6 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
                 v.setScaleX(1f);
                 v.setScaleY(1f);
             }
-        }
-        super.onViewRecycled(holder);
-    }
-
-    @Override
-    public void onViewRecycled(@NonNull Holder holder) {
-        if (holder.itemView == pulsingCard) {
-            cancelPulse();
         }
         super.onViewRecycled(holder);
     }
