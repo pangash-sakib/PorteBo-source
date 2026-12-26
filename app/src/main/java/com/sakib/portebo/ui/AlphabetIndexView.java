@@ -34,7 +34,9 @@ public class AlphabetIndexView extends View {
     private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF thumbRect = new RectF();
 
-    private boolean alphabetMode = true;
+    private boolean alphabetRequested = true;
+    private boolean tallEnoughForLetters = true;
+    private boolean alphabetMode = false;
     private String[] labels = new String[0];
     private int[] sectionPositions = new int[0];
 
@@ -46,17 +48,15 @@ public class AlphabetIndexView extends View {
     private static final int INDEX_SLOT_COUNT = 27;
 
     private boolean dragging = false;
-    private float sparseEnterPitchPx;
-    private float sparseExitPitchPx;
+    private float thumbEnterPitchPx;
+    private float thumbExitPitchPx;
     private float minLetterTextSizePx;
     private float maxLetterTextSizePx;
-    private boolean sparseMode = false;
     private int lastLayoutW = -1;
     private int lastLayoutH = -1;
     private float cachedTopPadPx = 0f;
     private float cachedUsableH = 0f;
     private float cachedPitchPx = 0f;
-    private int cachedStep = 1;
     private float cachedTextSizePx = 0f;
     private float cachedTextOffsetY = 0f;
     private float cachedCenterX = 0f;
@@ -111,9 +111,9 @@ public class AlphabetIndexView extends View {
         padBottomPx = ThemePaletteManager.dpToPx(context, 12);
         thumbWidthPx = ThemePaletteManager.dpToPx(context, 4);
         minThumbHeightPx = ThemePaletteManager.dpToPx(context, 36);
-        sparseEnterPitchPx = TypedValue.applyDimension(
+        thumbEnterPitchPx = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, 10f, getResources().getDisplayMetrics());
-        sparseExitPitchPx = TypedValue.applyDimension(
+        thumbExitPitchPx = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, 12f, getResources().getDisplayMetrics());
         minLetterTextSizePx = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_SP, 8f, getResources().getDisplayMetrics());
@@ -176,16 +176,19 @@ public class AlphabetIndexView extends View {
         hideBubbleImmediate();
     }
 
-    public void setAlphabetMode(boolean enabled, @NonNull String[] nextLabels, @NonNull int[] nextPositions) {
-        alphabetMode = enabled;
-        labels = nextLabels;
-        sectionPositions = nextPositions;
+    private void applyEffectiveMode() {
+        boolean nextAlphabet = alphabetRequested && tallEnoughForLetters && labels.length > 0;
+        boolean changed = nextAlphabet != alphabetMode;
+        alphabetMode = nextAlphabet;
         removeCallbacks(deferredSectionSync);
-        if (!enabled) {
-            activeSectionIndex = -1;
-            lastJumpTargetPos = -1;
-            hideBubbleImmediate();
-            if (recyclerView != null) {
+        if (!alphabetMode) {
+            if (changed) {
+                activeSectionIndex = -1;
+                lastJumpTargetPos = -1;
+                dragging = false;
+                hideBubbleImmediate();
+            }
+            if (recyclerView != null && !dragging) {
                 syncThumbFromRecycler(recyclerView);
             }
         } else if (!dragging) {
@@ -197,17 +200,16 @@ public class AlphabetIndexView extends View {
         invalidate();
     }
 
+    public void setAlphabetMode(boolean enabled, @NonNull String[] nextLabels, @NonNull int[] nextPositions) {
+        alphabetRequested = enabled;
+        labels = nextLabels;
+        sectionPositions = nextPositions;
+        applyEffectiveMode();
+    }
+
     public void setThumbMode() {
-        alphabetMode = false;
-        activeSectionIndex = -1;
-        lastJumpTargetPos = -1;
-        dragging = false;
-        removeCallbacks(deferredSectionSync);
-        hideBubbleImmediate();
-        if (recyclerView != null) {
-            syncThumbFromRecycler(recyclerView);
-        }
-        invalidate();
+        alphabetRequested = false;
+        applyEffectiveMode();
     }
 
     public void resetToTop() {
@@ -281,26 +283,26 @@ public class AlphabetIndexView extends View {
         invalidate();
     }
 
-    private void recomputeMetrics(int w, int h) {
-        if (w <= 0 || h <= 0) return;
-        if (w == lastLayoutW && h == lastLayoutH) return;
+    private boolean recomputeMetrics(int w, int h) {
+        if (w <= 0 || h <= 0) return false;
+        if (w == lastLayoutW && h == lastLayoutH) return false;
         lastLayoutW = w;
         lastLayoutH = h;
         cachedTopPadPx = effectiveTopPad(h);
         cachedUsableH = effectiveUsableH(h);
         cachedPitchPx = cachedUsableH > 0f ? (cachedUsableH / INDEX_SLOT_COUNT) : 0f;
-        if (!sparseMode && cachedPitchPx < sparseEnterPitchPx) {
-            sparseMode = true;
-        } else if (sparseMode && cachedPitchPx >= sparseExitPitchPx) {
-            sparseMode = false;
+        if (tallEnoughForLetters && cachedPitchPx < thumbEnterPitchPx) {
+            tallEnoughForLetters = false;
+        } else if (!tallEnoughForLetters && cachedPitchPx >= thumbExitPitchPx) {
+            tallEnoughForLetters = true;
         }
-        cachedStep = sparseMode ? 2 : 1;
         float targetTextPx = 0.8f * cachedPitchPx;
         cachedTextSizePx = Math.max(minLetterTextSizePx, Math.min(maxLetterTextSizePx, targetTextPx));
         textPaint.setTextSize(cachedTextSizePx);
         Paint.FontMetrics fm = textPaint.getFontMetrics();
         cachedTextOffsetY = -(fm.ascent + fm.descent) * 0.5f;
         cachedCenterX = w * 0.5f;
+        return true;
     }
 
     @Override
@@ -314,7 +316,7 @@ public class AlphabetIndexView extends View {
         if (alphabetMode) {
             int n = labels.length;
             if (n <= 0 || cachedPitchPx <= 0f) return;
-            for (int i = 0; i < n; i += cachedStep) {
+            for (int i = 0; i < n; i++) {
                 if (i == activeSectionIndex) {
                     textPaint.setColor(activeColor);
                     textPaint.setFakeBoldText(true);
@@ -576,8 +578,8 @@ public class AlphabetIndexView extends View {
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        if (changed) {
-            recomputeMetrics(right - left, bottom - top);
+        if (changed && recomputeMetrics(right - left, bottom - top)) {
+            applyEffectiveMode();
         }
     }
 
@@ -586,15 +588,11 @@ public class AlphabetIndexView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         if (w <= 0 || h <= 0) return;
         if (w != oldw || h != oldh) {
-            recomputeMetrics(w, h);
+            boolean changed = recomputeMetrics(w, h);
             hideBubbleImmediate();
-            if (alphabetMode && !dragging && recyclerView != null) {
-                removeCallbacks(deferredSectionSync);
-                post(deferredSectionSync);
-            } else if (!alphabetMode && !dragging && recyclerView != null) {
-                syncThumbFromRecycler(recyclerView);
+            if (changed) {
+                applyEffectiveMode();
             }
-            invalidate();
         }
     }
 
@@ -605,9 +603,9 @@ public class AlphabetIndexView extends View {
         padBottomPx = ThemePaletteManager.dpToPx(getContext(), 12);
         thumbWidthPx = ThemePaletteManager.dpToPx(getContext(), 4);
         minThumbHeightPx = ThemePaletteManager.dpToPx(getContext(), 36);
-        sparseEnterPitchPx = TypedValue.applyDimension(
+        thumbEnterPitchPx = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, 10f, getResources().getDisplayMetrics());
-        sparseExitPitchPx = TypedValue.applyDimension(
+        thumbExitPitchPx = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, 12f, getResources().getDisplayMetrics());
         minLetterTextSizePx = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_SP, 8f, getResources().getDisplayMetrics());
@@ -615,7 +613,9 @@ public class AlphabetIndexView extends View {
                 TypedValue.COMPLEX_UNIT_SP, 11f, getResources().getDisplayMetrics());
         lastLayoutW = -1;
         lastLayoutH = -1;
-        recomputeMetrics(getWidth(), getHeight());
+        if (recomputeMetrics(getWidth(), getHeight())) {
+            applyEffectiveMode();
+        }
         hideBubbleImmediate();
         invalidate();
     }
