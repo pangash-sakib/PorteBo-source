@@ -16,6 +16,7 @@ import com.sakib.portebo.ui.NewFeatures;
 import com.sakib.portebo.ui.ThemePaletteManager;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -722,5 +723,44 @@ public final class PrefsManager {
         if (prefs != null) {
             prefs.edit().putString("auto_tier_last_day", getCurrentDayKey()).apply();
         }
+    }
+
+    public static final String KEY_APP_TIERS_RECENT = "app_tiers_recent_pkgs";
+    private static final int MAX_RECENT_APP_TIERS = 6;
+
+    public static List<String> getRecentAppTierPkgs(Context context) {
+        init(context);
+        List<String> out = new ArrayList<>();
+        if (prefs == null) return out;
+        String raw = prefs.getString(KEY_APP_TIERS_RECENT, "");
+        if (raw == null || raw.isEmpty()) return out;
+        String[] parts = raw.split(",");
+        for (String p : parts) {
+            String trimmed = p.trim();
+            if (!trimmed.isEmpty() && !out.contains(trimmed)) {
+                out.add(trimmed);
+                if (out.size() >= MAX_RECENT_APP_TIERS) break;
+            }
+        }
+        return out;
+    }
+
+    public static void addRecentAppTierPkg(Context context, String pkg) {
+        if (pkg == null || pkg.trim().isEmpty()) return;
+        init(context);
+        if (prefs == null) return;
+        String clean = pkg.trim();
+        List<String> list = getRecentAppTierPkgs(context);
+        list.remove(clean);
+        list.add(0, clean);
+        while (list.size() > MAX_RECENT_APP_TIERS) {
+            list.remove(list.size() - 1);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(list.get(i));
+        }
+        prefs.edit().putString(KEY_APP_TIERS_RECENT, sb.toString()).apply();
     }
 }

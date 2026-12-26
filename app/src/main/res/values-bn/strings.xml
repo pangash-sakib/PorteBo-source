@@ -844,4 +844,8 @@
     <string name="tier_unsaved_message">বের হওয়ার আগে অ্যাপ টিয়ারের অসংরক্ষিত পরিবর্তন সেভ করবেন নাকি বাদ দেবেন?</string>
     <!-- Fix 47 stage 4b: Search clear button -->
     <string name="app_tiers_search_clear">সার্চ মুছো</string>
+    <!-- Fix 48: App Tiers command-palette search -->
+    <string name="tier_search_recent">সাম্প্রতিক</string>
+    <string name="tier_search_categories">ক্যাটাগরি</string>
+    <string name="tier_search_no_results">কোনো অ্যাপ পাওয়া যায়নি</string>
 </resources>

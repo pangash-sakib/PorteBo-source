@@ -200,16 +200,22 @@ public class MainActivity extends PaletteActivity {
             @Override
             public void handleOnBackPressed() {
                 Fragment tiers = getSupportFragmentManager().findFragmentByTag(tag(1));
-                if (currentTab == 1 && tiers instanceof AppTiersFragment
-                        && ((AppTiersFragment) tiers).hasPendingChanges()) {
-                    ((AppTiersFragment) tiers).confirmLeave(() -> {
-                        pendingTiersBackCallback.setEnabled(false);
-                        getOnBackPressedDispatcher().onBackPressed();
-                    });
-                } else {
-                    setEnabled(false);
-                    getOnBackPressedDispatcher().onBackPressed();
+                if (currentTab == 1 && tiers instanceof AppTiersFragment) {
+                    AppTiersFragment atf = (AppTiersFragment) tiers;
+                    if (atf.isSearchPanelOpen()) {
+                        atf.closeSearchPanelAndClearFocus();
+                        return;
+                    }
+                    if (atf.hasPendingChanges()) {
+                        atf.confirmLeave(() -> {
+                            pendingTiersBackCallback.setEnabled(false);
+                            getOnBackPressedDispatcher().onBackPressed();
+                        });
+                        return;
+                    }
                 }
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
             }
         };
         getOnBackPressedDispatcher().addCallback(this, pendingTiersBackCallback);
@@ -1291,7 +1297,8 @@ public class MainActivity extends PaletteActivity {
         Fragment tiers = getSupportFragmentManager().findFragmentByTag(tag(1));
         boolean intercept = currentTab == 1
                 && tiers instanceof AppTiersFragment
-                && ((AppTiersFragment) tiers).hasPendingChanges();
+                && (((AppTiersFragment) tiers).hasPendingChanges()
+                    || ((AppTiersFragment) tiers).isSearchPanelOpen());
         pendingTiersBackCallback.setEnabled(intercept);
     }
 

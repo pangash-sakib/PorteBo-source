@@ -1,7 +1,9 @@
 package com.sakib.portebo.ui.adapter;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
+import com.google.android.material.card.MaterialCardView;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
@@ -76,6 +78,13 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     private boolean editingEnabled = true;
     private boolean staggerActive = true;
     private int lastAnimatedPosition = -1;
+    private static final long PULSE_DURATION_MS = 600L;
+    @Nullable
+    private String pulsingPkg;
+    @Nullable
+    private ValueAnimator pulseAnimator;
+    @Nullable
+    private MaterialCardView pulsingCard;
 
     public AppTierAdapter(Context c, List<AppItem> a, OnStageActionListener stageListener) {
         this.c = c;
@@ -105,6 +114,85 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
 
     public List<AppItem> getShownSnapshot() {
         return new ArrayList<>(shown);
+    }
+
+    public List<AppItem> getAllSnapshot() {
+        return new ArrayList<>(all);
+    }
+
+    public int getPositionInShown(@Nullable String pkg) {
+        if (pkg == null) return -1;
+        for (int i = 0; i < shown.size(); i++) {
+            if (pkg.equals(shown.get(i).getPackageName())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public void pulsePackage(@NonNull RecyclerView rv, @NonNull String pkg) {
+        cancelPulse();
+        int pos = getPositionInShown(pkg);
+        if (pos < 0) return;
+        RecyclerView.ViewHolder vh = rv.findViewHolderForAdapterPosition(pos);
+        if (vh == null || !(vh.itemView instanceof MaterialCardView)) return;
+        if (!AnimUtils.areAnimationsEnabled(c)) return;
+
+        final MaterialCardView card = (MaterialCardView) vh.itemView;
+        final int baseStrokeColor = ContextCompat.getColor(c, R.color.border_card);
+        final int baseBgColor = ContextCompat.getColor(c, R.color.bg_card);
+        final int accent = ThemePaletteManager.resolvePrimaryColor(c);
+        final int peakBg = ColorUtils.blendARGB(baseBgColor, accent, 0.14f);
+        final int baseStrokePx = ThemePaletteManager.dpToPx(c, 1);
+        final int peakStrokePx = ThemePaletteManager.dpToPx(c, 2);
+
+        pulsingPkg = pkg;
+        pulsingCard = card;
+        ValueAnimator va = ValueAnimator.ofFloat(0f, 1f, 0f);
+        va.setDuration(PULSE_DURATION_MS);
+        va.setInterpolator(AnimUtils.FAST_OUT_SLOW_IN);
+        va.addUpdateListener(anim -> {
+            float f = (float) anim.getAnimatedValue();
+            card.setStrokeColor(ColorUtils.blendARGB(baseStrokeColor, accent, f));
+            card.setStrokeWidth(Math.round(baseStrokePx + (peakStrokePx - baseStrokePx) * f));
+            card.setCardBackgroundColor(ColorUtils.blendARGB(baseBgColor, peakBg, f));
+        });
+        va.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(android.animation.Animator animation) {
+                resetCardStyle(card);
+                if (pulseAnimator == animation) {
+                    pulseAnimator = null;
+                    pulsingCard = null;
+                    pulsingPkg = null;
+                }
+            }
+
+            @Override
+            public void onAnimationCancel(android.animation.Animator animation) {
+                resetCardStyle(card);
+            }
+        });
+        pulseAnimator = va;
+        va.start();
+    }
+
+    public void cancelPulse() {
+        if (pulseAnimator != null) {
+            pulseAnimator.cancel();
+            pulseAnimator = null;
+        }
+        if (pulsingCard != null) {
+            resetCardStyle(pulsingCard);
+            pulsingCard = null;
+        }
+        pulsingPkg = null;
+    }
+
+    private void resetCardStyle(@NonNull MaterialCardView card) {
+        card.setStrokeColor(ContextCompat.getColor(c, R.color.border_card));
+        card.setStrokeWidth(ThemePaletteManager.dpToPx(c, 1));
+        card.setCardBackgroundColor(ContextCompat.getColor(c, R.color.bg_card));
     }
 
     public Map<String, String> getSubtitlesSnapshot() {
@@ -618,6 +706,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         AppItem a = shown.get(pos);
         h.bound = a;
         h.indicator.animate().cancel();
+        if (h.itemView instanceof MaterialCardView && !a.getPackageName().equals(pulsingPkg)) {
+            resetCardStyle((MaterialCardView) h.itemView);
+        }
         if (staggerActive && pos > lastAnimatedPosition && pos < AnimUtils.LIST_STAGGER_LIMIT) {
             lastAnimatedPosition = pos;
             AnimUtils.staggerListItem(h.itemView, pos);
@@ -874,6 +965,14 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
                 v.setScaleX(1f);
                 v.setScaleY(1f);
             }
+        }
+        super.onViewRecycled(holder);
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull Holder holder) {
+        if (holder.itemView == pulsingCard) {
+            cancelPulse();
         }
         super.onViewRecycled(holder);
     }

@@ -38,7 +38,10 @@ import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.animation.ValueAnimator;
+import android.util.TypedValue;
 import android.view.ViewTreeObserver;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageButton;
@@ -73,6 +76,7 @@ import java.util.concurrent.Executors;
 
 public class AppTiersFragment extends Fragment {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private static final ExecutorService SEARCH_WORKER = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private RecyclerView list;
     private ProgressBar progressBar;
@@ -102,6 +106,15 @@ public class AppTiersFragment extends Fragment {
 
     private EditText search;
     private ImageButton clearSearchBtn;
+    private SearchPanel searchPanel;
+    private View searchScrim;
+    private ValueAnimator searchSizeAnimator;
+    private boolean suppressSearchTextReaction = false;
+    private int searchGen = 0;
+    private Map<String, AppCategories.Category> lastCategoryEnumByPkg = new HashMap<>();
+    private Map<String, String> lastCategoryLabelByPkg = new HashMap<>();
+    private Map<String, String> lastSearchTagsByPkg = new HashMap<>();
+    private List<AppItem> lastAllApps = new ArrayList<>();
     private AppItem.Tier selectedTier;
     private AppTiersViewModel viewModel;
     private MaterialButton saveButton;
@@ -191,8 +204,26 @@ public class AppTiersFragment extends Fragment {
         b = r.findViewById(R.id.tvCountBlacklist);
         search = r.findViewById(R.id.etSearchApps);
         clearSearchBtn = r.findViewById(R.id.btnClearSearch);
+        searchPanel = r.findViewById(R.id.searchPanel);
+        searchScrim = r.findViewById(R.id.viewSearchScrim);
         if (clearSearchBtn != null) {
             clearSearchBtn.setOnClickListener(v -> clearSearch());
+        }
+        if (searchScrim != null) {
+            searchScrim.setOnClickListener(v -> closeSearchPanelAndClearFocus());
+        }
+        if (searchPanel != null) {
+            searchPanel.setListener(new SearchPanel.Listener() {
+                @Override
+                public void onAppSelected(@NonNull AppItem item) {
+                    onSearchResultChosen(item);
+                }
+
+                @Override
+                public void onCategorySelected(@NonNull AppCategories.Category category, @NonNull String label) {
+                    onSearchCategoryChosen(label);
+                }
+            });
         }
         viewModel = new ViewModelProvider(this).get(AppTiersViewModel.class);
         saveButton = r.findViewById(R.id.btnSaveTiers);
@@ -206,6 +237,7 @@ public class AppTiersFragment extends Fragment {
                 if (!isAdded() || !ParentControlManager.canEdit(requireContext()) || baseItem.isProtected()) return;
                 viewModel.stageTier(baseItem, nextTier);
                 String pkg = baseItem.getPackageName();
+                PrefsManager.addRecentAppTierPkg(requireContext(), pkg);
                 adapter.setStagedEntry(pkg, viewModel.get(pkg));
                 updateSaveButton(true);
                 syncBackCallback();
@@ -256,9 +288,18 @@ public class AppTiersFragment extends Fragment {
 
             @Override
             public void onTextChanged(CharSequence s, int st, int before, int count) {
-                adapter.filter(s.toString(), AppTiersFragment.this::resetListAndStripToTop);
+                if (suppressSearchTextReaction) {
+                    updateClearButtonVisibility();
+                    updateStripVisibility(true);
+                    return;
+                }
+                String q = s != null ? s.toString() : "";
+                adapter.filter(q, AppTiersFragment.this::resetListAndStripToTop);
                 updateClearButtonVisibility();
                 updateStripVisibility(true);
+                if (searchFocused && searchPanel != null && searchPanel.isOpen()) {
+                    refreshSearchPanelAsync(q);
+                }
             }
 
             @Override
@@ -266,8 +307,26 @@ public class AppTiersFragment extends Fragment {
         });
         search.setOnFocusChangeListener((v, hasFocus) -> {
             searchFocused = hasFocus;
+            animateSearchField(hasFocus);
             updateClearButtonVisibility();
             updateStripVisibility(true);
+            if (hasFocus) {
+                openSearchPanel();
+            } else {
+                closeSearchPanel(true);
+            }
+        });
+        search.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH
+                    || actionId == EditorInfo.IME_ACTION_GO
+                    || actionId == EditorInfo.IME_ACTION_DONE) {
+                if (searchPanel != null && searchPanel.isOpen() && searchPanel.chooseSelectedResult()) {
+                    return true;
+                }
+                closeSearchPanelAndClearFocus();
+                return true;
+            }
+            return false;
         });
 
         applyBrandingAndCopy();
@@ -395,6 +454,22 @@ public class AppTiersFragment extends Fragment {
             clearSearchBtn.setOnClickListener(null);
             clearSearchBtn = null;
         }
+        if (searchSizeAnimator != null) {
+            searchSizeAnimator.cancel();
+            searchSizeAnimator = null;
+        }
+        if (searchPanel != null) {
+            searchPanel.cancelAnimations();
+            searchPanel.setListener(null);
+            searchPanel = null;
+        }
+        if (searchScrim != null) {
+            searchScrim.setOnClickListener(null);
+            searchScrim = null;
+        }
+        if (adapter != null) {
+            adapter.cancelPulse();
+        }
         if (observedRootView != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 ViewCompat.setOnApplyWindowInsetsListener(observedRootView, null);
@@ -434,6 +509,7 @@ public class AppTiersFragment extends Fragment {
         if (hidden) {
             InfoPopover.dismiss();
             AppTierSortPopover.dismissImmediate();
+            closeSearchPanel(false);
             if (alphabetIndex != null) alphabetIndex.hideBubbleImmediate();
         } else if (isAdded() && getView() != null) {
             applyBrandingAndCopy();
@@ -534,6 +610,7 @@ public class AppTiersFragment extends Fragment {
                 long nowMs = System.currentTimeMillis();
                 Map<String, String> subtitles = new HashMap<>(sorted.size());
                 Map<String, String> categories = new HashMap<>(sorted.size());
+                Map<String, AppCategories.Category> categoryEnums = new HashMap<>(sorted.size());
                 Map<String, String> searchTags = new HashMap<>(sorted.size());
                 int wc = 0, gc = 0, bc = 0;
                 String[] queryWords = AppTierAdapter.splitQueryWords(currentQuery);
@@ -547,6 +624,7 @@ public class AppTiersFragment extends Fragment {
                     String pkg = item.getPackageName();
                     AppCategories.Result catRes = catResults.get(pkg);
                     AppCategories.Category cat = catRes != null ? catRes.category : AppCategories.Category.OTHERS;
+                    categoryEnums.put(pkg, cat);
                     categories.put(pkg, cat.label(loc));
                     StringBuilder tagBuilder = new StringBuilder();
                     tagBuilder.append(cat.label(enCtx)).append(' ').append(cat.label(bnCtx));
@@ -600,6 +678,10 @@ public class AppTiersFragment extends Fragment {
                             alphabetIndex.resetToTop();
                         }
                     } : null;
+                    lastAllApps = new ArrayList<>(sorted);
+                    lastCategoryEnumByPkg = categoryEnums;
+                    lastCategoryLabelByPkg = categories;
+                    lastSearchTagsByPkg = searchTags;
                     if (adapter != null) {
                         adapter.setSearchTags(searchTags);
                         adapter.applySortedResult(
@@ -608,6 +690,9 @@ public class AppTiersFragment extends Fragment {
                                 diffBaseItems, diffBaseSubs, diffBaseCats, diffBaseStaged, diff,
                                 commitCallback
                         );
+                    }
+                    if (searchFocused && searchPanel != null && searchPanel.isOpen()) {
+                        refreshSearchPanelAsync(currentQuery);
                     }
                     drawCounts(ft);
                     if (progressBar != null && (AppTierManager.isInitialized() || !apps.isEmpty())) {
@@ -994,7 +1079,234 @@ public class AppTiersFragment extends Fragment {
         }
     }
 
+    public boolean isSearchPanelOpen() {
+        return searchPanel != null && searchPanel.isOpen();
+    }
+
+    public void closeSearchPanelAndClearFocus() {
+        closeSearchPanel(true);
+        if (search != null) {
+            search.clearFocus();
+            hideKeyboard(search);
+        }
+        searchFocused = false;
+        updateClearButtonVisibility();
+        updateStripVisibility(true);
+        syncBackCallback();
+    }
+
+    private void openSearchPanel() {
+        if (searchPanel == null || !isAdded()) return;
+        if (searchScrim != null) {
+            searchScrim.setVisibility(View.VISIBLE);
+        }
+        searchPanel.show();
+        syncBackCallback();
+        String q = search != null && search.getText() != null ? search.getText().toString() : "";
+        refreshSearchPanelAsync(q);
+    }
+
+    private void closeSearchPanel(boolean animate) {
+        searchGen++;
+        if (searchScrim != null) {
+            searchScrim.setVisibility(View.GONE);
+        }
+        if (searchPanel != null) {
+            searchPanel.hide(animate);
+        }
+        syncBackCallback();
+    }
+
+    private void animateSearchField(boolean focused) {
+        if (search == null || !isAdded()) return;
+        Context ctx = requireContext();
+        int targetH = ThemePaletteManager.dpToPx(ctx, focused ? 56 : 44);
+        float targetSp = focused ? 18f : 13f;
+        if (searchSizeAnimator != null) {
+            searchSizeAnimator.cancel();
+            searchSizeAnimator = null;
+        }
+        final ViewGroup.LayoutParams lp = search.getLayoutParams();
+        if (!AnimUtils.areAnimationsEnabled(ctx)) {
+            if (lp != null && lp.height != targetH) {
+                lp.height = targetH;
+                search.setLayoutParams(lp);
+            }
+            search.setTextSize(TypedValue.COMPLEX_UNIT_SP, targetSp);
+            return;
+        }
+        final int startH = lp != null && lp.height > 0 ? lp.height : search.getHeight();
+        final float startSp = search.getTextSize() / ctx.getResources().getDisplayMetrics().scaledDensity;
+        ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(150L);
+        va.setInterpolator(focused ? AnimUtils.DECELERATE : AnimUtils.ACCELERATE);
+        va.addUpdateListener(anim -> {
+            if (search == null) return;
+            float f = (float) anim.getAnimatedValue();
+            if (lp != null) {
+                lp.height = Math.round(startH + (targetH - startH) * f);
+                search.setLayoutParams(lp);
+            }
+            search.setTextSize(TypedValue.COMPLEX_UNIT_SP, startSp + (targetSp - startSp) * f);
+        });
+        searchSizeAnimator = va;
+        va.start();
+    }
+
+    private void refreshSearchPanelAsync(@NonNull String rawQuery) {
+        if (!isAdded() || searchPanel == null) return;
+        final int gen = ++searchGen;
+        final Context appCtx = requireContext().getApplicationContext();
+        final List<AppItem> appsSnap = new ArrayList<>(lastAllApps);
+        final Map<String, AppCategories.Category> catEnumSnap = new HashMap<>(lastCategoryEnumByPkg);
+        final Map<String, String> catLabelSnap = new HashMap<>(lastCategoryLabelByPkg);
+        final Map<String, String> tagsSnap = new HashMap<>(lastSearchTagsByPkg);
+        final Map<String, AppTiersViewModel.PendingEdit> stagedSnap =
+                viewModel != null ? viewModel.snapshot() : new HashMap<>();
+
+        SEARCH_WORKER.execute(() -> {
+            String[] words = AppTierAdapter.splitQueryWords(rawQuery);
+            Map<String, SearchPanel.SearchEntry> entryByPkg = new HashMap<>(appsSnap.size());
+            List<SearchPanel.SearchEntry> blacklist = new ArrayList<>();
+            List<SearchPanel.SearchEntry> greylist = new ArrayList<>();
+            List<SearchPanel.SearchEntry> whitelist = new ArrayList<>();
+            Map<AppCategories.Category, Boolean> presentCats = new HashMap<>();
+
+            for (AppItem item : appsSnap) {
+                String pkg = item.getPackageName();
+                AppCategories.Category catEnum = catEnumSnap.get(pkg);
+                if (catEnum != null) {
+                    presentCats.put(catEnum, Boolean.TRUE);
+                }
+                String catLabel = catLabelSnap.get(pkg);
+                if (catLabel == null) catLabel = "";
+                String tags = tagsSnap.get(pkg);
+                if (tags == null) tags = "";
+                AppTiersViewModel.PendingEdit pe = stagedSnap.get(pkg);
+                AppItem.Tier effTier = (pe != null && pe.tier != null) ? pe.tier : item.getTier();
+                SearchPanel.SearchEntry entry = new SearchPanel.SearchEntry(item, effTier, catLabel, tags);
+                entryByPkg.put(pkg, entry);
+
+                if (words.length > 0 && AppTierAdapter.matchesSearch(item, tags, words)) {
+                    if (effTier == AppItem.Tier.BLACKLIST) {
+                        blacklist.add(entry);
+                    } else if (effTier == AppItem.Tier.GREYLIST) {
+                        greylist.add(entry);
+                    } else {
+                        whitelist.add(entry);
+                    }
+                }
+            }
+
+            List<SearchPanel.SearchEntry> recents = new ArrayList<>();
+            List<AppCategories.Category> categories = new ArrayList<>();
+            if (words.length == 0) {
+                List<String> recentPkgs = PrefsManager.getRecentAppTierPkgs(appCtx);
+                for (String rp : recentPkgs) {
+                    SearchPanel.SearchEntry e = entryByPkg.get(rp);
+                    if (e != null) {
+                        recents.add(e);
+                        if (recents.size() >= 6) break;
+                    }
+                }
+                for (AppCategories.Category c : AppCategories.Category.values()) {
+                    if (Boolean.TRUE.equals(presentCats.get(c))) {
+                        categories.add(c);
+                    }
+                }
+            }
+
+            mainHandler.post(() -> {
+                if (!isAdded() || getView() == null || searchPanel == null || gen != searchGen) return;
+                if (words.length == 0) {
+                    searchPanel.showEmptyState(recents, categories);
+                } else {
+                    searchPanel.showResults(words, blacklist, greylist, whitelist);
+                }
+            });
+        });
+    }
+
+    private void onSearchCategoryChosen(@NonNull String label) {
+        closeSearchPanel(true);
+        if (search != null) {
+            suppressSearchTextReaction = true;
+            search.setText(label);
+            search.setSelection(label.length());
+            suppressSearchTextReaction = false;
+            search.clearFocus();
+            hideKeyboard(search);
+        }
+        searchFocused = false;
+        if (adapter != null) {
+            adapter.filter(label, AppTiersFragment.this::resetListAndStripToTop);
+        }
+        updateClearButtonVisibility();
+        updateStripVisibility(true);
+        syncBackCallback();
+    }
+
+    private void onSearchResultChosen(@NonNull AppItem item) {
+        if (!isAdded()) return;
+        final String pkg = item.getPackageName();
+        PrefsManager.addRecentAppTierPkg(requireContext(), pkg);
+        closeSearchPanel(true);
+        if (search != null) {
+            suppressSearchTextReaction = true;
+            search.setText("");
+            suppressSearchTextReaction = false;
+            search.clearFocus();
+            hideKeyboard(search);
+        }
+        searchFocused = false;
+        updateClearButtonVisibility();
+        updateStripVisibility(true);
+        syncBackCallback();
+
+        if (selectedTier != null && selectedTier != item.getTier()) {
+            selectedTier = null;
+            applyFilterHighlights();
+            drawCounts(AppTierManager.getAllApps().size());
+        }
+        if (adapter != null) {
+            if (selectedTier == null) {
+                adapter.setTierFilter(null);
+            }
+            adapter.filter("", null);
+            final int pos = adapter.getPositionInShown(pkg);
+            if (pos >= 0 && list != null) {
+                list.stopScroll();
+                RecyclerView.LayoutManager lm = list.getLayoutManager();
+                int approxRowH = ThemePaletteManager.dpToPx(requireContext(), 116);
+                int approxOffset = Math.max(0, (list.getHeight() - approxRowH) / 2);
+                if (lm instanceof LinearLayoutManager) {
+                    ((LinearLayoutManager) lm).scrollToPositionWithOffset(pos, approxOffset);
+                } else {
+                    list.scrollToPosition(pos);
+                }
+                list.post(() -> {
+                    if (!isAdded() || list == null || adapter == null) return;
+                    int curPos = adapter.getPositionInShown(pkg);
+                    if (curPos < 0) return;
+                    RecyclerView.ViewHolder vh = list.findViewHolderForAdapterPosition(curPos);
+                    if (vh != null && list.getLayoutManager() instanceof LinearLayoutManager) {
+                        int exactOffset = Math.max(0, (list.getHeight() - vh.itemView.getHeight()) / 2);
+                        ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(curPos, exactOffset);
+                        list.post(() -> {
+                            if (isAdded() && list != null && adapter != null) {
+                                adapter.pulsePackage(list, pkg);
+                            }
+                        });
+                    } else {
+                        adapter.pulsePackage(list, pkg);
+                    }
+                });
+            }
+        }
+    }
+
     private void clearSearch() {
+        closeSearchPanel(true);
         if (search == null) return;
         search.setText("");
         search.clearFocus();
@@ -1002,6 +1314,7 @@ public class AppTiersFragment extends Fragment {
         hideKeyboard(search);
         updateClearButtonVisibility();
         updateStripVisibility(true);
+        syncBackCallback();
     }
 
     private void hideKeyboard(@NonNull View view) {
@@ -1199,6 +1512,9 @@ public class AppTiersFragment extends Fragment {
         }
         if (!AppTierManager.applyStaged(ctx, payload)) {
             return false;
+        }
+        for (String savedPkg : payload.keySet()) {
+            PrefsManager.addRecentAppTierPkg(ctx, savedPkg);
         }
         int savedCount = payload.size();
         viewModel.clear();
