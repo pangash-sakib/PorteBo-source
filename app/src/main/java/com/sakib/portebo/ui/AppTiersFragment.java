@@ -256,7 +256,7 @@ public class AppTiersFragment extends Fragment {
 
             @Override
             public void onTextChanged(CharSequence s, int st, int before, int count) {
-                adapter.filter(s.toString());
+                adapter.filter(s.toString(), AppTiersFragment.this::resetListAndStripToTop);
                 updateClearButtonVisibility();
                 updateStripVisibility(true);
             }
@@ -979,6 +979,21 @@ public class AppTiersFragment extends Fragment {
         clearSearchBtn.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
+    private void resetListAndStripToTop() {
+        if (list != null) {
+            list.stopScroll();
+            RecyclerView.LayoutManager lm = list.getLayoutManager();
+            if (lm instanceof LinearLayoutManager) {
+                ((LinearLayoutManager) lm).scrollToPositionWithOffset(0, 0);
+            } else {
+                list.scrollToPosition(0);
+            }
+        }
+        if (alphabetIndex != null) {
+            alphabetIndex.resetToTop();
+        }
+    }
+
     private void clearSearch() {
         if (search == null) return;
         search.setText("");
@@ -1287,13 +1302,5 @@ public class AppTiersFragment extends Fragment {
                 list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(), padBottom);
             }
         }
-        if (alphabetIndex != null && alphabetIndex.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) alphabetIndex.getLayoutParams();
-            int marginBottom = ThemePaletteManager.dpToPx(ctx, visible ? 142 : 86);
-            if (lp.bottomMargin != marginBottom) {
-                lp.bottomMargin = marginBottom;
-                alphabetIndex.setLayoutParams(lp);
-            }
         }
-    }
 }

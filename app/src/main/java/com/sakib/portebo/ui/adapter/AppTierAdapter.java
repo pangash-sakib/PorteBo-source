@@ -488,11 +488,17 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     }
 
     public void filter(String q) {
+        filter(q, null);
+    }
+
+    public void filter(String q, @Nullable Runnable commitCallback) {
+        String next = q == null ? "" : q;
+        boolean changed = !next.equals(query);
         if (lastAnimatedPosition >= 0) {
             staggerActive = false;
         }
-        query = q == null ? "" : q;
-        applyFilters();
+        query = next;
+        applyFilters(changed ? commitCallback : null);
     }
 
     public void setTierFilter(AppItem.Tier tier) {
@@ -531,6 +537,10 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     }
 
     private void applyFilters() {
+        applyFilters(null);
+    }
+
+    private void applyFilters(@Nullable Runnable commitCallback) {
         String[] queryWords = splitQueryWords(query);
         List<AppItem> nextShown = new ArrayList<>();
         for (AppItem a : all) {
@@ -545,6 +555,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         shown.addAll(nextShown);
         diff.dispatchUpdatesTo(this);
         notifyListChanged();
+        if (commitCallback != null) {
+            commitCallback.run();
+        }
     }
 
     @NonNull

@@ -43,8 +43,23 @@ public class AlphabetIndexView extends View {
     private int thumbColor;
     private int activeSectionIndex = -1;
     private int lastJumpTargetPos = -1;
+    private static final int INDEX_SLOT_COUNT = 27;
+
     private boolean dragging = false;
-    private float minLetterHeightPx;
+    private float sparseEnterPitchPx;
+    private float sparseExitPitchPx;
+    private float minLetterTextSizePx;
+    private float maxLetterTextSizePx;
+    private boolean sparseMode = false;
+    private int lastLayoutW = -1;
+    private int lastLayoutH = -1;
+    private float cachedTopPadPx = 0f;
+    private float cachedUsableH = 0f;
+    private float cachedPitchPx = 0f;
+    private int cachedStep = 1;
+    private float cachedTextSizePx = 0f;
+    private float cachedTextOffsetY = 0f;
+    private float cachedCenterX = 0f;
 
     private float padTopPx;
     private float padBottomPx;
@@ -96,7 +111,14 @@ public class AlphabetIndexView extends View {
         padBottomPx = ThemePaletteManager.dpToPx(context, 12);
         thumbWidthPx = ThemePaletteManager.dpToPx(context, 4);
         minThumbHeightPx = ThemePaletteManager.dpToPx(context, 36);
-        minLetterHeightPx = ThemePaletteManager.dpToPx(context, 14);
+        sparseEnterPitchPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, 10f, getResources().getDisplayMetrics());
+        sparseExitPitchPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, 12f, getResources().getDisplayMetrics());
+        minLetterTextSizePx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, 8f, getResources().getDisplayMetrics());
+        maxLetterTextSizePx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, 11f, getResources().getDisplayMetrics());
         refreshTheme();
     }
 
@@ -259,28 +281,40 @@ public class AlphabetIndexView extends View {
         invalidate();
     }
 
+    private void recomputeMetrics(int w, int h) {
+        if (w <= 0 || h <= 0) return;
+        if (w == lastLayoutW && h == lastLayoutH) return;
+        lastLayoutW = w;
+        lastLayoutH = h;
+        cachedTopPadPx = effectiveTopPad(h);
+        cachedUsableH = effectiveUsableH(h);
+        cachedPitchPx = cachedUsableH > 0f ? (cachedUsableH / INDEX_SLOT_COUNT) : 0f;
+        if (!sparseMode && cachedPitchPx < sparseEnterPitchPx) {
+            sparseMode = true;
+        } else if (sparseMode && cachedPitchPx >= sparseExitPitchPx) {
+            sparseMode = false;
+        }
+        cachedStep = sparseMode ? 2 : 1;
+        float targetTextPx = 0.8f * cachedPitchPx;
+        cachedTextSizePx = Math.max(minLetterTextSizePx, Math.min(maxLetterTextSizePx, targetTextPx));
+        textPaint.setTextSize(cachedTextSizePx);
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        cachedTextOffsetY = -(fm.ascent + fm.descent) * 0.5f;
+        cachedCenterX = w * 0.5f;
+    }
+
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
         float w = getWidth();
-        float h = getHeight();
-        if (w <= 0f || h <= 0f) return;
-        float topPad = effectiveTopPad(h);
-        float usableH = effectiveUsableH(h);
-        if (usableH <= 0f) return;
+        float topPad = cachedTopPadPx;
+        float usableH = cachedUsableH;
+        if (w <= 0f || usableH <= 0f) return;
 
         if (alphabetMode) {
             int n = labels.length;
-            if (n <= 0) return;
-            float cellH = usableH / n;
-            int step = 1;
-            while (step < n && cellH * step < minLetterHeightPx) {
-                step++;
-            }
-            Paint.FontMetrics fm = textPaint.getFontMetrics();
-            float textOffsetY = -(fm.ascent + fm.descent) * 0.5f;
-            float centerX = w * 0.5f;
-            for (int i = 0; i < n; i += step) {
+            if (n <= 0 || cachedPitchPx <= 0f) return;
+            for (int i = 0; i < n; i += cachedStep) {
                 if (i == activeSectionIndex) {
                     textPaint.setColor(activeColor);
                     textPaint.setFakeBoldText(true);
@@ -288,8 +322,8 @@ public class AlphabetIndexView extends View {
                     textPaint.setColor(textColor);
                     textPaint.setFakeBoldText(false);
                 }
-                float cy = topPad + cellH * (i + 0.5f) + textOffsetY;
-                canvas.drawText(labels[i], centerX, cy, textPaint);
+                float cy = topPad + cachedPitchPx * (i + 0.5f) + cachedTextOffsetY;
+                canvas.drawText(labels[i], cachedCenterX, cy, textPaint);
             }
             textPaint.setFakeBoldText(false);
             return;
@@ -329,9 +363,8 @@ public class AlphabetIndexView extends View {
     private boolean handleAlphabetTouch(int action, float y) {
         int n = labels.length;
         if (n <= 0) return false;
-        float h = getHeight();
-        float topPad = effectiveTopPad(h);
-        float usableH = effectiveUsableH(h);
+        float topPad = cachedUsableH > 0f ? cachedTopPadPx : effectiveTopPad(getHeight());
+        float usableH = cachedUsableH > 0f ? cachedUsableH : effectiveUsableH(getHeight());
         if (usableH <= 0f) return false;
 
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
@@ -403,9 +436,8 @@ public class AlphabetIndexView extends View {
         int extent = recyclerView.computeVerticalScrollExtent();
         if (range <= extent || extent <= 0) return false;
 
-        float h = getHeight();
-        float topPad = effectiveTopPad(h);
-        float usableH = effectiveUsableH(h);
+        float topPad = cachedUsableH > 0f ? cachedTopPadPx : effectiveTopPad(getHeight());
+        float usableH = cachedUsableH > 0f ? cachedUsableH : effectiveUsableH(getHeight());
         if (usableH <= 0f) return false;
 
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
@@ -542,10 +574,19 @@ public class AlphabetIndexView extends View {
     }
 
     @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (changed) {
+            recomputeMetrics(right - left, bottom - top);
+        }
+    }
+
+    @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if (w <= 0 || h <= 0) return;
         if (w != oldw || h != oldh) {
+            recomputeMetrics(w, h);
             hideBubbleImmediate();
             if (alphabetMode && !dragging && recyclerView != null) {
                 removeCallbacks(deferredSectionSync);
@@ -564,7 +605,17 @@ public class AlphabetIndexView extends View {
         padBottomPx = ThemePaletteManager.dpToPx(getContext(), 12);
         thumbWidthPx = ThemePaletteManager.dpToPx(getContext(), 4);
         minThumbHeightPx = ThemePaletteManager.dpToPx(getContext(), 36);
-        minLetterHeightPx = ThemePaletteManager.dpToPx(getContext(), 14);
+        sparseEnterPitchPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, 10f, getResources().getDisplayMetrics());
+        sparseExitPitchPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, 12f, getResources().getDisplayMetrics());
+        minLetterTextSizePx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, 8f, getResources().getDisplayMetrics());
+        maxLetterTextSizePx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, 11f, getResources().getDisplayMetrics());
+        lastLayoutW = -1;
+        lastLayoutH = -1;
+        recomputeMetrics(getWidth(), getHeight());
         hideBubbleImmediate();
         invalidate();
     }
