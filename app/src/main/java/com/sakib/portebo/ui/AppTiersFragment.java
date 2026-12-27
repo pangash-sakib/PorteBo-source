@@ -1429,7 +1429,7 @@ public class AppTiersFragment extends Fragment {
     private void applyFilterHighlights(boolean animate) {
         if (!isAdded()) return;
         Context ctx = requireContext();
-        int onAccent = Motion.resolveOnAccentColor(ctx);
+        int onAccent = Motion.resolvePillSelectedTextColor(ctx);
         if (filterPillIndicator != null) {
             Motion.configurePillIndicator(filterPillIndicator, ctx, 18);
         }

@@ -4,15 +4,20 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.animation.AccelerateInterpolator;
@@ -23,10 +28,12 @@ import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
+import com.sakib.portebo.R;
 import com.sakib.portebo.ui.ThemePaletteManager;
 import java.util.WeakHashMap;
 
@@ -45,6 +52,17 @@ public final class Motion {
     public static final float WHEEL_SETTLE_OFFSET_DP = 3f;
     public static final float PILL_GLOW_ELEVATION_DP = 4f;
     public static final int PILL_GLOW_ALPHA = 140;
+    private static final int PILL_SOFT_ALPHA_DARK = 46;   // ~18% in dark / Eye Comfort
+    private static final int PILL_SOFT_ALPHA_LIGHT = 36;  // ~14% in light
+    private static final float PILL_UNDERLINE_HEIGHT_DP = 3f;
+    private static final float PILL_GLOW_STEP_1_DP = 2f;
+    private static final float PILL_GLOW_STEP_2_DP = 4f;
+    private static final float PILL_GLOW_STEP_3_DP = 6f;
+    private static final int PILL_GLOW_ALPHA_INNER = 71;  // ~28%
+    private static final int PILL_GLOW_ALPHA_MID = 41;    // ~16%
+    private static final int PILL_GLOW_ALPHA_OUTER = 20;  // ~8%
+    private static final float PILL_GLOW_MAX_HEIGHT_FRACTION = 0.28f;
+    private static final int PAPER_TEXT_PRIMARY = 0xFFF5F3F0;
 
     // Spring tokens
     // Damping 0.74 gives ~3.15% overshoot for press-release.
@@ -115,28 +133,69 @@ public final class Motion {
         return Color.BLACK;
     }
 
-    public static void applyAccentGlow(@NonNull View view, int accentColor) {
-        int solid = ColorUtils.setAlphaComponent(accentColor, 255);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            int glow = ColorUtils.setAlphaComponent(solid, PILL_GLOW_ALPHA);
-            view.setOutlineAmbientShadowColor(glow);
-            view.setOutlineSpotShadowColor(glow);
+    public static int resolvePillSelectedTextColor(@NonNull Context context) {
+        boolean isDark = (context.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        if (isDark && ThemePaletteManager.isEyeComfortEnabled(context)) {
+            return PAPER_TEXT_PRIMARY;
         }
-        view.setElevation(dpToPxF(view.getContext(), PILL_GLOW_ELEVATION_DP));
+        return ContextCompat.getColor(context, R.color.text_primary);
+    }
+
+    public static PillStretchDrawable createSoftPillDrawable(@NonNull Context context, int cornerDp) {
+        return buildPillDrawable(context, cornerDp, true);
+    }
+
+    private static PillStretchDrawable buildPillDrawable(@NonNull Context context, int cornerDp, boolean fillBounds) {
+        boolean isDark = (context.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean gradient = ThemePaletteManager.isGradientMode(context);
+        int c1 = ColorUtils.setAlphaComponent(ThemePaletteManager.resolvePrimaryColor(context), 255);
+        int c2 = gradient
+                ? ColorUtils.setAlphaComponent(ThemePaletteManager.resolveSecondaryGradientColor(context), 255)
+                : c1;
+        GradientDrawable.Orientation orient =
+                ThemePaletteManager.getOrientation(ThemePaletteManager.getGradientAngle(context));
+        int softAlpha = isDark ? PILL_SOFT_ALPHA_DARK : PILL_SOFT_ALPHA_LIGHT;
+        float cornerPx = dpToPxF(context, cornerDp);
+        float underlinePx = dpToPxF(context, PILL_UNDERLINE_HEIGHT_DP);
+        float g1 = dpToPxF(context, PILL_GLOW_STEP_1_DP);
+        float g2 = dpToPxF(context, PILL_GLOW_STEP_2_DP);
+        float g3 = dpToPxF(context, PILL_GLOW_STEP_3_DP);
+        return new PillStretchDrawable(c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3, fillBounds);
+    }
+
+    public static void applyAccentGlow(@NonNull View view, int accentColor) {
+        view.setElevation(0f);
+        view.setTranslationZ(0f);
     }
 
     public static void configurePillIndicator(@Nullable View indicator, @NonNull Context context, int cornerDp) {
         if (indicator == null) return;
+        boolean isDark = (context.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean gradient = ThemePaletteManager.isGradientMode(context);
+        int c1 = ColorUtils.setAlphaComponent(ThemePaletteManager.resolvePrimaryColor(context), 255);
+        int c2 = gradient
+                ? ColorUtils.setAlphaComponent(ThemePaletteManager.resolveSecondaryGradientColor(context), 255)
+                : c1;
+        GradientDrawable.Orientation orient =
+                ThemePaletteManager.getOrientation(ThemePaletteManager.getGradientAngle(context));
+        int softAlpha = isDark ? PILL_SOFT_ALPHA_DARK : PILL_SOFT_ALPHA_LIGHT;
         float cornerPx = dpToPxF(context, cornerDp);
-        GradientDrawable fill = createFullAccentDrawable(context, cornerDp);
+        float underlinePx = dpToPxF(context, PILL_UNDERLINE_HEIGHT_DP);
+        float g1 = dpToPxF(context, PILL_GLOW_STEP_1_DP);
+        float g2 = dpToPxF(context, PILL_GLOW_STEP_2_DP);
+        float g3 = dpToPxF(context, PILL_GLOW_STEP_3_DP);
         Drawable bg = indicator.getBackground();
         if (bg instanceof PillStretchDrawable) {
-            ((PillStretchDrawable) bg).updateStyle(fill, cornerPx);
+            ((PillStretchDrawable) bg).updateStyle(c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3);
         } else {
-            indicator.setBackground(new PillStretchDrawable(fill, cornerPx));
+            indicator.setBackground(new PillStretchDrawable(
+                    c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3, false));
         }
-        applyAccentGlow(indicator, ThemePaletteManager.resolvePrimaryColor(context));
-        indicator.invalidateOutline();
+        indicator.setElevation(0f);
+        indicator.setTranslationZ(0f);
         indicator.invalidate();
     }
 
@@ -416,20 +475,80 @@ public final class Motion {
     }
 
     public static final class PillStretchDrawable extends Drawable {
-        private GradientDrawable fill;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF pillRect = new RectF();
+        private final RectF tempRect = new RectF();
+        private final Path pillPath = new Path();
+        private int accentPrimary;
+        private int accentSecondary;
+        private boolean isGradient;
+        private GradientDrawable.Orientation gradientOrientation;
+        private int softFillAlpha;
         private float cornerRadiusPx;
+        private float underlineHeightPx;
+        private float glowStep1Px;
+        private float glowStep2Px;
+        private float glowStep3Px;
+        private final boolean fillBounds;
+        private int drawableAlpha = 255;
+        private Shader accentShader;
+        private float shaderLeft = Float.NaN;
+        private float shaderRight = Float.NaN;
+        private float shaderHeight = Float.NaN;
         float leftPx;
         float rightPx;
         boolean hasPosition;
 
-        PillStretchDrawable(@NonNull GradientDrawable fill, float cornerRadiusPx) {
-            this.fill = fill;
+        PillStretchDrawable(
+                int accentPrimary,
+                int accentSecondary,
+                boolean isGradient,
+                @NonNull GradientDrawable.Orientation gradientOrientation,
+                int softFillAlpha,
+                float cornerRadiusPx,
+                float underlineHeightPx,
+                float glowStep1Px,
+                float glowStep2Px,
+                float glowStep3Px,
+                boolean fillBounds
+        ) {
+            this.accentPrimary = accentPrimary;
+            this.accentSecondary = accentSecondary;
+            this.isGradient = isGradient;
+            this.gradientOrientation = gradientOrientation;
+            this.softFillAlpha = softFillAlpha;
             this.cornerRadiusPx = cornerRadiusPx;
+            this.underlineHeightPx = underlineHeightPx;
+            this.glowStep1Px = glowStep1Px;
+            this.glowStep2Px = glowStep2Px;
+            this.glowStep3Px = glowStep3Px;
+            this.fillBounds = fillBounds;
+            paint.setStyle(Paint.Style.FILL);
         }
 
-        void updateStyle(@NonNull GradientDrawable fill, float cornerRadiusPx) {
-            this.fill = fill;
+        void updateStyle(
+                int accentPrimary,
+                int accentSecondary,
+                boolean isGradient,
+                @NonNull GradientDrawable.Orientation gradientOrientation,
+                int softFillAlpha,
+                float cornerRadiusPx,
+                float underlineHeightPx,
+                float glowStep1Px,
+                float glowStep2Px,
+                float glowStep3Px
+        ) {
+            this.accentPrimary = accentPrimary;
+            this.accentSecondary = accentSecondary;
+            this.isGradient = isGradient;
+            this.gradientOrientation = gradientOrientation;
+            this.softFillAlpha = softFillAlpha;
             this.cornerRadiusPx = cornerRadiusPx;
+            this.underlineHeightPx = underlineHeightPx;
+            this.glowStep1Px = glowStep1Px;
+            this.glowStep2Px = glowStep2Px;
+            this.glowStep3Px = glowStep3Px;
+            this.accentShader = null;
             invalidateSelf();
         }
 
@@ -440,48 +559,145 @@ public final class Motion {
             invalidateSelf();
         }
 
+        private int scaleAlpha(int baseAlpha) {
+            return Math.max(0, Math.min(255, Math.round(baseAlpha * (drawableAlpha / 255f))));
+        }
+
+        private void ensureAccentShader(float cl, float cr, float h) {
+            if (accentShader != null && shaderLeft == cl && shaderRight == cr && shaderHeight == h) {
+                return;
+            }
+            float x0 = cl;
+            float y0 = 0f;
+            float x1 = cr;
+            float y1 = h;
+            if (gradientOrientation == GradientDrawable.Orientation.LEFT_RIGHT) {
+                x0 = cl;
+                y0 = 0f;
+                x1 = cr;
+                y1 = 0f;
+            } else if (gradientOrientation == GradientDrawable.Orientation.TOP_BOTTOM) {
+                x0 = cl;
+                y0 = 0f;
+                x1 = cl;
+                y1 = h;
+            }
+            accentShader = new LinearGradient(
+                    x0, y0, x1, y1,
+                    accentPrimary, accentSecondary,
+                    Shader.TileMode.CLAMP
+            );
+            shaderLeft = cl;
+            shaderRight = cr;
+            shaderHeight = h;
+        }
+
+        private void drawGlowLayer(
+                @NonNull Canvas canvas,
+                float uLeft,
+                float uTop,
+                float uRight,
+                float uBottom,
+                float uRadius,
+                float expandPx,
+                int baseAlpha
+        ) {
+            int alpha = scaleAlpha(baseAlpha);
+            if (isGradient) {
+                paint.setAlpha(alpha);
+            } else {
+                paint.setColor(ColorUtils.setAlphaComponent(accentPrimary, alpha));
+            }
+            tempRect.set(uLeft - expandPx, uTop - expandPx, uRight + expandPx, uBottom + expandPx);
+            float r = uRadius + expandPx;
+            canvas.drawRoundRect(tempRect, r, r, paint);
+        }
+
         @Override
         public void draw(@NonNull Canvas canvas) {
-            if (!hasPosition) return;
             Rect b = getBounds();
             int w = b.width();
             int h = b.height();
             if (w <= 0 || h <= 0) return;
-            int cl = Math.round(Math.max(0f, Math.min(w, leftPx)));
-            int cr = Math.round(Math.max(cl, Math.min(w, rightPx)));
+
+            float cl;
+            float cr;
+            if (fillBounds) {
+                cl = 0f;
+                cr = w;
+            } else {
+                if (!hasPosition) return;
+                cl = Math.max(0f, Math.min(w, leftPx));
+                cr = Math.max(cl, Math.min(w, rightPx));
+            }
             if (cr <= cl) return;
-            fill.setCornerRadius(cornerRadiusPx);
-            fill.setBounds(cl, 0, cr, h);
-            fill.draw(canvas);
+
+            float r = Math.min(cornerRadiusPx, Math.min((cr - cl) * 0.5f, h * 0.5f));
+            pillRect.set(cl, 0f, cr, h);
+            pillPath.rewind();
+            pillPath.addRoundRect(pillRect, r, r, Path.Direction.CW);
+
+            if (isGradient) {
+                ensureAccentShader(cl, cr, h);
+                paint.setShader(accentShader);
+            } else {
+                paint.setShader(null);
+            }
+
+            // Soft pill fill
+            int fillAlpha = scaleAlpha(softFillAlpha);
+            if (isGradient) {
+                paint.setAlpha(fillAlpha);
+            } else {
+                paint.setColor(ColorUtils.setAlphaComponent(accentPrimary, fillAlpha));
+            }
+            canvas.drawRoundRect(pillRect, r, r, paint);
+
+            // 3dp rounded underline inset by corner radius on each side
+            float uh = Math.min(underlineHeightPx, h * 0.25f);
+            float inset = Math.min(cornerRadiusPx, Math.max(0f, (cr - cl - uh) * 0.5f));
+            float uLeft = cl + inset;
+            float uRight = cr - inset;
+            float uTop = h - uh;
+            float uBottom = h;
+            float ur = uh * 0.5f;
+            if (uRight <= uLeft) return;
+
+            // 3-layer glow clipped to pill shape and bottom band below the label area
+            float clipTop = Math.max(0f, h - Math.min(uh + glowStep3Px, h * PILL_GLOW_MAX_HEIGHT_FRACTION));
+            int save = canvas.save();
+            canvas.clipPath(pillPath);
+            canvas.clipRect(cl, clipTop, cr, h);
+            drawGlowLayer(canvas, uLeft, uTop, uRight, uBottom, ur, glowStep3Px, PILL_GLOW_ALPHA_OUTER);
+            drawGlowLayer(canvas, uLeft, uTop, uRight, uBottom, ur, glowStep2Px, PILL_GLOW_ALPHA_MID);
+            drawGlowLayer(canvas, uLeft, uTop, uRight, uBottom, ur, glowStep1Px, PILL_GLOW_ALPHA_INNER);
+            canvas.restoreToCount(save);
+
+            // Full-strength accent underline drawn last
+            int lineAlpha = scaleAlpha(255);
+            if (isGradient) {
+                paint.setAlpha(lineAlpha);
+            } else {
+                paint.setColor(ColorUtils.setAlphaComponent(accentPrimary, lineAlpha));
+            }
+            tempRect.set(uLeft, uTop, uRight, uBottom);
+            canvas.drawRoundRect(tempRect, ur, ur, paint);
         }
 
         @Override
         public void getOutline(@NonNull Outline outline) {
-            if (!hasPosition) {
-                outline.setEmpty();
-                return;
-            }
-            Rect b = getBounds();
-            int w = b.width();
-            int h = b.height();
-            int cl = Math.round(Math.max(0f, Math.min(w, leftPx)));
-            int cr = Math.round(Math.max(cl, Math.min(w, rightPx)));
-            if (cr <= cl || h <= 0) {
-                outline.setEmpty();
-                return;
-            }
-            outline.setRoundRect(cl, 0, cr, h, cornerRadiusPx);
+            outline.setEmpty();
         }
 
         @Override
         public void setAlpha(int alpha) {
-            fill.setAlpha(alpha);
+            drawableAlpha = Math.max(0, Math.min(255, alpha));
             invalidateSelf();
         }
 
         @Override
         public void setColorFilter(@Nullable ColorFilter colorFilter) {
-            fill.setColorFilter(colorFilter);
+            paint.setColorFilter(colorFilter);
             invalidateSelf();
         }
 

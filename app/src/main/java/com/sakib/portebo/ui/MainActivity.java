@@ -978,7 +978,7 @@ public class MainActivity extends PaletteActivity {
     }
 
     private void updateNavColors(int activeIndex) {
-        int activeColor = Motion.resolveOnAccentColor(this);
+        int activeColor = Motion.resolvePillSelectedTextColor(this);
         int inactiveColor = ContextCompat.getColor(this, R.color.text_secondary);
         for (int i = 0; i < navLabels.length; i++) {
             if (navLabels[i] != null) {

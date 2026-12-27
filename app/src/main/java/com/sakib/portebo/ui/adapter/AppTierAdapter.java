@@ -898,7 +898,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     }
 
     private void color(Holder h, AppItem.Tier t) {
-        int onAccent = Motion.resolveOnAccentColor(c);
+        int onAccent = Motion.resolvePillSelectedTextColor(c);
         int normal = ContextCompat.getColor(c, R.color.text_secondary);
         h.white.setTextColor(t == AppItem.Tier.WHITELIST ? onAccent : normal);
         h.grey.setTextColor(t == AppItem.Tier.GREYLIST ? onAccent : normal);

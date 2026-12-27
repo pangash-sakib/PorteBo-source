@@ -706,7 +706,7 @@ public class HomeFragment extends Fragment {
     private void styleUsagePeriodIndicator(int activeIndex) {
         if (!isAdded()) return;
         Context ctx = requireContext();
-        int onAccent = Motion.resolveOnAccentColor(ctx);
+        int onAccent = Motion.resolvePillSelectedTextColor(ctx);
         int inactive = ThemePaletteManager.resolveColorForTheme(
                 ctx, ContextCompat.getColor(ctx, R.color.text_secondary));
         if (tabUsage24h != null) tabUsage24h.setTextColor(activeIndex == 0 ? onAccent : inactive);
@@ -1128,14 +1128,14 @@ public class HomeFragment extends Fragment {
         tv.setMaxLines(1);
         tv.setTextSize(12f);
         tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
-        int primary = ThemePaletteManager.resolvePrimaryColor(ctx);
         int inactive = ThemePaletteManager.resolveColorForTheme(
                 ctx, ContextCompat.getColor(ctx, R.color.text_secondary));
-        tv.setTextColor(selected ? Motion.resolveOnAccentColor(ctx) : inactive);
+        tv.setTextColor(selected ? Motion.resolvePillSelectedTextColor(ctx) : inactive);
         if (selected) {
-            tv.setBackground(Motion.createFullAccentDrawable(ctx, 15));
-            Motion.applyAccentGlow(tv, primary);
+            tv.setBackground(Motion.createSoftPillDrawable(ctx, 15));
         }
+        tv.setElevation(0f);
+        tv.setTranslationZ(0f);
         return tv;
     }
 
