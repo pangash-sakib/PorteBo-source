@@ -250,6 +250,10 @@ public final class ThemePaletteManager {
         return ColorUtils.blendARGB(toned, 0xFFF2E6D8, 0.08f);
     }
 
+    public static int resolveCardBgColor(Context context) {
+        return shouldSoftenDarkAccent(context) ? PAPER_BG_CARD : ContextCompat.getColor(context, R.color.bg_card);
+    }
+
     private static int resolveSubtleBgColor(Context context) {
         return shouldSoftenDarkAccent(context) ? PAPER_BG_SUBTLE : ContextCompat.getColor(context, R.color.bg_card_subtle);
     }

@@ -6,15 +6,23 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
@@ -22,7 +30,6 @@ import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
-import com.google.android.material.card.MaterialCardView;
 import com.sakib.portebo.R;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.util.AnimUtils;
@@ -35,8 +42,12 @@ public final class InfoPopover {
     private static final float ENTER_START_SCALE = 0.92f;
     private static final float EXIT_END_SCALE = 0.92f;
     private static final int BODY_ALPHA = 217;
-    private static final float CARET_SIZE_DP = 10f;
+    private static final float CARET_HEIGHT_DP = 14f;
+    private static final float CARET_WIDTH_DP = 16f;
     private static final float CARET_TIP_RADIUS_DP = 2f;
+    private static final float TIP_GAP_DP = 3f;
+    private static final float DARK_STROKE_WHITE_BLEND = 0.34f;
+    private static final float LIGHT_STROKE_TEXT_BLEND = 0.54f;
 
     @Nullable
     private static ActiveState activeState;
@@ -70,30 +81,36 @@ public final class InfoPopover {
         }
     }
 
-    private static final class CaretView extends View {
+    private static final class BubbleDrawable extends Drawable {
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path fillPath = new Path();
-        private final Path strokePath = new Path();
-        private final boolean pointUp;
+        private final Path path = new Path();
         private final float strokeWidth;
+        private final float cornerRadiusPx;
+        private final float caretWidth;
         private final float caretHeight;
         private final float tipRadiusPx;
+        private final boolean pointUp;
+        private final float caretTipX;
 
-        CaretView(
-                @NonNull Context context,
-                boolean pointUp,
+        BubbleDrawable(
                 int fillColor,
                 int strokeColor,
                 float strokeWidth,
+                float cornerRadiusPx,
+                float caretWidth,
                 float caretHeight,
-                float tipRadiusPx
+                float tipRadiusPx,
+                boolean pointUp,
+                float caretTipX
         ) {
-            super(context);
-            this.pointUp = pointUp;
             this.strokeWidth = strokeWidth;
+            this.cornerRadiusPx = cornerRadiusPx;
+            this.caretWidth = caretWidth;
             this.caretHeight = caretHeight;
             this.tipRadiusPx = tipRadiusPx;
+            this.pointUp = pointUp;
+            this.caretTipX = caretTipX;
             fillPaint.setStyle(Paint.Style.FILL);
             fillPaint.setColor(fillColor);
             strokePaint.setStyle(Paint.Style.STROKE);
@@ -101,59 +118,101 @@ public final class InfoPopover {
             strokePaint.setStrokeWidth(strokeWidth);
             strokePaint.setStrokeCap(Paint.Cap.ROUND);
             strokePaint.setStrokeJoin(Paint.Join.ROUND);
-            setOutlineProvider(null);
-            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
         @Override
-        protected void onDraw(@NonNull Canvas canvas) {
-            int w = getWidth();
-            int h = getHeight();
+        public void draw(@NonNull Canvas canvas) {
+            Rect b = getBounds();
+            int w = b.width();
+            int h = b.height();
             if (w <= 0 || h <= 0) {
                 return;
             }
             float halfStroke = strokeWidth * 0.5f;
-            float ax = w * 0.5f;
-            float ay = halfStroke;
-            float lx = halfStroke;
-            float rx = w - halfStroke;
-            float edgeY = caretHeight + halfStroke;
+            float left = halfStroke;
+            float right = w - halfStroke;
+            float top = caretHeight + halfStroke;
+            float bottom = h - halfStroke;
+            float r = Math.min(cornerRadiusPx, Math.min((right - left) * 0.5f, (bottom - top) * 0.5f));
 
-            float dlx = lx - ax;
-            float dly = edgeY - ay;
-            float dLen = (float) Math.hypot(dlx, dly);
+            float halfCaretW = caretWidth * 0.5f;
+            float minTipX = Math.min(left + r + halfCaretW, (left + right) * 0.5f);
+            float maxTipX = Math.max(minTipX, right - r - halfCaretW);
+            float tipX = Math.max(minTipX, Math.min(maxTipX, caretTipX));
+            float tipY = halfStroke;
+            float blx = tipX - halfCaretW;
+            float brx = tipX + halfCaretW;
+
+            float dLen = (float) Math.hypot(halfCaretW, top - tipY);
             float t = dLen > 0f ? Math.min(tipRadiusPx / dLen, 0.35f) : 0f;
-            float p1x = ax + dlx * t;
-            float p1y = ay + dly * t;
-            float p2x = ax + (rx - ax) * t;
-            float p2y = ay + (edgeY - ay) * t;
+            float p1x = tipX + (blx - tipX) * t;
+            float p1y = tipY + (top - tipY) * t;
+            float p2x = tipX + (brx - tipX) * t;
+            float p2y = tipY + (top - tipY) * t;
 
-            fillPath.reset();
-            fillPath.moveTo(lx, h);
-            fillPath.lineTo(lx, edgeY);
-            fillPath.lineTo(p1x, p1y);
-            fillPath.quadTo(ax, ay, p2x, p2y);
-            fillPath.lineTo(rx, edgeY);
-            fillPath.lineTo(rx, h);
-            fillPath.close();
-
-            strokePath.reset();
-            strokePath.moveTo(lx, edgeY);
-            strokePath.lineTo(p1x, p1y);
-            strokePath.quadTo(ax, ay, p2x, p2y);
-            strokePath.lineTo(rx, edgeY);
+            path.reset();
+            path.moveTo(left + r, top);
+            path.lineTo(blx, top);
+            path.lineTo(p1x, p1y);
+            path.quadTo(tipX, tipY, p2x, p2y);
+            path.lineTo(brx, top);
+            path.lineTo(right - r, top);
+            path.arcTo(right - 2f * r, top, right, top + 2f * r, -90f, 90f, false);
+            path.lineTo(right, bottom - r);
+            path.arcTo(right - 2f * r, bottom - 2f * r, right, bottom, 0f, 90f, false);
+            path.lineTo(left + r, bottom);
+            path.arcTo(left, bottom - 2f * r, left + 2f * r, bottom, 90f, 90f, false);
+            path.lineTo(left, top + r);
+            path.arcTo(left, top, left + 2f * r, top + 2f * r, 180f, 90f, false);
+            path.close();
 
             if (!pointUp) {
                 canvas.save();
                 canvas.scale(1f, -1f, w * 0.5f, h * 0.5f);
             }
-            canvas.drawPath(fillPath, fillPaint);
-            canvas.drawPath(strokePath, strokePaint);
+            canvas.drawPath(path, fillPaint);
+            canvas.drawPath(path, strokePaint);
             if (!pointUp) {
                 canvas.restore();
             }
         }
+
+        @Override
+        public void getOutline(@NonNull Outline outline) {
+            Rect b = getBounds();
+            int w = b.width();
+            int h = b.height();
+            if (w <= 0 || h <= 0) {
+                return;
+            }
+            if (pointUp) {
+                outline.setRoundRect(0, Math.round(caretHeight), w, h, cornerRadiusPx);
+            } else {
+                outline.setRoundRect(0, 0, w, Math.round(h - caretHeight), cornerRadiusPx);
+            }
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            fillPaint.setAlpha(alpha);
+            strokePaint.setAlpha(alpha);
+            invalidateSelf();
+        }
+
+        @Override
+        public void setColorFilter(@Nullable ColorFilter colorFilter) {
+            fillPaint.setColorFilter(colorFilter);
+            strokePaint.setColorFilter(colorFilter);
+            invalidateSelf();
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
+
+        
 
     private InfoPopover() { }
 
@@ -193,20 +252,21 @@ public final class InfoPopover {
         scrim.setClipChildren(false);
         scrim.setClipToPadding(false);
 
-        int cardBgColor = ContextCompat.getColor(context, R.color.bg_card);
-        int cardBorderColor = ContextCompat.getColor(context, R.color.border_card);
+        int cardBgColor = ThemePaletteManager.resolveCardBgColor(context);
+        int cardBorderColor = PrefsManager.isDarkMode()
+                ? ColorUtils.blendARGB(cardBgColor, Color.WHITE, DARK_STROKE_WHITE_BLEND)
+                : ColorUtils.blendARGB(
+                        cardBgColor,
+                        ContextCompat.getColor(context, R.color.text_primary),
+                        LIGHT_STROKE_TEXT_BLEND
+                );
         int strokeW = Math.max(1, ThemePaletteManager.dpToPx(context, 1));
         int cardRadiusPx = ThemePaletteManager.dpToPx(context, 16);
 
-        MaterialCardView card = new MaterialCardView(context);
-        card.setCardBackgroundColor(cardBgColor);
-        card.setStrokeColor(cardBorderColor);
-        card.setStrokeWidth(strokeW);
-        card.setRadius(cardRadiusPx);
-        card.setCardElevation(ThemePaletteManager.dpToPx(context, 6));
-        card.setPreventCornerOverlap(false);
-        card.setClickable(true);
-        card.setFocusable(true);
+        FrameLayout popoverContainer = new FrameLayout(context);
+        popoverContainer.setElevation(ThemePaletteManager.dpToPx(context, 6));
+        popoverContainer.setClickable(true);
+        popoverContainer.setFocusable(true);
 
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -246,33 +306,28 @@ public final class InfoPopover {
             content.addView(extraContent, extraLp);
         }
 
-        card.addView(content, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
-
         int marginH = ThemePaletteManager.dpToPx(context, 16);
         int maxW = Math.min(
                 ThemePaletteManager.dpToPx(context, 292),
                 Math.max(ThemePaletteManager.dpToPx(context, 180), host.getWidth() - marginH * 2)
         );
-        card.measure(
+        content.measure(
                 View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         );
-        int cardW = card.getMeasuredWidth();
-        int cardH = card.getMeasuredHeight();
+        int cardW = content.getMeasuredWidth();
+        int cardH = content.getMeasuredHeight();
 
         int[] hostLoc = new int[2];
         int[] anchorLoc = new int[2];
         host.getLocationInWindow(hostLoc);
         anchor.getLocationInWindow(anchorLoc);
 
-        int anchorLeft = anchorLoc[0] - hostLoc[0];
-        int anchorTop = anchorLoc[1] - hostLoc[1];
-        int anchorBottom = anchorTop + anchor.getHeight();
-        float anchorCenterX = anchorLeft + anchor.getWidth() * 0.5f;
-        float anchorCenterY = anchorTop + anchor.getHeight() * 0.5f;
+        RectF glyphBounds = new RectF();
+        computeVisibleAnchorBounds(anchor, anchorLoc, hostLoc, glyphBounds);
+        int anchorTop = Math.round(glyphBounds.top);
+        int anchorBottom = Math.round(glyphBounds.bottom);
+        float anchorCenterX = glyphBounds.centerX();
 
         int safeTop = ThemePaletteManager.dpToPx(context, 8);
         int safeBottom = host.getHeight() - ThemePaletteManager.dpToPx(context, 16);
@@ -293,52 +348,47 @@ public final class InfoPopover {
             }
         }
 
-        int caretW = Math.max(1, Math.round(dpToPxF(context, CARET_SIZE_DP * 1.4f)));
-        int caretH = Math.max(1, Math.round(dpToPxF(context, CARET_SIZE_DP * 0.7f)));
-        int baseOverlapPx = strokeW + ThemePaletteManager.dpToPx(context, 2);
-        int caretViewW = caretW + strokeW * 2;
-        int caretViewH = caretH + baseOverlapPx;
+        int caretW = Math.max(1, Math.round(dpToPxF(context, CARET_WIDTH_DP)));
+        int caretH = Math.max(1, Math.round(dpToPxF(context, CARET_HEIGHT_DP)));
         int totalH = cardH + caretH;
 
-        int iconGap = ThemePaletteManager.dpToPx(context, 2);
+        int tipGapPx = Math.round(dpToPxF(context, TIP_GAP_DP));
         int spaceBelow = safeBottom - anchorBottom;
         int spaceAbove = anchorTop - safeTop;
-        boolean placeBelow = spaceBelow >= totalH + iconGap || spaceBelow >= spaceAbove;
+        boolean placeBelow = spaceBelow >= totalH + tipGapPx || spaceBelow >= spaceAbove;
 
         int minLeft = marginH;
         int maxLeft = Math.max(minLeft, host.getWidth() - marginH - cardW);
         int cardLeft = Math.round(Math.max(minLeft, Math.min(maxLeft, anchorCenterX - cardW * 0.5f)));
 
         int desiredTop = placeBelow
-                ? (anchorBottom + iconGap)
-                : (anchorTop - iconGap - totalH);
+                ? (anchorBottom + tipGapPx)
+                : (anchorTop - tipGapPx - totalH);
         int maxTop = Math.max(safeTop, safeBottom - totalH);
         int containerTop = Math.max(safeTop, Math.min(maxTop, desiredTop));
 
-        FrameLayout popoverContainer = new FrameLayout(context);
-        popoverContainer.setClipChildren(false);
-        popoverContainer.setClipToPadding(false);
+        float halfCaretW = caretW * 0.5f;
+        float halfStroke = strokeW * 0.5f;
+        float minTipX = Math.min(halfStroke + cardRadiusPx + halfCaretW, cardW * 0.5f);
+        float maxTipX = Math.max(minTipX, cardW - halfStroke - cardRadiusPx - halfCaretW);
+        float tipXInCard = Math.max(minTipX, Math.min(maxTipX, anchorCenterX - cardLeft));
 
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(cardW, cardH);
-        cardLp.topMargin = placeBelow ? caretH : 0;
-        popoverContainer.addView(card, cardLp);
-
-        float minTipX = Math.min(cardRadiusPx, cardW * 0.5f);
-        float tipXInCard = Math.max(minTipX, Math.min(cardW - minTipX, anchorCenterX - cardLeft));
-        CaretView caretView = new CaretView(
-                context,
-                placeBelow,
+        BubbleDrawable bubble = new BubbleDrawable(
                 cardBgColor,
                 cardBorderColor,
                 strokeW,
+                cardRadiusPx,
+                caretW,
                 caretH,
-                dpToPxF(context, CARET_TIP_RADIUS_DP)
+                dpToPxF(context, CARET_TIP_RADIUS_DP),
+                placeBelow,
+                tipXInCard
         );
-        caretView.setElevation(ThemePaletteManager.dpToPx(context, 7));
-        FrameLayout.LayoutParams caretLp = new FrameLayout.LayoutParams(caretViewW, caretViewH);
-        caretLp.leftMargin = Math.round(tipXInCard - caretViewW * 0.5f);
-        caretLp.topMargin = placeBelow ? 0 : (cardH - baseOverlapPx);
-        popoverContainer.addView(caretView, caretLp);
+        popoverContainer.setBackground(bubble);
+
+        FrameLayout.LayoutParams contentLp = new FrameLayout.LayoutParams(cardW, cardH);
+        contentLp.topMargin = placeBelow ? caretH : 0;
+        popoverContainer.addView(content, contentLp);
 
         FrameLayout.LayoutParams containerLp = new FrameLayout.LayoutParams(cardW, totalH);
         containerLp.leftMargin = cardLeft;
@@ -564,6 +614,32 @@ public final class InfoPopover {
         ViewParent parent = scrim.getParent();
         if (parent instanceof ViewGroup) {
             ((ViewGroup) parent).removeView(scrim);
+        }
+    }
+
+    private static void computeVisibleAnchorBounds(
+            @NonNull View anchor,
+            @NonNull int[] anchorLoc,
+            @NonNull int[] hostLoc,
+            @NonNull RectF out
+    ) {
+        float viewLeft = anchorLoc[0] - hostLoc[0];
+        float viewTop = anchorLoc[1] - hostLoc[1];
+        float viewRight = viewLeft + anchor.getWidth();
+        float viewBottom = viewTop + anchor.getHeight();
+        out.set(viewLeft, viewTop, viewRight, viewBottom);
+
+        if (anchor instanceof ImageView) {
+            ImageView iv = (ImageView) anchor;
+            Drawable d = iv.getDrawable();
+            if (d != null && d.getIntrinsicWidth() > 0 && d.getIntrinsicHeight() > 0) {
+                RectF drawableRect = new RectF(0f, 0f, d.getIntrinsicWidth(), d.getIntrinsicHeight());
+                iv.getImageMatrix().mapRect(drawableRect);
+                drawableRect.offset(viewLeft + iv.getPaddingLeft(), viewTop + iv.getPaddingTop());
+                if (drawableRect.intersect(viewLeft, viewTop, viewRight, viewBottom)) {
+                    out.set(drawableRect);
+                }
+            }
         }
     }
 
