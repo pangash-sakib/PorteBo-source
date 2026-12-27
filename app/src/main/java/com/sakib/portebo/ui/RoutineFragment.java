@@ -43,6 +43,7 @@ import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.model.DailyRoutine;
 import com.sakib.portebo.model.ExamItem;
 import com.sakib.portebo.overlay.DebugLog;
+import com.sakib.portebo.util.Motion;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.service.AppMonitorService;
@@ -748,6 +749,7 @@ public class RoutineFragment extends Fragment {
     }
 
     private void resetSwipedViewState(View itemView) {
+        Motion.cancelSwipeSpring(itemView);
         itemView.animate().cancel();
         itemView.setAlpha(1f);
         itemView.setTranslationX(0f);
@@ -758,7 +760,30 @@ public class RoutineFragment extends Fragment {
     }
 
     private void attachSwipeToDelete(RecyclerView targetRv, SwipeHandler handler) {
+        final RecyclerView.ViewHolder[] activeSwipeHolder = {null};
+        final RecyclerView.ViewHolder[] pendingSpringHolder = {null};
+        final float[] activeSwipeDx = {0f};
+        final float[] activeSwipeRot = {0f};
+        final float[] pendingSpringDx = {0f};
+        final float[] pendingSpringRot = {0f};
         ItemTouchHelper.SimpleCallback callback = new ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT) {
+            @Override
+            public long getAnimationDuration(
+                    @NonNull RecyclerView recyclerView,
+                    int animationType,
+                    float animateDx,
+                    float animateDy
+            ) {
+                if (animationType == ItemTouchHelper.ANIMATION_TYPE_SWIPE_CANCEL
+                        && activeSwipeHolder[0] != null
+                        && AnimUtils.areAnimationsEnabled(recyclerView.getContext())) {
+                    pendingSpringHolder[0] = activeSwipeHolder[0];
+                    pendingSpringDx[0] = animateDx;
+                    pendingSpringRot[0] = activeSwipeRot[0];
+                    return 0L;
+                }
+                return super.getAnimationDuration(recyclerView, animationType, animateDx, animateDy);
+            }
             @Override
             public int getMovementFlags(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
                 if (!isAdded() || !ParentControlManager.canEdit(requireContext())) {
@@ -833,6 +858,13 @@ public class RoutineFragment extends Fragment {
 
                 int width = itemView.getWidth();
                 int height = itemView.getHeight();
+                if (isCurrentlyActive) {
+                    Motion.cancelSwipeSpring(itemView);
+                    activeSwipeHolder[0] = viewHolder;
+                    activeSwipeDx[0] = dX;
+                    activeSwipeRot[0] = itemView.getRotation();
+                }
+
                 if (width > 0 && height > 0 && dX < -1f) {
                     Context ctx = itemView.getContext();
                     float density = ctx.getResources().getDisplayMetrics().density;
@@ -890,7 +922,27 @@ public class RoutineFragment extends Fragment {
             @Override
             public void clearView(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
                 super.clearView(recyclerView, viewHolder);
-                resetSwipedViewState(viewHolder.itemView);
+                boolean shouldSpring = viewHolder == pendingSpringHolder[0]
+                        && !handler.isDeleting(viewHolder)
+                        && Math.abs(pendingSpringDx[0]) > 2f
+                        && AnimUtils.areAnimationsEnabled(viewHolder.itemView.getContext());
+                float startTx = pendingSpringDx[0];
+                float startRot = pendingSpringRot[0];
+                if (viewHolder == pendingSpringHolder[0]) {
+                    pendingSpringHolder[0] = null;
+                }
+                if (viewHolder == activeSwipeHolder[0]) {
+                    activeSwipeHolder[0] = null;
+                }
+                if (shouldSpring) {
+                    viewHolder.itemView.setAlpha(1f);
+                    viewHolder.itemView.setTranslationY(0f);
+                    viewHolder.itemView.setScaleX(1f);
+                    viewHolder.itemView.setScaleY(1f);
+                    Motion.springSwipeBack(viewHolder.itemView, startTx, startRot);
+                } else {
+                    resetSwipedViewState(viewHolder.itemView);
+                }
                 viewHolder.itemView.setElevation(0f);
                 if (!handler.isDeleting(viewHolder)) {
                     ViewGroup.LayoutParams lp = viewHolder.itemView.getLayoutParams();

@@ -27,6 +27,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.sakib.portebo.R;
 import com.sakib.portebo.util.AnimUtils;
+import com.sakib.portebo.util.Motion;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +59,10 @@ public class WheelPickerView extends FrameLayout {
     private int selectedIndex = 0;
     private int middleBase = 0;
     private int totalAdapterCount = 0;
+    private boolean hadScrollSinceIdle = false;
+    private float lastScrollDy = 0f;
+    @Nullable
+    private View lastSettledView = null;
     private boolean suppressCallbacks = false;
 
     private int primaryTextColor;
@@ -126,8 +131,13 @@ public class WheelPickerView extends FrameLayout {
         recyclerView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
             @Override
             public boolean onInterceptTouchEvent(@NonNull RecyclerView rv, @NonNull MotionEvent e) {
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN && rv.getParent() != null) {
-                    rv.getParent().requestDisallowInterceptTouchEvent(true);
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    Motion.cancelWheelSettle(lastSettledView);
+                    lastSettledView = null;
+                    hadScrollSinceIdle = false;
+                    if (rv.getParent() != null) {
+                        rv.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
                 }
                 return false;
             }
@@ -136,6 +146,10 @@ public class WheelPickerView extends FrameLayout {
         recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
+                if (dy != 0) {
+                    hadScrollSinceIdle = true;
+                    lastScrollDy = dy;
+                }
                 updateRowTransforms();
                 syncSelectionFromCenter(rv.getScrollState() != RecyclerView.SCROLL_STATE_IDLE);
             }
@@ -167,6 +181,8 @@ public class WheelPickerView extends FrameLayout {
     protected void onDetachedFromWindow() {
         if (recyclerView != null) {
             recyclerView.removeCallbacks(updateTransformsRunnable);
+            Motion.cancelWheelSettle(lastSettledView);
+            lastSettledView = null;
             for (int i = 0; i < recyclerView.getChildCount(); i++) {
                 recyclerView.getChildAt(i).animate().cancel();
             }
@@ -397,6 +413,14 @@ public class WheelPickerView extends FrameLayout {
             }
         }
         updateRowTransforms();
+        if (hadScrollSinceIdle && snapView != null && AnimUtils.areAnimationsEnabled(getContext())) {
+            hadScrollSinceIdle = false;
+            Motion.cancelWheelSettle(lastSettledView);
+            lastSettledView = snapView;
+            Motion.playWheelSettle(snapView, lastScrollDy >= 0f ? 1f : -1f);
+        } else {
+            hadScrollSinceIdle = false;
+        }
     }
 
     private void updateRowTransforms() {

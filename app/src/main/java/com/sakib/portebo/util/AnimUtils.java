@@ -203,32 +203,10 @@ public class AnimUtils {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 if (v.isEnabled()) {
-                    animateView.animate().cancel();
-                    if (areAnimationsEnabled(animateView.getContext())) {
-                        animateView.animate()
-                                .scaleX(PRESS_SCALE)
-                                .scaleY(PRESS_SCALE)
-                                .setDuration(PRESS_DOWN_MS)
-                                .setInterpolator(EASE_OUT)
-                                .start();
-                    } else {
-                        animateView.setScaleX(1f);
-                        animateView.setScaleY(1f);
-                    }
+                    Motion.springPressDown(animateView);
                 }
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                animateView.animate().cancel();
-                if (areAnimationsEnabled(animateView.getContext())) {
-                    animateView.animate()
-                            .scaleX(1f)
-                            .scaleY(1f)
-                            .setDuration(PRESS_UP_MS)
-                            .setInterpolator(PRESS_OVERSHOOT)
-                            .start();
-                } else {
-                    animateView.setScaleX(1f);
-                    animateView.setScaleY(1f);
-                }
+                Motion.springPressRelease(animateView);
             }
             return false;
         });
@@ -243,21 +221,14 @@ public class AnimUtils {
             return;
         }
         view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        Motion.cancelPressSpring(view);
         view.animate().cancel();
         view.animate()
-                .scaleX(PRESS_SCALE)
-                .scaleY(PRESS_SCALE)
-                .setDuration(PRESS_DOWN_MS)
-                .setInterpolator(EASE_OUT)
-                .withEndAction(() -> view.animate()
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setDuration(PRESS_UP_MS)
-                        .setInterpolator(PRESS_OVERSHOOT)
-                        .withEndAction(() -> {
-                            if (onEnd != null) onEnd.run();
-                        })
-                        .start())
+                .scaleX(Motion.PRESS_SCALE)
+                .scaleY(Motion.PRESS_SCALE)
+                .setDuration(Motion.PRESS_DOWN_MS)
+                .setInterpolator(Motion.EASE_OUT)
+                .withEndAction(() -> Motion.springPressRelease(view, onEnd))
                 .start();
     }
 
@@ -306,10 +277,14 @@ public class AnimUtils {
         int targetThumb = checked ? onThumb : offThumb;
         int targetTrack = checked ? onTrack : offTrack;
         if (!animate || !areAnimationsEnabled(sw.getContext())) {
+            Motion.cancelSwitchPop(sw);
+            sw.setScaleX(1f);
+            sw.setScaleY(1f);
             sw.setThumbTintList(ColorStateList.valueOf(targetThumb));
             sw.setTrackTintList(ColorStateList.valueOf(targetTrack));
             return;
         }
+        Motion.playSwitchPop(sw);
         ColorStateList curThumbList = sw.getThumbTintList();
         ColorStateList curTrackList = sw.getTrackTintList();
         int fromThumb = curThumbList != null ? curThumbList.getDefaultColor() : (checked ? offThumb : onThumb);

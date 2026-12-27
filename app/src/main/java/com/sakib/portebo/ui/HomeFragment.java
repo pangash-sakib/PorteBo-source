@@ -42,6 +42,7 @@ import com.sakib.portebo.data.UsageRepository;
 import com.sakib.portebo.lockdown.LockdownManager;
 import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.overlay.DebugLog;
+import com.sakib.portebo.util.Motion;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AlarmScheduler;
 import com.sakib.portebo.ui.adapter.GreylistMonitorAdapter;
@@ -705,20 +706,14 @@ public class HomeFragment extends Fragment {
     private void styleUsagePeriodIndicator(int activeIndex) {
         if (!isAdded()) return;
         Context ctx = requireContext();
-        int primary = ThemePaletteManager.resolvePrimaryColor(ctx);
+        int onAccent = Motion.resolveOnAccentColor(ctx);
         int inactive = ThemePaletteManager.resolveColorForTheme(
                 ctx, ContextCompat.getColor(ctx, R.color.text_secondary));
-        if (tabUsage24h != null) tabUsage24h.setTextColor(activeIndex == 0 ? primary : inactive);
-        if (tabUsage7d != null) tabUsage7d.setTextColor(activeIndex == 1 ? primary : inactive);
-        if (tabUsage30d != null) tabUsage30d.setTextColor(activeIndex == 2 ? primary : inactive);
+        if (tabUsage24h != null) tabUsage24h.setTextColor(activeIndex == 0 ? onAccent : inactive);
+        if (tabUsage7d != null) tabUsage7d.setTextColor(activeIndex == 1 ? onAccent : inactive);
+        if (tabUsage30d != null) tabUsage30d.setTextColor(activeIndex == 2 ? onAccent : inactive);
         if (usagePeriodIndicator != null) {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setShape(GradientDrawable.RECTANGLE);
-            bg.setCornerRadius(ThemePaletteManager.dpToPx(ctx, 13));
-            bg.setColor(PrefsManager.isDarkMode()
-                    ? (ThemePaletteManager.isEyeComfortEnabled(ctx) ? 0xFF33302D : 0xFF1E293B)
-                    : ColorUtils.setAlphaComponent(primary, 26));
-            usagePeriodIndicator.setBackground(bg);
+            Motion.configurePillIndicator(usagePeriodIndicator, ctx, 17);
         }
     }
 
@@ -729,21 +724,14 @@ public class HomeFragment extends Fragment {
             if (totalWidth <= 0) return;
             int tabWidth = totalWidth / 3;
             ViewGroup.LayoutParams lp = usagePeriodIndicator.getLayoutParams();
-            if (lp.width != tabWidth) {
-                lp.width = tabWidth;
+            if (lp.width != totalWidth) {
+                lp.width = totalWidth;
                 usagePeriodIndicator.setLayoutParams(lp);
             }
-            float targetX = tabWidth * index;
-            usagePeriodIndicator.animate().cancel();
-            if (animate && AnimUtils.areAnimationsEnabled(requireContext())) {
-                usagePeriodIndicator.animate()
-                        .translationX(targetX)
-                        .setDuration(220L)
-                        .setInterpolator(AnimUtils.FAST_OUT_SLOW_IN)
-                        .start();
-            } else {
-                usagePeriodIndicator.setTranslationX(targetX);
-            }
+            usagePeriodIndicator.setTranslationX(0f);
+            float targetLeft = tabWidth * index;
+            float targetRight = (index == 2) ? totalWidth : (tabWidth * (index + 1));
+            Motion.animatePillSweep(usagePeriodIndicator, targetLeft, targetRight, animate);
         };
         if (llUsagePeriodTabs.getWidth() > 0) {
             apply.run();
@@ -1143,15 +1131,10 @@ public class HomeFragment extends Fragment {
         int primary = ThemePaletteManager.resolvePrimaryColor(ctx);
         int inactive = ThemePaletteManager.resolveColorForTheme(
                 ctx, ContextCompat.getColor(ctx, R.color.text_secondary));
-        tv.setTextColor(selected ? primary : inactive);
+        tv.setTextColor(selected ? Motion.resolveOnAccentColor(ctx) : inactive);
         if (selected) {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setShape(GradientDrawable.RECTANGLE);
-            bg.setCornerRadius(ThemePaletteManager.dpToPx(ctx, 13));
-            bg.setColor(PrefsManager.isDarkMode()
-                    ? (ThemePaletteManager.isEyeComfortEnabled(ctx) ? 0xFF33302D : 0xFF1E293B)
-                    : ColorUtils.setAlphaComponent(primary, 26));
-            tv.setBackground(bg);
+            tv.setBackground(Motion.createFullAccentDrawable(ctx, 15));
+            Motion.applyAccentGlow(tv, primary);
         }
         return tv;
     }
@@ -1443,9 +1426,7 @@ public class HomeFragment extends Fragment {
             usagePieView.cancelAnimations();
             usagePieView = null;
         }
-        if (usagePeriodIndicator != null) {
-            usagePeriodIndicator.animate().cancel();
-        }
+        Motion.cancelPillSweep(usagePeriodIndicator);
         setSkeletonAnimating(false);
         usageRowPool.clear();
         if (scrollRevealHelper != null) {

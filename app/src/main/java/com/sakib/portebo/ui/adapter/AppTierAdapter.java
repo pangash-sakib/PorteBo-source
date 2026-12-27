@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 import com.sakib.portebo.ui.AppTierSortPopover;
 import com.sakib.portebo.ui.AppTiersViewModel;
+import com.sakib.portebo.util.Motion;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
@@ -705,7 +706,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     public void onBindViewHolder(@NonNull Holder h, int pos) {
         AppItem a = shown.get(pos);
         h.bound = a;
-        h.indicator.animate().cancel();
+        Motion.cancelPillSweep(h.indicator);
         if (h.itemView instanceof MaterialCardView && !a.getPackageName().equals(pulsingPkg)) {
             resetCardStyle((MaterialCardView) h.itemView);
         }
@@ -732,7 +733,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
                 + ":" + ThemePaletteManager.isEyeComfortEnabled(c);
         if (!accentKey.equals(h.accentKey)) {
             h.accentKey = accentKey;
-            ThemePaletteManager.applyAccentBackground(h.indicator, 13);
+            Motion.configurePillIndicator(h.indicator, c, 17);
             ThemePaletteManager.applyAccentText(h.protectedBadge);
             if (h.stagedDot != null) {
                 GradientDrawable dot = new GradientDrawable();
@@ -789,21 +790,25 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         if (available > 0) {
             int w = available / 3;
             ViewGroup.LayoutParams lp = h.indicator.getLayoutParams();
-            if (w > 0 && lp.width != w) {
-                lp.width = w;
+            if (lp.width != available) {
+                lp.width = available;
                 h.indicator.setLayoutParams(lp);
             }
-            h.indicator.setTranslationX(ix * w);
+            h.indicator.setTranslationX(0f);
+            Motion.snapPill(h.indicator, ix * w, (ix == 2) ? available : (ix + 1) * w);
         } else {
             h.pill.post(() -> {
                 if (h.bound != a) return;
-                int w = (h.pill.getWidth() - h.pill.getPaddingLeft() - h.pill.getPaddingRight()) / 3;
+                int avail = h.pill.getWidth() - h.pill.getPaddingLeft() - h.pill.getPaddingRight();
+                if (avail <= 0) return;
+                int w = avail / 3;
                 ViewGroup.LayoutParams lp = h.indicator.getLayoutParams();
-                if (w > 0 && lp.width != w) {
-                    lp.width = w;
+                if (lp.width != avail) {
+                    lp.width = avail;
                     h.indicator.setLayoutParams(lp);
                 }
-                h.indicator.setTranslationX(ix * w);
+                h.indicator.setTranslationX(0f);
+                Motion.snapPill(h.indicator, ix * w, (ix == 2) ? avail : (ix + 1) * w);
             });
         }
     }
@@ -893,11 +898,11 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     }
 
     private void color(Holder h, AppItem.Tier t) {
-        int white = 0xFFFFFFFF;
+        int onAccent = Motion.resolveOnAccentColor(c);
         int normal = ContextCompat.getColor(c, R.color.text_secondary);
-        h.white.setTextColor(t == AppItem.Tier.WHITELIST ? white : normal);
-        h.grey.setTextColor(t == AppItem.Tier.GREYLIST ? white : normal);
-        h.black.setTextColor(t == AppItem.Tier.BLACKLIST ? white : normal);
+        h.white.setTextColor(t == AppItem.Tier.WHITELIST ? onAccent : normal);
+        h.grey.setTextColor(t == AppItem.Tier.GREYLIST ? onAccent : normal);
+        h.black.setTextColor(t == AppItem.Tier.BLACKLIST ? onAccent : normal);
     }
 
     private AppItem.Tier effectiveTier(AppItem a) {
@@ -931,13 +936,15 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         styleMutePill(h, effMuted);
         int ix = index(effTier);
         if (animateIndicator && h.pill.getWidth() > 0) {
-            int w = (h.pill.getWidth() - h.pill.getPaddingLeft() - h.pill.getPaddingRight()) / 3;
+            int available = h.pill.getWidth() - h.pill.getPaddingLeft() - h.pill.getPaddingRight();
+            int w = available / 3;
             ViewGroup.LayoutParams lp = h.indicator.getLayoutParams();
-            if (w > 0 && lp.width != w) {
-                lp.width = w;
+            if (available > 0 && lp.width != available) {
+                lp.width = available;
                 h.indicator.setLayoutParams(lp);
             }
-            AnimUtils.animateX(h.indicator, ix * w, 220L);
+            h.indicator.setTranslationX(0f);
+            Motion.animatePillSweep(h.indicator, ix * w, (ix == 2) ? available : (ix + 1) * w, true);
         } else {
             positionIndicator(h, a, ix);
         }
@@ -956,8 +963,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         if (holder.itemView == pulsingCard) {
             cancelPulse();
         }
+        Motion.cancelPressSpring(holder.itemView);
+        Motion.cancelPillSweep(holder.indicator);
         holder.itemView.animate().cancel();
-        holder.indicator.animate().cancel();
         holder.itemView.setAlpha(1f);
         holder.itemView.setTranslationY(0f);
         holder.itemView.setScaleX(1f);

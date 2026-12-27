@@ -1,6 +1,7 @@
 package com.sakib.portebo.ui;
 
 import com.sakib.portebo.util.BengaliDateFormat;
+import com.sakib.portebo.util.Motion;
 
 import android.Manifest;
 import android.animation.Animator;
@@ -971,20 +972,13 @@ public class MainActivity extends PaletteActivity {
         if (navLabels[3] != null) navLabels[3].setText(R.string.nav_settings);
 
         if (indicator != null) {
-            int primary = ThemePaletteManager.resolvePrimaryColor(this);
-            GradientDrawable pillBg = new GradientDrawable();
-            pillBg.setShape(GradientDrawable.RECTANGLE);
-            pillBg.setCornerRadius(ThemePaletteManager.dpToPx(this, 22));
-            pillBg.setColor(PrefsManager.isDarkMode()
-                    ? 0xFF1E293B
-                    : ColorUtils.setAlphaComponent(primary, 26));
-            indicator.setBackground(pillBg);
+            Motion.configurePillIndicator(indicator, this, 22);
         }
         updateNavColors(currentTab);
     }
 
     private void updateNavColors(int activeIndex) {
-        int activeColor = ThemePaletteManager.resolvePrimaryColor(this);
+        int activeColor = Motion.resolveOnAccentColor(this);
         int inactiveColor = ContextCompat.getColor(this, R.color.text_secondary);
         for (int i = 0; i < navLabels.length; i++) {
             if (navLabels[i] != null) {
@@ -1501,17 +1495,13 @@ public class MainActivity extends PaletteActivity {
             if (totalWidth <= 0) return;
             float tabWidth = totalWidth / 4f;
             int pillWidth = Math.max(ThemePaletteManager.dpToPx(this, 60), Math.round(tabWidth) - ThemePaletteManager.dpToPx(this, 6));
-            if (indicator.getLayoutParams().width != pillWidth) {
-                indicator.getLayoutParams().width = pillWidth;
+            if (indicator.getLayoutParams().width != totalWidth) {
+                indicator.getLayoutParams().width = totalWidth;
                 indicator.requestLayout();
             }
+            indicator.setTranslationX(0f);
             float x = tabWidth * index + (tabWidth - pillWidth) / 2f;
-            if (animate) {
-                AnimUtils.animateX(indicator, x, 240L);
-            } else {
-                indicator.animate().cancel();
-                indicator.setTranslationX(x);
-            }
+            Motion.animatePillSweep(indicator, x, x + pillWidth, animate);
         };
         if (navItemsView.isLaidOut() && navItemsView.getWidth() > 0) {
             applyPosition.run();
@@ -1775,6 +1765,7 @@ public class MainActivity extends PaletteActivity {
         }
         InfoPopover.dismiss();
         AppTierSortPopover.dismissImmediate();
+        Motion.cancelPillSweep(indicator);
         cleanupActiveOverlay();
         badgeHandler.removeCallbacks(badgeRefresh);
         guardianHandler.removeCallbacks(guardianExpiry);

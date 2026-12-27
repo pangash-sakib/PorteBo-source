@@ -23,6 +23,7 @@ import java.util.Set;
 import com.sakib.portebo.data.AppCategories;
 import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.data.UsageRepository;
+import com.sakib.portebo.util.Motion;
 import com.sakib.portebo.util.UsageAccess;
 import java.io.File;
 import java.text.Collator;
@@ -51,6 +52,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.view.ViewCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.DefaultItemAnimator;
@@ -116,6 +118,8 @@ public class AppTiersFragment extends Fragment {
     private Map<String, String> lastSearchTagsByPkg = new HashMap<>();
     private List<AppItem> lastAllApps = new ArrayList<>();
     private AppItem.Tier selectedTier;
+    private View filterPillIndicator;
+    private View llFilterTabs;
     private AppTiersViewModel viewModel;
     private MaterialButton saveButton;
     private boolean saveButtonShown = false;
@@ -198,6 +202,8 @@ public class AppTiersFragment extends Fragment {
         progressBar = r.findViewById(R.id.progressAppTiers);
         alphabetIndex = r.findViewById(R.id.alphabetIndexView);
         sortMode = AppTierSortPopover.SortMode.fromKey(PrefsManager.getAppTiersSort(requireContext()));
+        filterPillIndicator = r.findViewById(R.id.filterPillIndicator);
+        llFilterTabs = r.findViewById(R.id.llFilterTabs);
         all = r.findViewById(R.id.tvCountAll);
         w = r.findViewById(R.id.tvCountWhitelist);
         g = r.findViewById(R.id.tvCountGreylist);
@@ -467,6 +473,7 @@ public class AppTiersFragment extends Fragment {
             searchScrim.setOnClickListener(null);
             searchScrim = null;
         }
+        Motion.cancelPillSweep(filterPillIndicator);
         if (adapter != null) {
             adapter.cancelPulse();
         }
@@ -1411,25 +1418,64 @@ public class AppTiersFragment extends Fragment {
     private void selectTier(AppItem.Tier tier) {
         selectedTier = tier;
         adapter.setTierFilter(tier);
-        applyFilterHighlights();
+        applyFilterHighlights(true);
         drawCounts(AppTierManager.getAllApps().size());
     }
 
     private void applyFilterHighlights() {
-        applyTabStyle(all, selectedTier == null);
-        applyTabStyle(w, selectedTier == AppItem.Tier.WHITELIST);
-        applyTabStyle(g, selectedTier == AppItem.Tier.GREYLIST);
-        applyTabStyle(b, selectedTier == AppItem.Tier.BLACKLIST);
+        applyFilterHighlights(false);
     }
 
-    private void applyTabStyle(TextView tab, boolean selected) {
-        if (selected) {
-            tab.setBackgroundResource(R.drawable.bg_card_surface);
-            tab.setAlpha(1f);
-        } else {
-            tab.setBackground(null);
-            tab.setAlpha(0.75f);
+    private void applyFilterHighlights(boolean animate) {
+        if (!isAdded()) return;
+        Context ctx = requireContext();
+        int onAccent = Motion.resolveOnAccentColor(ctx);
+        if (filterPillIndicator != null) {
+            Motion.configurePillIndicator(filterPillIndicator, ctx, 18);
         }
+        applyTabStyle(all, selectedTier == null, onAccent,
+                ContextCompat.getColor(ctx, R.color.text_primary));
+        applyTabStyle(w, selectedTier == AppItem.Tier.WHITELIST, onAccent,
+                ContextCompat.getColor(ctx, R.color.tier_whitelist));
+        applyTabStyle(g, selectedTier == AppItem.Tier.GREYLIST, onAccent,
+                ContextCompat.getColor(ctx, R.color.tier_greylist));
+        applyTabStyle(b, selectedTier == AppItem.Tier.BLACKLIST, onAccent,
+                ContextCompat.getColor(ctx, R.color.tier_blacklist));
+        int idx = 0;
+        if (selectedTier == AppItem.Tier.WHITELIST) idx = 1;
+        else if (selectedTier == AppItem.Tier.GREYLIST) idx = 2;
+        else if (selectedTier == AppItem.Tier.BLACKLIST) idx = 3;
+        moveFilterIndicator(idx, animate);
+    }
+
+    private void moveFilterIndicator(int index, boolean animate) {
+        if (filterPillIndicator == null || llFilterTabs == null) return;
+        Runnable apply = () -> {
+            if (!isAdded() || filterPillIndicator == null || llFilterTabs == null) return;
+            int totalWidth = llFilterTabs.getWidth();
+            if (totalWidth <= 0) return;
+            int tabWidth = totalWidth / 4;
+            ViewGroup.LayoutParams lp = filterPillIndicator.getLayoutParams();
+            if (lp.width != totalWidth) {
+                lp.width = totalWidth;
+                filterPillIndicator.setLayoutParams(lp);
+            }
+            filterPillIndicator.setTranslationX(0f);
+            float left = tabWidth * index;
+            float right = (index == 3) ? totalWidth : (tabWidth * (index + 1));
+            Motion.animatePillSweep(filterPillIndicator, left, right, animate);
+        };
+        if (llFilterTabs.getWidth() > 0) {
+            apply.run();
+        } else {
+            llFilterTabs.post(apply);
+        }
+    }
+
+    private void applyTabStyle(TextView tab, boolean selected, int onAccentColor, int unselectedColor) {
+        tab.setBackground(null);
+        tab.setTextColor(selected ? onAccentColor : unselectedColor);
+        tab.setAlpha(selected ? 1f : 0.78f);
     }
 
     private void count() {
