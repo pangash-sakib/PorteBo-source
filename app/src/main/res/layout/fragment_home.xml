@@ -221,7 +221,12 @@
                 android:layout_height="40dp"
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_pill_toggle"
-                android:padding="3dp">
+                android:clipChildren="true"
+                android:clipToPadding="true"
+                android:paddingStart="3dp"
+                android:paddingTop="0dp"
+                android:paddingEnd="3dp"
+                android:paddingBottom="0dp">
 
                 <View
                     android:id="@+id/usagePeriodIndicator"
@@ -232,7 +237,8 @@
                 <LinearLayout
                     android:id="@+id/llUsagePeriodTabs"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_height="34dp"
+                    android:layout_gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <TextView

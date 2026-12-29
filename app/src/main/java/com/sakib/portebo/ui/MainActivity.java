@@ -972,7 +972,7 @@ public class MainActivity extends PaletteActivity {
         if (navLabels[3] != null) navLabels[3].setText(R.string.nav_settings);
 
         if (indicator != null) {
-            Motion.configurePillIndicator(indicator, this, 22);
+            Motion.configurePillIndicator(indicator, this, 22, true, 29f, 4f);
         }
         updateNavColors(currentTab);
     }

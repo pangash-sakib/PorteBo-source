@@ -713,7 +713,7 @@ public class HomeFragment extends Fragment {
         if (tabUsage7d != null) tabUsage7d.setTextColor(activeIndex == 1 ? onAccent : inactive);
         if (tabUsage30d != null) tabUsage30d.setTextColor(activeIndex == 2 ? onAccent : inactive);
         if (usagePeriodIndicator != null) {
-            Motion.configurePillIndicator(usagePeriodIndicator, ctx, 17);
+            Motion.configurePillIndicator(usagePeriodIndicator, ctx, 13, true, 16f, 3f);
         }
     }
 

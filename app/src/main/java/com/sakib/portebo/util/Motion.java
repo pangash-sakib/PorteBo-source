@@ -55,6 +55,7 @@ public final class Motion {
     private static final int PILL_SOFT_ALPHA_DARK = 46;   // ~18% in dark / Eye Comfort
     private static final int PILL_SOFT_ALPHA_LIGHT = 36;  // ~14% in light
     private static final float PILL_UNDERLINE_HEIGHT_DP = 3f;
+    private static final float PILL_UNDERLINE_GAP_DP = 7f;
     private static final float PILL_GLOW_STEP_1_DP = 2f;
     private static final float PILL_GLOW_STEP_2_DP = 4f;
     private static final float PILL_GLOW_STEP_3_DP = 6f;
@@ -162,7 +163,8 @@ public final class Motion {
         float g1 = dpToPxF(context, PILL_GLOW_STEP_1_DP);
         float g2 = dpToPxF(context, PILL_GLOW_STEP_2_DP);
         float g3 = dpToPxF(context, PILL_GLOW_STEP_3_DP);
-        return new PillStretchDrawable(c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3, fillBounds);
+        return new PillStretchDrawable(
+                c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3, fillBounds, false, 0f, 0f, 0f);
     }
 
     public static void applyAccentGlow(@NonNull View view, int accentColor) {
@@ -171,6 +173,17 @@ public final class Motion {
     }
 
     public static void configurePillIndicator(@Nullable View indicator, @NonNull Context context, int cornerDp) {
+        configurePillIndicator(indicator, context, cornerDp, false, 0f, 0f);
+    }
+
+    public static void configurePillIndicator(
+            @Nullable View indicator,
+            @NonNull Context context,
+            int cornerDp,
+            boolean withUnderline,
+            float containerCornerDp,
+            float containerPadHDp
+    ) {
         if (indicator == null) return;
         boolean isDark = (context.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
@@ -187,12 +200,18 @@ public final class Motion {
         float g1 = dpToPxF(context, PILL_GLOW_STEP_1_DP);
         float g2 = dpToPxF(context, PILL_GLOW_STEP_2_DP);
         float g3 = dpToPxF(context, PILL_GLOW_STEP_3_DP);
+        float pillInsetPx = withUnderline ? dpToPxF(context, PILL_UNDERLINE_GAP_DP) : 0f;
+        float containerCornerPx = withUnderline ? dpToPxF(context, containerCornerDp) : 0f;
+        float containerPadHPx = withUnderline ? dpToPxF(context, containerPadHDp) : 0f;
         Drawable bg = indicator.getBackground();
         if (bg instanceof PillStretchDrawable) {
-            ((PillStretchDrawable) bg).updateStyle(c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3);
+            ((PillStretchDrawable) bg).updateStyle(
+                    c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3,
+                    withUnderline, pillInsetPx, containerCornerPx, containerPadHPx);
         } else {
             indicator.setBackground(new PillStretchDrawable(
-                    c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3, false));
+                    c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3,
+                    false, withUnderline, pillInsetPx, containerCornerPx, containerPadHPx));
         }
         indicator.setElevation(0f);
         indicator.setTranslationZ(0f);
@@ -490,6 +509,10 @@ public final class Motion {
         private float glowStep2Px;
         private float glowStep3Px;
         private final boolean fillBounds;
+        private boolean withUnderline;
+        private float pillInsetPx;
+        private float containerCornerRadiusPx;
+        private float containerPadHPx;
         private int drawableAlpha = 255;
         private Shader accentShader;
         private float shaderLeft = Float.NaN;
@@ -510,7 +533,11 @@ public final class Motion {
                 float glowStep1Px,
                 float glowStep2Px,
                 float glowStep3Px,
-                boolean fillBounds
+                boolean fillBounds,
+                boolean withUnderline,
+                float pillInsetPx,
+                float containerCornerRadiusPx,
+                float containerPadHPx
         ) {
             this.accentPrimary = accentPrimary;
             this.accentSecondary = accentSecondary;
@@ -523,6 +550,10 @@ public final class Motion {
             this.glowStep2Px = glowStep2Px;
             this.glowStep3Px = glowStep3Px;
             this.fillBounds = fillBounds;
+            this.withUnderline = withUnderline;
+            this.pillInsetPx = pillInsetPx;
+            this.containerCornerRadiusPx = containerCornerRadiusPx;
+            this.containerPadHPx = containerPadHPx;
             paint.setStyle(Paint.Style.FILL);
         }
 
@@ -536,7 +567,11 @@ public final class Motion {
                 float underlineHeightPx,
                 float glowStep1Px,
                 float glowStep2Px,
-                float glowStep3Px
+                float glowStep3Px,
+                boolean withUnderline,
+                float pillInsetPx,
+                float containerCornerRadiusPx,
+                float containerPadHPx
         ) {
             this.accentPrimary = accentPrimary;
             this.accentSecondary = accentSecondary;
@@ -548,6 +583,10 @@ public final class Motion {
             this.glowStep1Px = glowStep1Px;
             this.glowStep2Px = glowStep2Px;
             this.glowStep3Px = glowStep3Px;
+            this.withUnderline = withUnderline;
+            this.pillInsetPx = pillInsetPx;
+            this.containerCornerRadiusPx = containerCornerRadiusPx;
+            this.containerPadHPx = containerPadHPx;
             this.accentShader = null;
             invalidateSelf();
         }
@@ -632,10 +671,13 @@ public final class Motion {
             }
             if (cr <= cl) return;
 
-            float r = Math.min(cornerRadiusPx, Math.min((cr - cl) * 0.5f, h * 0.5f));
-            pillRect.set(cl, 0f, cr, h);
-            pillPath.rewind();
-            pillPath.addRoundRect(pillRect, r, r, Path.Direction.CW);
+            float vInset = withUnderline ? Math.min(pillInsetPx, h * 0.4f) : 0f;
+            float pillTop = vInset;
+            float pillBottom = h - vInset;
+            float pillH = pillBottom - pillTop;
+            if (pillH <= 0f) return;
+            float r = Math.min(cornerRadiusPx, Math.min((cr - cl) * 0.5f, pillH * 0.5f));
+            pillRect.set(cl, pillTop, cr, pillBottom);
 
             if (isGradient) {
                 ensureAccentShader(cl, cr, h);
@@ -653,25 +695,33 @@ public final class Motion {
             }
             canvas.drawRoundRect(pillRect, r, r, paint);
 
-            // 3dp rounded underline inset by corner radius on each side
-            float uh = Math.min(underlineHeightPx, h * 0.25f);
+            if (!withUnderline) return;
+
+            // 3dp rounded underline centered in the outer bottom gap
+            float gap = h - pillBottom;
+            if (gap <= 0f) return;
+            float uh = Math.min(underlineHeightPx, gap);
             float inset = Math.min(cornerRadiusPx, Math.max(0f, (cr - cl - uh) * 0.5f));
             float uLeft = cl + inset;
             float uRight = cr - inset;
-            float uTop = h - uh;
-            float uBottom = h;
+            float uTop = pillBottom + (gap - uh) * 0.5f;
+            float uBottom = uTop + uh;
             float ur = uh * 0.5f;
             if (uRight <= uLeft) return;
 
-            // 3-layer glow clipped to pill shape and bottom band below the label area
-            float clipTop = Math.max(0f, h - Math.min(uh + glowStep3Px, h * PILL_GLOW_MAX_HEIGHT_FRACTION));
+            // 3-layer glow and underline clipped to the container rounded shape and bottom gap
             int save = canvas.save();
-            canvas.clipPath(pillPath);
-            canvas.clipRect(cl, clipTop, cr, h);
+            if (containerCornerRadiusPx > 0f) {
+                pillPath.rewind();
+                tempRect.set(-containerPadHPx, 0f, w + containerPadHPx, h);
+                float crOuter = Math.min(containerCornerRadiusPx, h * 0.5f);
+                pillPath.addRoundRect(tempRect, crOuter, crOuter, Path.Direction.CW);
+                canvas.clipPath(pillPath);
+            }
+            canvas.clipRect(0f, pillBottom, w, h);
             drawGlowLayer(canvas, uLeft, uTop, uRight, uBottom, ur, glowStep3Px, PILL_GLOW_ALPHA_OUTER);
             drawGlowLayer(canvas, uLeft, uTop, uRight, uBottom, ur, glowStep2Px, PILL_GLOW_ALPHA_MID);
             drawGlowLayer(canvas, uLeft, uTop, uRight, uBottom, ur, glowStep1Px, PILL_GLOW_ALPHA_INNER);
-            canvas.restoreToCount(save);
 
             // Full-strength accent underline drawn last
             int lineAlpha = scaleAlpha(255);
@@ -682,6 +732,7 @@ public final class Motion {
             }
             tempRect.set(uLeft, uTop, uRight, uBottom);
             canvas.drawRoundRect(tempRect, ur, ur, paint);
+            canvas.restoreToCount(save);
         }
 
         @Override

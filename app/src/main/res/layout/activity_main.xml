@@ -142,8 +142,8 @@
         <View
             android:id="@+id/navPillIndicator"
             android:layout_width="60dp"
-            android:layout_height="44dp"
-            android:layout_gravity="center_vertical|start"
+            android:layout_height="match_parent"
+            android:layout_gravity="start"
             android:background="@drawable/bg_pill_indicator" />
 
         <LinearLayout
