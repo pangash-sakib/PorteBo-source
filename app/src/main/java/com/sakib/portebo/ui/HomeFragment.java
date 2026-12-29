@@ -13,15 +13,21 @@ import android.transition.ChangeBounds;
 import android.transition.Fade;
 import android.transition.TransitionManager;
 import android.transition.TransitionSet;
+import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
+import android.view.TouchDelegate;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.animation.ValueAnimator;
 import android.graphics.drawable.GradientDrawable;
 import android.view.ViewTreeObserver;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -1094,22 +1100,41 @@ public class HomeFragment extends Fragment {
         String currentMode = PrefsManager.getUsageMode(ctx);
         boolean isCalendarSelected = PrefsManager.USAGE_MODE_CALENDAR.equals(currentMode);
 
-        LinearLayout toggle = new LinearLayout(ctx);
-        toggle.setOrientation(LinearLayout.HORIZONTAL);
-        toggle.setBackgroundResource(R.drawable.bg_pill_toggle);
-        int pad = ThemePaletteManager.dpToPx(ctx, 3);
-        toggle.setPadding(pad, pad, pad, pad);
-        toggle.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ThemePaletteManager.dpToPx(ctx, 36)
-        ));
+        final int pad = ThemePaletteManager.dpToPx(ctx, 3);
+        int baseToggleH = ThemePaletteManager.dpToPx(ctx, 36);
+        int baseOptH = baseToggleH - pad * 2;
 
         TextView optCalendar = buildUsageModeOption(ctx, R.string.usage_mode_calendar, isCalendarSelected);
         TextView optRolling = buildUsageModeOption(ctx, R.string.usage_mode_rolling, !isCalendarSelected);
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        toggle.addView(optCalendar, lp);
+        int unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        optCalendar.measure(unspecified, unspecified);
+        optRolling.measure(unspecified, unspecified);
+        int desiredOptW = Math.max(optCalendar.getMeasuredWidth(), optRolling.getMeasuredWidth());
+        int desiredOptH = Math.max(baseOptH, Math.max(optCalendar.getMeasuredHeight(), optRolling.getMeasuredHeight()));
+        final int toggleH = desiredOptH + pad * 2;
+        final int desiredToggleW = desiredOptW * 2 + pad * 2;
+
+        LinearLayout toggle = new LinearLayout(ctx) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                int mode = View.MeasureSpec.getMode(widthMeasureSpec);
+                int avail = View.MeasureSpec.getSize(widthMeasureSpec);
+                int w = (mode == View.MeasureSpec.UNSPECIFIED)
+                        ? desiredToggleW
+                        : Math.min(desiredToggleW, avail);
+                super.onMeasure(
+                        View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(toggleH, View.MeasureSpec.EXACTLY)
+                );
+            }
+        };
+        toggle.setOrientation(LinearLayout.HORIZONTAL);
+        toggle.setBackgroundResource(R.drawable.bg_pill_toggle);
+        toggle.setPadding(pad, pad, pad, pad);
+
+        toggle.addView(optCalendar, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         toggle.addView(optRolling, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
@@ -1118,7 +1143,54 @@ public class HomeFragment extends Fragment {
         optCalendar.setOnClickListener(selectCalendar);
         optRolling.setOnClickListener(selectRolling);
 
-        InfoPopover.show(usageInfoBtn, R.string.info_usage_title, R.string.info_usage_body, toggle);
+        FrameLayout row = new FrameLayout(ctx);
+        row.addView(toggle, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                toggleH,
+                Gravity.CENTER_HORIZONTAL
+        ));
+
+        final int minTouchPx = ThemePaletteManager.dpToPx(ctx, 48);
+        final int touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+        row.post(() -> {
+            if (!row.isAttachedToWindow()) return;
+            ViewParent vp = row.getParent();
+            if (!(vp instanceof ViewGroup)) return;
+            ViewGroup parent = (ViewGroup) vp;
+            int cw = optCalendar.getWidth();
+            int ch = optCalendar.getHeight();
+            int rw = optRolling.getWidth();
+            int rh = optRolling.getHeight();
+            int pw = parent.getWidth();
+            int ph = parent.getHeight();
+            if (cw <= 0 || ch <= 0 || rw <= 0 || rh <= 0 || pw <= 0 || ph <= 0) return;
+
+            Rect calRect = new Rect(0, 0, cw, ch);
+            Rect rollRect = new Rect(0, 0, rw, rh);
+            parent.offsetDescendantRectToMyCoords(optCalendar, calRect);
+            parent.offsetDescendantRectToMyCoords(optRolling, rollRect);
+
+            int calOrigL = calRect.left;
+            int calOrigT = calRect.top;
+            int rollOrigL = rollRect.left;
+            int rollOrigT = rollRect.top;
+
+            int extraV = Math.max(0, (minTouchPx - Math.min(ch, rh) + 1) / 2);
+            calRect.left = Math.max(0, calRect.left - pad);
+            calRect.top = Math.max(0, calRect.top - extraV);
+            calRect.bottom = Math.min(ph, calRect.bottom + extraV);
+            rollRect.right = Math.min(pw, rollRect.right + pad);
+            rollRect.top = Math.max(0, rollRect.top - extraV);
+            rollRect.bottom = Math.min(ph, rollRect.bottom + extraV);
+
+            parent.setTouchDelegate(new UsageModeTouchDelegate(
+                    calRect, optCalendar, calOrigL, calOrigT,
+                    rollRect, optRolling, rollOrigL, rollOrigT,
+                    touchSlop
+            ));
+        });
+
+        InfoPopover.show(usageInfoBtn, R.string.info_usage_title, R.string.info_usage_body, row);
     }
 
     private TextView buildUsageModeOption(@NonNull Context ctx, int labelRes, boolean selected) {
@@ -1126,6 +1198,9 @@ public class HomeFragment extends Fragment {
         tv.setText(labelRes);
         tv.setGravity(Gravity.CENTER);
         tv.setMaxLines(1);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        int padH = ThemePaletteManager.dpToPx(ctx, 14);
+        tv.setPadding(padH, 0, padH, 0);
         tv.setTextSize(12f);
         tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
         int inactive = ThemePaletteManager.resolveColorForTheme(
@@ -1137,6 +1212,77 @@ public class HomeFragment extends Fragment {
         tv.setElevation(0f);
         tv.setTranslationZ(0f);
         return tv;
+    }
+
+    private static final class UsageModeTouchDelegate extends TouchDelegate {
+        private final Rect rectA;
+        private final View viewA;
+        private final int origAx;
+        private final int origAy;
+        private final Rect rectB;
+        private final View viewB;
+        private final int origBx;
+        private final int origBy;
+        private final int slop;
+        private View active;
+
+        UsageModeTouchDelegate(
+                @NonNull Rect rectA,
+                @NonNull View viewA,
+                int origAx,
+                int origAy,
+                @NonNull Rect rectB,
+                @NonNull View viewB,
+                int origBx,
+                int origBy,
+                int slop
+        ) {
+            super(rectA, viewA);
+            this.rectA = rectA;
+            this.viewA = viewA;
+            this.origAx = origAx;
+            this.origAy = origAy;
+            this.rectB = rectB;
+            this.viewB = viewB;
+            this.origBx = origBx;
+            this.origBy = origBy;
+            this.slop = slop;
+        }
+
+        @Override
+        public boolean onTouchEvent(@NonNull MotionEvent event) {
+            int action = event.getActionMasked();
+            int ix = (int) event.getX();
+            int iy = (int) event.getY();
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (rectA.contains(ix, iy)) {
+                    active = viewA;
+                } else if (rectB.contains(ix, iy)) {
+                    active = viewB;
+                } else {
+                    active = null;
+                    return false;
+                }
+            }
+            if (active == null) return false;
+            boolean isA = (active == viewA);
+            Rect targetRect = isA ? rectA : rectB;
+            int origL = isA ? origAx : origBx;
+            int origT = isA ? origAy : origBy;
+            boolean inside = targetRect.contains(ix, iy);
+            if (!inside && (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP)) {
+                event.setLocation(-slop * 2f, -slop * 2f);
+            } else {
+                float tx = Math.max(0f, Math.min(active.getWidth() - 1f, event.getX() - origL));
+                float ty = Math.max(0f, Math.min(active.getHeight() - 1f, event.getY() - origT));
+                event.setLocation(tx, ty);
+            }
+            boolean handled = active.dispatchTouchEvent(event);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                active = null;
+            }
+            return handled;
+        }
     }
 
     private void onUsageModeSelected(@NonNull String mode) {
