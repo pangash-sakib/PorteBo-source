@@ -524,8 +524,8 @@ public final class Motion {
         private static final float BEAM_BOTTOM_ALPHA_EYE_COMFORT = 0.38f;
         private static final float BEAM_MID_STOP_POS = 0.30f;
         private static final float BEAM_MID_STOP_ALPHA_FACTOR = 0.20f;
-        private static final float SOFT_PILL_ALPHA_WITH_BEAM_DARK = 0.16f;
-        private static final float SOFT_PILL_ALPHA_WITH_BEAM_LIGHT = 0.12f;
+        private static final float SOFT_PILL_ALPHA_WITH_BEAM_DARK = 0f;
+        private static final float SOFT_PILL_ALPHA_WITH_BEAM_LIGHT = 0f;
         private static final float SOFT_PILL_ALPHA_STRONG_DARK = 0.34f;
         private static final float SOFT_PILL_ALPHA_STRONG_LIGHT = 0.26f;
         private static final float PILL_STRONG_BORDER_DP = 1f;
