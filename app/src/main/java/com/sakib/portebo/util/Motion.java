@@ -164,7 +164,8 @@ public final class Motion {
         float g2 = dpToPxF(context, PILL_GLOW_STEP_2_DP);
         float g3 = dpToPxF(context, PILL_GLOW_STEP_3_DP);
         return new PillStretchDrawable(
-                c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3, fillBounds, false, 0f, 0f, 0f);
+                c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3,
+                fillBounds, false, 0f, 0f, 0f, 0f, 0f);
     }
 
     public static void applyAccentGlow(@NonNull View view, int accentColor) {
@@ -203,15 +204,21 @@ public final class Motion {
         float pillInsetPx = withUnderline ? dpToPxF(context, PILL_UNDERLINE_GAP_DP) : 0f;
         float containerCornerPx = withUnderline ? dpToPxF(context, containerCornerDp) : 0f;
         float containerPadHPx = withUnderline ? dpToPxF(context, containerPadHDp) : 0f;
+        boolean isEyeComfort = isDark && ThemePaletteManager.isEyeComfortEnabled(context);
+        float beamBottomAlpha = isEyeComfort
+                ? PillStretchDrawable.BEAM_BOTTOM_ALPHA_EYE_COMFORT
+                : (isDark ? PillStretchDrawable.BEAM_BOTTOM_ALPHA_DARK : PillStretchDrawable.BEAM_BOTTOM_ALPHA_LIGHT);
+        float lineThicknessPx = withUnderline ? dpToPxF(context, PillStretchDrawable.LINE_THICKNESS_DP) : underlinePx;
+        float minLineWidthPx = withUnderline ? dpToPxF(context, PillStretchDrawable.BEAM_MIN_LINE_WIDTH_DP) : 0f;
         Drawable bg = indicator.getBackground();
         if (bg instanceof PillStretchDrawable) {
             ((PillStretchDrawable) bg).updateStyle(
-                    c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3,
-                    withUnderline, pillInsetPx, containerCornerPx, containerPadHPx);
+                    c1, c2, gradient, orient, softAlpha, cornerPx, lineThicknessPx, g1, g2, g3,
+                    withUnderline, pillInsetPx, containerCornerPx, containerPadHPx, beamBottomAlpha, minLineWidthPx);
         } else {
             indicator.setBackground(new PillStretchDrawable(
-                    c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3,
-                    false, withUnderline, pillInsetPx, containerCornerPx, containerPadHPx));
+                    c1, c2, gradient, orient, softAlpha, cornerPx, lineThicknessPx, g1, g2, g3,
+                    false, withUnderline, pillInsetPx, containerCornerPx, containerPadHPx, beamBottomAlpha, minLineWidthPx));
         }
         indicator.setElevation(0f);
         indicator.setTranslationZ(0f);
@@ -494,10 +501,30 @@ public final class Motion {
     }
 
     public static final class PillStretchDrawable extends Drawable {
+        private static final float LINE_THICKNESS_DP = 3f;
+        private static final float BEAM_MIN_LINE_WIDTH_DP = 28f;
+        private static final float BEAM_BOTTOM_WIDTH_FACTOR = 0.40f;
+        private static final float BEAM_TOP_WIDTH_FACTOR = 1.0f;
+        private static final float BEAM_HEIGHT_FRACTION = 0.85f;
+        private static final float BEAM_BOTTOM_ALPHA_DARK = 0.40f;
+        private static final float BEAM_BOTTOM_ALPHA_LIGHT = 0.30f;
+        private static final float BEAM_BOTTOM_ALPHA_EYE_COMFORT = 0.38f;
+        private static final float BEAM_OUTER_ALPHA_FACTOR = 0.5f;
+        private static final float BEAM_OUTER_BOTTOM_SPREAD = 1.40f;
+        private static final float BEAM_OUTER_TOP_SPREAD = 1.25f;
+        private static final float BEAM_MID_STOP_POS = 0.30f;
+        private static final float BEAM_MID_STOP_ALPHA_FACTOR = 0.20f;
+        private static final float SOFT_PILL_ALPHA_WITH_BEAM = 0f;
+
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint beamInnerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint beamOuterPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF pillRect = new RectF();
         private final RectF tempRect = new RectF();
         private final Path pillPath = new Path();
+        private final Path beamInnerPath = new Path();
+        private final Path beamOuterPath = new Path();
         private int accentPrimary;
         private int accentSecondary;
         private boolean isGradient;
@@ -513,11 +540,24 @@ public final class Motion {
         private float pillInsetPx;
         private float containerCornerRadiusPx;
         private float containerPadHPx;
+        private float beamBottomAlpha;
+        private float minLineWidthPx;
         private int drawableAlpha = 255;
         private Shader accentShader;
         private float shaderLeft = Float.NaN;
         private float shaderRight = Float.NaN;
         private float shaderHeight = Float.NaN;
+        private Shader beamInnerShader;
+        private Shader beamOuterShader;
+        private Shader lineShader;
+        private float beamShaderW = Float.NaN;
+        private float beamShaderH = Float.NaN;
+        private float beamShaderLineTop = Float.NaN;
+        private int beamShaderColor;
+        private int beamShaderColor2;
+        private boolean beamShaderGradient;
+        private GradientDrawable.Orientation beamShaderOrient;
+        private float beamShaderAlpha = Float.NaN;
         float leftPx;
         float rightPx;
         boolean hasPosition;
@@ -537,7 +577,9 @@ public final class Motion {
                 boolean withUnderline,
                 float pillInsetPx,
                 float containerCornerRadiusPx,
-                float containerPadHPx
+                float containerPadHPx,
+                float beamBottomAlpha,
+                float minLineWidthPx
         ) {
             this.accentPrimary = accentPrimary;
             this.accentSecondary = accentSecondary;
@@ -554,7 +596,12 @@ public final class Motion {
             this.pillInsetPx = pillInsetPx;
             this.containerCornerRadiusPx = containerCornerRadiusPx;
             this.containerPadHPx = containerPadHPx;
+            this.beamBottomAlpha = beamBottomAlpha;
+            this.minLineWidthPx = minLineWidthPx;
             paint.setStyle(Paint.Style.FILL);
+            beamInnerPaint.setStyle(Paint.Style.FILL);
+            beamOuterPaint.setStyle(Paint.Style.FILL);
+            linePaint.setStyle(Paint.Style.FILL);
         }
 
         void updateStyle(
@@ -571,7 +618,9 @@ public final class Motion {
                 boolean withUnderline,
                 float pillInsetPx,
                 float containerCornerRadiusPx,
-                float containerPadHPx
+                float containerPadHPx,
+                float beamBottomAlpha,
+                float minLineWidthPx
         ) {
             this.accentPrimary = accentPrimary;
             this.accentSecondary = accentSecondary;
@@ -587,7 +636,12 @@ public final class Motion {
             this.pillInsetPx = pillInsetPx;
             this.containerCornerRadiusPx = containerCornerRadiusPx;
             this.containerPadHPx = containerPadHPx;
+            this.beamBottomAlpha = beamBottomAlpha;
+            this.minLineWidthPx = minLineWidthPx;
             this.accentShader = null;
+            this.beamInnerShader = null;
+            this.beamOuterShader = null;
+            this.lineShader = null;
             invalidateSelf();
         }
 
@@ -629,6 +683,77 @@ public final class Motion {
             shaderLeft = cl;
             shaderRight = cr;
             shaderHeight = h;
+        }
+
+        private void ensureBeamResources(int w, int h, float lineTop, float beamTop) {
+            if (beamInnerShader != null
+                    && beamOuterShader != null
+                    && (!isGradient || lineShader != null)
+                    && beamShaderW == w
+                    && beamShaderH == h
+                    && beamShaderLineTop == lineTop
+                    && beamShaderColor == accentPrimary
+                    && beamShaderColor2 == accentSecondary
+                    && beamShaderGradient == isGradient
+                    && beamShaderOrient == gradientOrientation
+                    && beamShaderAlpha == beamBottomAlpha) {
+                return;
+            }
+            int beamColor = isGradient
+                    ? ColorUtils.blendARGB(accentPrimary, accentSecondary, 0.5f)
+                    : accentPrimary;
+            int innerBot = ColorUtils.setAlphaComponent(beamColor, Math.round(beamBottomAlpha * 255f));
+            int innerMid = ColorUtils.setAlphaComponent(
+                    beamColor, Math.round(beamBottomAlpha * BEAM_MID_STOP_ALPHA_FACTOR * 255f));
+            int zero = ColorUtils.setAlphaComponent(beamColor, 0);
+            beamInnerShader = new LinearGradient(
+                    0f, lineTop, 0f, beamTop,
+                    new int[]{innerBot, innerMid, zero},
+                    new float[]{0f, BEAM_MID_STOP_POS, 1f},
+                    Shader.TileMode.CLAMP
+            );
+            float outerBase = beamBottomAlpha * BEAM_OUTER_ALPHA_FACTOR;
+            int outerBot = ColorUtils.setAlphaComponent(beamColor, Math.round(outerBase * 255f));
+            int outerMid = ColorUtils.setAlphaComponent(
+                    beamColor, Math.round(outerBase * BEAM_MID_STOP_ALPHA_FACTOR * 255f));
+            beamOuterShader = new LinearGradient(
+                    0f, lineTop, 0f, beamTop,
+                    new int[]{outerBot, outerMid, zero},
+                    new float[]{0f, BEAM_MID_STOP_POS, 1f},
+                    Shader.TileMode.CLAMP
+            );
+            if (isGradient) {
+                float x0 = 0f;
+                float y0 = 0f;
+                float x1 = w;
+                float y1 = h;
+                if (gradientOrientation == GradientDrawable.Orientation.LEFT_RIGHT) {
+                    x0 = 0f;
+                    y0 = 0f;
+                    x1 = w;
+                    y1 = 0f;
+                } else if (gradientOrientation == GradientDrawable.Orientation.TOP_BOTTOM) {
+                    x0 = 0f;
+                    y0 = 0f;
+                    x1 = 0f;
+                    y1 = h;
+                }
+                lineShader = new LinearGradient(
+                        x0, y0, x1, y1,
+                        accentPrimary, accentSecondary,
+                        Shader.TileMode.CLAMP
+                );
+            } else {
+                lineShader = null;
+            }
+            beamShaderW = w;
+            beamShaderH = h;
+            beamShaderLineTop = lineTop;
+            beamShaderColor = accentPrimary;
+            beamShaderColor2 = accentSecondary;
+            beamShaderGradient = isGradient;
+            beamShaderOrient = gradientOrientation;
+            beamShaderAlpha = beamBottomAlpha;
         }
 
         private void drawGlowLayer(
@@ -686,30 +811,69 @@ public final class Motion {
                 paint.setShader(null);
             }
 
-            // Soft pill fill
-            int fillAlpha = scaleAlpha(softFillAlpha);
-            if (isGradient) {
-                paint.setAlpha(fillAlpha);
-            } else {
-                paint.setColor(ColorUtils.setAlphaComponent(accentPrimary, fillAlpha));
+            // Soft pill fill (kept full for pill-only indicators; controlled by SOFT_PILL_ALPHA_WITH_BEAM for beam indicators)
+            int effectiveSoftAlpha = withUnderline
+                    ? Math.round(SOFT_PILL_ALPHA_WITH_BEAM * 255f)
+                    : softFillAlpha;
+            if (effectiveSoftAlpha > 0) {
+                int fillAlpha = scaleAlpha(effectiveSoftAlpha);
+                if (isGradient) {
+                    paint.setAlpha(fillAlpha);
+                } else {
+                    paint.setColor(ColorUtils.setAlphaComponent(accentPrimary, fillAlpha));
+                }
+                canvas.drawRoundRect(pillRect, r, r, paint);
             }
-            canvas.drawRoundRect(pillRect, r, r, paint);
 
             if (!withUnderline) return;
 
-            // 3dp rounded underline centered in the outer bottom gap
-            float gap = h - pillBottom;
-            if (gap <= 0f) return;
-            float uh = Math.min(underlineHeightPx, gap);
-            float inset = Math.min(cornerRadiusPx, Math.max(0f, (cr - cl - uh) * 0.5f));
-            float uLeft = cl + inset;
-            float uRight = cr - inset;
-            float uTop = pillBottom + (gap - uh) * 0.5f;
-            float uBottom = uTop + uh;
-            float ur = uh * 0.5f;
-            if (uRight <= uLeft) return;
+            float itemWidth = cr - cl;
+            float rawCenter = (cl + cr) * 0.5f;
+            float lineThickness = Math.min(underlineHeightPx, h);
+            float lineTop = h - lineThickness;
+            float lineRadius = lineThickness * 0.5f;
+            float beamBottom = lineTop + lineRadius;
+            float lineWidth = Math.min(w, Math.max(minLineWidthPx, itemWidth * BEAM_BOTTOM_WIDTH_FACTOR));
+            float halfLine = lineWidth * 0.5f;
 
-            // 3-layer glow and underline clipped to the container rounded shape and bottom gap
+            // Clamp line center so its ends stay at least containerCornerRadiusPx from the container edges
+            float minLineLeft = Math.max(0f, containerCornerRadiusPx - containerPadHPx);
+            float maxLineRight = Math.min(w, (w + containerPadHPx) - containerCornerRadiusPx);
+            float clampedCenter;
+            if (maxLineRight - minLineLeft < lineWidth) {
+                clampedCenter = (minLineLeft + maxLineRight) * 0.5f;
+            } else {
+                float minCenter = minLineLeft + halfLine;
+                float maxCenter = maxLineRight - halfLine;
+                clampedCenter = Math.max(minCenter, Math.min(maxCenter, rawCenter));
+            }
+            float lineLeft = clampedCenter - halfLine;
+            float lineRight = clampedCenter + halfLine;
+
+            float beamHeight = h * BEAM_HEIGHT_FRACTION;
+            float beamTop = Math.max(0f, lineTop - beamHeight);
+            float topHalf = Math.max(halfLine, itemWidth * BEAM_TOP_WIDTH_FACTOR * 0.5f);
+            float outerBottomHalf = halfLine * BEAM_OUTER_BOTTOM_SPREAD;
+            float outerTopHalf = topHalf * BEAM_OUTER_TOP_SPREAD;
+
+            ensureBeamResources(w, h, lineTop, beamTop);
+
+            // Outer softer trapezoid (no hard edge)
+            beamOuterPath.rewind();
+            beamOuterPath.moveTo(clampedCenter - outerBottomHalf, beamBottom);
+            beamOuterPath.lineTo(clampedCenter + outerBottomHalf, beamBottom);
+            beamOuterPath.lineTo(clampedCenter + outerTopHalf, beamTop);
+            beamOuterPath.lineTo(clampedCenter - outerTopHalf, beamTop);
+            beamOuterPath.close();
+
+            // Inner brighter trapezoid
+            beamInnerPath.rewind();
+            beamInnerPath.moveTo(lineLeft, beamBottom);
+            beamInnerPath.lineTo(lineRight, beamBottom);
+            beamInnerPath.lineTo(clampedCenter + topHalf, beamTop);
+            beamInnerPath.lineTo(clampedCenter - topHalf, beamTop);
+            beamInnerPath.close();
+
             int save = canvas.save();
             if (containerCornerRadiusPx > 0f) {
                 pillPath.rewind();
@@ -718,20 +882,26 @@ public final class Motion {
                 pillPath.addRoundRect(tempRect, crOuter, crOuter, Path.Direction.CW);
                 canvas.clipPath(pillPath);
             }
-            canvas.clipRect(0f, pillBottom, w, h);
-            drawGlowLayer(canvas, uLeft, uTop, uRight, uBottom, ur, glowStep3Px, PILL_GLOW_ALPHA_OUTER);
-            drawGlowLayer(canvas, uLeft, uTop, uRight, uBottom, ur, glowStep2Px, PILL_GLOW_ALPHA_MID);
-            drawGlowLayer(canvas, uLeft, uTop, uRight, uBottom, ur, glowStep1Px, PILL_GLOW_ALPHA_INNER);
+            canvas.clipRect(0f, 0f, w, h);
 
-            // Full-strength accent underline drawn last
-            int lineAlpha = scaleAlpha(255);
+            int drawAlpha = scaleAlpha(255);
+            beamOuterPaint.setShader(beamOuterShader);
+            beamOuterPaint.setAlpha(drawAlpha);
+            canvas.drawPath(beamOuterPath, beamOuterPaint);
+
+            beamInnerPaint.setShader(beamInnerShader);
+            beamInnerPaint.setAlpha(drawAlpha);
+            canvas.drawPath(beamInnerPath, beamInnerPaint);
+
             if (isGradient) {
-                paint.setAlpha(lineAlpha);
+                linePaint.setShader(lineShader);
+                linePaint.setAlpha(drawAlpha);
             } else {
-                paint.setColor(ColorUtils.setAlphaComponent(accentPrimary, lineAlpha));
+                linePaint.setShader(null);
+                linePaint.setColor(ColorUtils.setAlphaComponent(accentPrimary, drawAlpha));
             }
-            tempRect.set(uLeft, uTop, uRight, uBottom);
-            canvas.drawRoundRect(tempRect, ur, ur, paint);
+            tempRect.set(lineLeft, lineTop, lineRight, h);
+            canvas.drawRoundRect(tempRect, lineRadius, lineRadius, linePaint);
             canvas.restoreToCount(save);
         }
 
