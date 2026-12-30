@@ -1,0 +1,794 @@
+package com.sakib.portebo.ui;
+
+import androidx.annotation.ColorInt;
+import androidx.annotation.NonNull;
+import androidx.core.graphics.ColorUtils;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Fix 52 stage 1: Pure Java role resolver for LIGHT and DARK modes.
+ * Eye Comfort is intentionally not resolved here (it keeps its own layout
+ * colors and will soften only the palette accent in a later stage).
+ */
+public final class PaletteRoleResolver {
+
+    public static final float DARK_CARD_MAX_L = 0.22f;
+    private static final float DARK_SURFACE_MAX_L = 0.30f;
+    private static final float DARK_DERIVED_APP_MAX_L = 0.08f;
+    private static final float DARK_DERIVED_MAX_S = 0.55f;
+
+    public enum Mode {
+        LIGHT,
+        DARK
+    }
+
+    public enum Origin {
+        PALETTE("palette"),
+        ADJUSTED("adjusted"),
+        DERIVED("derived");
+
+        public final String label;
+
+        Origin(String label) {
+            this.label = label;
+        }
+    }
+
+    @ColorInt
+    private static final int WHITE = 0xFFFFFFFF;
+    @ColorInt
+    private static final int NEAR_BLACK = 0xFF111111;
+    @ColorInt
+    private static final int PURE_BLACK = 0xFF000000;
+
+    public static final float LOW_CHROMA_THRESHOLD = 0.20f;
+    private static final float MIN_DARK_SURFACE_STEP = 0.03f;
+
+    private PaletteRoleResolver() {}
+
+    public static final class ResolvedPalette {
+        @NonNull public final Palette palette;
+        @NonNull public final Mode mode;
+        @NonNull public final String surfaceRule;
+
+        @ColorInt public final int bgApp;
+        @ColorInt public final int bgCard;
+        @ColorInt public final int bgCardSubtle;
+        @ColorInt public final int bgCardElevated;
+        @ColorInt public final int border;
+        @ColorInt public final int divider;
+        @ColorInt public final int bgInput;
+        @ColorInt public final int bgNav;
+        @ColorInt public final int pillIndicator;
+        @ColorInt public final int pillToggle;
+        @ColorInt public final int textPrimary;
+        @ColorInt public final int textSecondary;
+        @ColorInt public final int textMuted;
+        @ColorInt public final int accent;
+        @ColorInt public final int accentOnFill;
+        @ColorInt public final int accentText;
+        @ColorInt public final int accentContainer;
+
+        @NonNull public final Map<String, Integer> colors;
+        @NonNull public final Map<String, Origin> origins;
+        @NonNull public final List<String> failures;
+        public final float accentSaturation;
+        public final boolean lowChroma;
+
+        ResolvedPalette(
+                @NonNull Palette palette,
+                @NonNull Mode mode,
+                @NonNull String surfaceRule,
+                @ColorInt int bgApp,
+                @ColorInt int bgCard,
+                @ColorInt int bgCardSubtle,
+                @ColorInt int bgCardElevated,
+                @ColorInt int border,
+                @ColorInt int divider,
+                @ColorInt int bgInput,
+                @ColorInt int bgNav,
+                @ColorInt int pillIndicator,
+                @ColorInt int pillToggle,
+                @ColorInt int textPrimary,
+                @ColorInt int textSecondary,
+                @ColorInt int textMuted,
+                @ColorInt int accent,
+                @ColorInt int accentOnFill,
+                @ColorInt int accentText,
+                @ColorInt int accentContainer,
+                @NonNull Map<String, Origin> origins,
+                @NonNull List<String> failures,
+                float accentSaturation
+        ) {
+            this.palette = palette;
+            this.mode = mode;
+            this.surfaceRule = surfaceRule;
+            this.bgApp = bgApp;
+            this.bgCard = bgCard;
+            this.bgCardSubtle = bgCardSubtle;
+            this.bgCardElevated = bgCardElevated;
+            this.border = border;
+            this.divider = divider;
+            this.bgInput = bgInput;
+            this.bgNav = bgNav;
+            this.pillIndicator = pillIndicator;
+            this.pillToggle = pillToggle;
+            this.textPrimary = textPrimary;
+            this.textSecondary = textSecondary;
+            this.textMuted = textMuted;
+            this.accent = accent;
+            this.accentOnFill = accentOnFill;
+            this.accentText = accentText;
+            this.accentContainer = accentContainer;
+
+            LinkedHashMap<String, Integer> colorMap = new LinkedHashMap<>();
+            colorMap.put("bgApp", bgApp);
+            colorMap.put("bgCard", bgCard);
+            colorMap.put("bgCardSubtle", bgCardSubtle);
+            colorMap.put("bgCardElevated", bgCardElevated);
+            colorMap.put("border", border);
+            colorMap.put("divider", divider);
+            colorMap.put("bgInput", bgInput);
+            colorMap.put("bgNav", bgNav);
+            colorMap.put("pillIndicator", pillIndicator);
+            colorMap.put("pillToggle", pillToggle);
+            colorMap.put("textPrimary", textPrimary);
+            colorMap.put("textSecondary", textSecondary);
+            colorMap.put("textMuted", textMuted);
+            colorMap.put("accent", accent);
+            colorMap.put("accentOnFill", accentOnFill);
+            colorMap.put("accentText", accentText);
+            colorMap.put("accentContainer", accentContainer);
+            this.colors = Collections.unmodifiableMap(colorMap);
+
+            this.origins = Collections.unmodifiableMap(new LinkedHashMap<>(origins));
+            this.failures = Collections.unmodifiableList(new ArrayList<>(failures));
+            this.accentSaturation = accentSaturation;
+            this.lowChroma = accentSaturation < LOW_CHROMA_THRESHOLD;
+        }
+    }
+
+    private static final class AdjustResult {
+        @ColorInt final int color;
+        final boolean adjusted;
+        final boolean passed;
+
+        AdjustResult(@ColorInt int color, boolean adjusted, boolean passed) {
+            this.color = color;
+            this.adjusted = adjusted;
+            this.passed = passed;
+        }
+    }
+
+    @NonNull
+    public static ResolvedPalette resolve(@NonNull Palette palette, @NonNull Mode mode) {
+        if (palette.kind == Palette.Kind.RAMP) {
+            return resolveRamp(palette, mode);
+        }
+        return resolveRole(palette, mode);
+    }
+
+    public static double contrast(@ColorInt int foreground, @ColorInt int background) {
+        return ColorUtils.calculateContrast(foreground | 0xFF000000, background | 0xFF000000);
+    }
+
+    @NonNull
+    public static String toHex(@ColorInt int color) {
+        return String.format(Locale.US, "#%06X", (color & 0x00FFFFFF));
+    }
+
+    public static float surfaceLightness(@ColorInt int color) {
+        return lightness(color);
+    }
+
+    private static float hue(@ColorInt int color) {
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color | 0xFF000000, hsl);
+        return hsl[0];
+    }
+
+    private static float sat(@ColorInt int color) {
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color | 0xFF000000, hsl);
+        return hsl[1];
+    }
+
+    private static float lightness(@ColorInt int color) {
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color | 0xFF000000, hsl);
+        return hsl[2];
+    }
+
+    @ColorInt
+    private static int hslColor(float h, float s, float l) {
+        float[] hsl = new float[]{
+                ((h % 360f) + 360f) % 360f,
+                clamp01(s),
+                clamp01(l)
+        };
+        return ColorUtils.HSLToColor(hsl) | 0xFF000000;
+    }
+
+    @ColorInt
+    private static int withLightness(@ColorInt int color, float targetL) {
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color | 0xFF000000, hsl);
+        hsl[2] = clamp01(targetL);
+        return ColorUtils.HSLToColor(hsl) | 0xFF000000;
+    }
+
+    private static float clamp01(float v) {
+        return Math.max(0f, Math.min(1f, v));
+    }
+
+    private static boolean passesAll(@ColorInt int candidate, int[] bgs, double[] minRatios) {
+        for (int i = 0; i < bgs.length; i++) {
+            if (contrast(candidate, bgs[i]) < minRatios[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static AdjustResult adjustForContrast(
+            @ColorInt int base,
+            int[] bgs,
+            double[] minRatios,
+            boolean preferLighter
+    ) {
+        if (passesAll(base, bgs, minRatios)) {
+            return new AdjustResult(base, false, true);
+        }
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(base | 0xFF000000, hsl);
+        float startL = hsl[2];
+
+        for (int pass = 0; pass < 2; pass++) {
+            boolean goLighter = (pass == 0) == preferLighter;
+            float step = goLighter ? 0.01f : -0.01f;
+            float l = startL;
+            for (int iter = 0; iter < 110; iter++) {
+                l = clamp01(l + step);
+                int candidate = hslColor(hsl[0], hsl[1], l);
+                if (passesAll(candidate, bgs, minRatios)) {
+                    return new AdjustResult(candidate, true, true);
+                }
+                if (l == 0f || l == 1f) break;
+            }
+        }
+
+        int whiteEdge = hslColor(hsl[0], hsl[1], 1f);
+        int blackEdge = hslColor(hsl[0], hsl[1], 0f);
+        double scoreWhite = minRatioScore(whiteEdge, bgs, minRatios);
+        double scoreBlack = minRatioScore(blackEdge, bgs, minRatios);
+        int best = scoreWhite >= scoreBlack ? whiteEdge : blackEdge;
+        return new AdjustResult(best, true, passesAll(best, bgs, minRatios));
+    }
+
+    private static double minRatioScore(@ColorInt int candidate, int[] bgs, double[] minRatios) {
+        double minScore = Double.MAX_VALUE;
+        for (int i = 0; i < bgs.length; i++) {
+            double score = contrast(candidate, bgs[i]) / minRatios[i];
+            if (score < minScore) minScore = score;
+        }
+        return minScore;
+    }
+
+    private static AdjustResult pickAccentOnFill(@ColorInt int accent) {
+        double cw = contrast(WHITE, accent);
+        double cb = contrast(NEAR_BLACK, accent);
+        if (cw >= 4.5 && cb >= 4.5) {
+            return new AdjustResult(cw >= cb ? WHITE : NEAR_BLACK, false, true);
+        }
+        if (cw >= 4.5) {
+            return new AdjustResult(WHITE, false, true);
+        }
+        if (cb >= 4.5) {
+            return new AdjustResult(NEAR_BLACK, false, true);
+        }
+        if (contrast(PURE_BLACK, accent) >= 4.5) {
+            return new AdjustResult(PURE_BLACK, true, true);
+        }
+        return new AdjustResult(cw >= cb ? WHITE : NEAR_BLACK, true, false);
+    }
+
+    @ColorInt
+    private static int selectRoleAccent(@NonNull Palette palette) {
+        Integer explicit = palette.getNamedColor("accent");
+        if (explicit != null) return explicit;
+        Integer secondary = palette.getNamedColor("secondary");
+        if (secondary != null) return secondary;
+
+        Integer best = null;
+        float bestSat = -1f;
+        for (Map.Entry<String, Integer> entry : palette.getNamedColors().entrySet()) {
+            String key = entry.getKey();
+            if ("background".equals(key) || "text".equals(key) || "neutral".equals(key)) {
+                continue;
+            }
+            int c = entry.getValue();
+            float l = lightness(c);
+            if (l >= 0.20f && l <= 0.80f) {
+                float s = sat(c);
+                if (s > bestSat) {
+                    bestSat = s;
+                    best = c;
+                }
+            }
+        }
+        if (best != null) return best;
+        Integer primary = palette.getNamedColor("primary");
+        return primary != null ? primary : palette.getStop(0);
+    }
+
+    @NonNull
+    private static ResolvedPalette resolveRamp(@NonNull Palette palette, @NonNull Mode mode) {
+        int s0 = palette.getStop(0);
+        int s1 = palette.getStop(1);
+        int s2 = palette.getStop(2);
+        int s3 = palette.getStop(3);
+        int s4 = palette.getStop(4);
+        int s5 = palette.getStop(5);
+
+        LinkedHashMap<String, Origin> origins = new LinkedHashMap<>();
+        List<String> failures = new ArrayList<>();
+
+        String surfaceRule;
+        int bgApp, bgCard, bgCardSubtle, bgCardElevated, border, divider;
+        int bgInput, bgNav, pillIndicator, pillToggle;
+        int textPrimary, textSecondary, textMuted, accent, accentText;
+
+        if (mode == Mode.DARK) {
+            boolean useStops = false;
+            int candApp = s0;
+            int candCard = s1;
+            int candSubtle = s1;
+            int candElevated = s2;
+            Origin candCardOrigin = Origin.PALETTE;
+            Origin candSubtleOrigin = Origin.PALETTE;
+            Origin candElevatedOrigin = Origin.PALETTE;
+
+            if (lightness(s1) <= DARK_CARD_MAX_L && lightness(s2) <= DARK_SURFACE_MAX_L) {
+                float lApp = lightness(candApp);
+                if (lightness(candCard) < lApp + MIN_DARK_SURFACE_STEP) {
+                    candCard = withLightness(candCard, lApp + 0.035f);
+                    candCardOrigin = Origin.ADJUSTED;
+                }
+                float lCard = lightness(candCard);
+
+                candSubtle = ColorUtils.blendARGB(candCard, s2, 0.38f);
+                if (lightness(candSubtle) < lCard + MIN_DARK_SURFACE_STEP) {
+                    candSubtle = withLightness(candSubtle, lCard + 0.035f);
+                    candSubtleOrigin = Origin.ADJUSTED;
+                }
+                float lSubtle = lightness(candSubtle);
+
+                candElevated = ColorUtils.blendARGB(candCard, s2, 0.78f);
+                if (lightness(candElevated) < lSubtle + MIN_DARK_SURFACE_STEP) {
+                    candElevated = withLightness(candElevated, lSubtle + 0.035f);
+                    candElevatedOrigin = Origin.ADJUSTED;
+                }
+
+                if (lightness(candCard) <= DARK_CARD_MAX_L
+                        && lightness(candSubtle) <= DARK_SURFACE_MAX_L
+                        && lightness(candElevated) <= DARK_SURFACE_MAX_L) {
+                    useStops = true;
+                }
+            }
+
+            if (useStops) {
+                surfaceRule = "stops";
+                bgApp = candApp;
+                bgCard = candCard;
+                bgCardSubtle = candSubtle;
+                bgCardElevated = candElevated;
+
+                origins.put("bgApp", Origin.PALETTE);
+                origins.put("bgCard", candCardOrigin);
+                origins.put("bgCardSubtle", candSubtleOrigin);
+                origins.put("bgCardElevated", candElevatedOrigin);
+
+                border = s2;
+                origins.put("border", Origin.PALETTE);
+                AdjustResult borderRes = adjustForContrast(border, new int[]{bgCard}, new double[]{1.3}, true);
+                border = borderRes.color;
+                if (borderRes.adjusted) origins.put("border", Origin.ADJUSTED);
+                if (!borderRes.passed) failures.add("border");
+
+                // Matches today's dark theme where divider_subtle == bg_card_elevated
+                divider = bgCardElevated;
+                origins.put("divider", origins.get("bgCardElevated"));
+
+                bgInput = ColorUtils.blendARGB(bgCard, bgCardSubtle, 0.50f);
+                origins.put("bgInput", Origin.PALETTE);
+
+                bgNav = bgCardSubtle;
+                origins.put("bgNav", origins.get("bgCardSubtle"));
+
+                pillIndicator = bgCardElevated;
+                origins.put("pillIndicator", origins.get("bgCardElevated"));
+
+                pillToggle = ColorUtils.blendARGB(bgApp, bgCard, 0.65f);
+                origins.put("pillToggle", Origin.PALETTE);
+            } else {
+                surfaceRule = "derived from stop0";
+                float h = hue(s0);
+                float s = Math.min(sat(s0), DARK_DERIVED_MAX_S);
+                float lApp = Math.min(lightness(s0), DARK_DERIVED_APP_MAX_L);
+
+                bgApp = hslColor(h, s, lApp);
+                bgCard = hslColor(h, s, lApp + 0.045f);
+                bgCardSubtle = hslColor(h, s, lApp + 0.085f);
+                bgCardElevated = hslColor(h, s, lApp + 0.12f);
+
+                int borderBase = hslColor(h, s, lApp + 0.16f);
+                AdjustResult borderRes = adjustForContrast(borderBase, new int[]{bgCard}, new double[]{1.3}, true);
+                border = borderRes.color;
+                if (!borderRes.passed) failures.add("border");
+
+                // Matches today's dark theme where divider_subtle == bg_card_elevated
+                divider = bgCardElevated;
+                bgInput = ColorUtils.blendARGB(bgCard, bgCardSubtle, 0.50f);
+                bgNav = bgCardSubtle;
+                pillIndicator = bgCardElevated;
+                pillToggle = ColorUtils.blendARGB(bgApp, bgCard, 0.65f);
+
+                origins.put("bgApp", Origin.DERIVED);
+                origins.put("bgCard", Origin.DERIVED);
+                origins.put("bgCardSubtle", Origin.DERIVED);
+                origins.put("bgCardElevated", Origin.DERIVED);
+                origins.put("border", Origin.DERIVED);
+                origins.put("divider", Origin.DERIVED);
+                origins.put("bgInput", Origin.DERIVED);
+                origins.put("bgNav", Origin.DERIVED);
+                origins.put("pillIndicator", Origin.DERIVED);
+                origins.put("pillToggle", Origin.DERIVED);
+            }
+
+            AdjustResult tpRes = adjustForContrast(s5, new int[]{bgApp, bgCard}, new double[]{7.0, 7.0}, true);
+            textPrimary = tpRes.color;
+            origins.put("textPrimary", tpRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            if (!tpRes.passed) failures.add("textPrimary");
+
+            int tsBase = ColorUtils.blendARGB(s4, s5, 0.35f);
+            AdjustResult tsRes = adjustForContrast(tsBase, new int[]{bgCard}, new double[]{4.5}, true);
+            textSecondary = tsRes.color;
+            origins.put("textSecondary", tsRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            if (!tsRes.passed) failures.add("textSecondary");
+
+            int tmBase = ColorUtils.blendARGB(s3, s4, 0.45f);
+            AdjustResult tmRes = adjustForContrast(tmBase, new int[]{bgCard}, new double[]{3.5}, true);
+            textMuted = tmRes.color;
+            origins.put("textMuted", tmRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            if (!tmRes.passed) failures.add("textMuted");
+
+            accent = s3;
+            origins.put("accent", Origin.PALETTE);
+
+            AdjustResult atRes = adjustForContrast(accent, new int[]{bgCard, bgApp}, new double[]{4.5, 3.0}, true);
+            accentText = atRes.color;
+            origins.put("accentText", atRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            if (!atRes.passed) failures.add("accentText");
+        } else {
+            surfaceRule = "stops";
+            bgCard = ColorUtils.blendARGB(s5, WHITE, 0.60f);
+            origins.put("bgCard", Origin.PALETTE);
+
+            bgApp = s5;
+            origins.put("bgApp", Origin.PALETTE);
+            if (lightness(bgCard) <= lightness(bgApp)) {
+                bgCard = withLightness(bgCard, Math.min(0.99f, lightness(bgApp) + 0.03f));
+                origins.put("bgCard", Origin.ADJUSTED);
+            }
+
+            bgCardSubtle = ColorUtils.blendARGB(bgCard, bgApp, 0.38f);
+            origins.put("bgCardSubtle", Origin.PALETTE);
+
+            bgCardElevated = ColorUtils.blendARGB(bgCard, bgApp, 0.85f);
+            origins.put("bgCardElevated", Origin.PALETTE);
+            if (lightness(bgCardElevated) >= lightness(bgCard)) {
+                bgCardElevated = withLightness(bgCardElevated, Math.max(0f, lightness(bgCard) - 0.03f));
+                origins.put("bgCardElevated", Origin.ADJUSTED);
+            }
+
+            int borderBase = ColorUtils.blendARGB(s4, bgApp, 0.40f);
+            origins.put("border", Origin.PALETTE);
+            AdjustResult borderRes = adjustForContrast(borderBase, new int[]{bgCard}, new double[]{1.3}, false);
+            border = borderRes.color;
+            if (borderRes.adjusted) origins.put("border", Origin.ADJUSTED);
+            if (!borderRes.passed) failures.add("border");
+
+            divider = ColorUtils.blendARGB(bgCard, border, 0.55f);
+            origins.put("divider", Origin.PALETTE);
+
+            bgInput = ColorUtils.blendARGB(bgCard, bgApp, 0.65f);
+            origins.put("bgInput", Origin.PALETTE);
+
+            bgNav = bgCard;
+            origins.put("bgNav", origins.get("bgCard"));
+
+            // Matches today's light theme where pill_indicator_bg == pill_toggle_bg
+            pillIndicator = ColorUtils.blendARGB(bgCard, bgApp, 0.78f);
+            origins.put("pillIndicator", Origin.PALETTE);
+            pillToggle = pillIndicator;
+            origins.put("pillToggle", origins.get("pillIndicator"));
+
+            AdjustResult tpRes = adjustForContrast(s0, new int[]{bgApp, bgCard}, new double[]{7.0, 7.0}, false);
+            textPrimary = tpRes.color;
+            origins.put("textPrimary", tpRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            if (!tpRes.passed) failures.add("textPrimary");
+
+            AdjustResult tsRes = adjustForContrast(s1, new int[]{bgCard}, new double[]{4.5}, false);
+            textSecondary = tsRes.color;
+            origins.put("textSecondary", tsRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            if (!tsRes.passed) failures.add("textSecondary");
+
+            int tmBase = ColorUtils.blendARGB(s1, s2, 0.55f);
+            AdjustResult tmRes = adjustForContrast(tmBase, new int[]{bgCard}, new double[]{3.5}, false);
+            textMuted = tmRes.color;
+            origins.put("textMuted", tmRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            if (!tmRes.passed) failures.add("textMuted");
+
+            accent = s3;
+            origins.put("accent", Origin.PALETTE);
+
+            AdjustResult atRes = adjustForContrast(accent, new int[]{bgCard, bgApp}, new double[]{4.5, 3.0}, false);
+            accentText = atRes.color;
+            origins.put("accentText", atRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            if (!atRes.passed) failures.add("accentText");
+        }
+
+        AdjustResult onFillRes = pickAccentOnFill(accent);
+        int accentOnFill = onFillRes.color;
+        origins.put("accentOnFill", Origin.DERIVED);
+        if (!onFillRes.passed) failures.add("accentOnFill");
+
+        int accentContainer = ColorUtils.blendARGB(bgCard, accent, 0.18f);
+        origins.put("accentContainer", Origin.DERIVED);
+
+        checkSurfaceOrder(mode, bgApp, bgCard, bgCardSubtle, bgCardElevated, failures);
+
+        return new ResolvedPalette(
+                palette, mode, surfaceRule,
+                bgApp, bgCard, bgCardSubtle, bgCardElevated,
+                border, divider, bgInput, bgNav,
+                pillIndicator, pillToggle,
+                textPrimary, textSecondary, textMuted,
+                accent, accentOnFill, accentText, accentContainer,
+                origins, failures, sat(accent)
+        );
+    }
+
+    @NonNull
+    private static ResolvedPalette resolveRole(@NonNull Palette palette, @NonNull Mode mode) {
+        LinkedHashMap<String, Origin> origins = new LinkedHashMap<>();
+        List<String> failures = new ArrayList<>();
+
+        int accentSrc = selectRoleAccent(palette);
+        String surfaceRule;
+        int bgApp, bgCard, bgCardSubtle, bgCardElevated, border, divider;
+        int bgInput, bgNav, pillIndicator, pillToggle;
+        int textPrimary, textSecondary, textMuted, accent, accentText;
+
+        if (mode == Mode.DARK) {
+            surfaceRule = "derived from primary/darkest";
+            Integer darkestObj = palette.getNamedColor("primary");
+            int darkest;
+            if (darkestObj != null) {
+                darkest = darkestObj;
+            } else {
+                darkest = palette.getStop(0);
+                double bestLum = ColorUtils.calculateLuminance(darkest);
+                for (Integer c : palette.getNamedColors().values()) {
+                    double lum = ColorUtils.calculateLuminance(c);
+                    if (lum < bestLum) {
+                        bestLum = lum;
+                        darkest = c;
+                    }
+                }
+            }
+
+            float h = hue(darkest);
+            float s = Math.min(0.32f, sat(darkest));
+
+            bgApp = hslColor(h, s, 0.09f);
+            origins.put("bgApp", Origin.DERIVED);
+
+            bgCard = hslColor(h, s, 0.13f);
+            origins.put("bgCard", Origin.DERIVED);
+
+            bgCardSubtle = hslColor(h, s, 0.17f);
+            origins.put("bgCardSubtle", Origin.DERIVED);
+
+            bgCardElevated = hslColor(h, s, 0.21f);
+            origins.put("bgCardElevated", Origin.DERIVED);
+
+            int borderBase = hslColor(h, s, 0.26f);
+            AdjustResult borderRes = adjustForContrast(borderBase, new int[]{bgCard}, new double[]{1.3}, true);
+            border = borderRes.color;
+            origins.put("border", Origin.DERIVED);
+            if (!borderRes.passed) failures.add("border");
+
+            // Matches today's dark theme where divider_subtle == bg_card_elevated
+            divider = bgCardElevated;
+            origins.put("divider", Origin.DERIVED);
+
+            bgInput = hslColor(h, s, 0.15f);
+            origins.put("bgInput", Origin.DERIVED);
+
+            bgNav = bgCardSubtle;
+            origins.put("bgNav", Origin.DERIVED);
+
+            pillIndicator = bgCardElevated;
+            origins.put("pillIndicator", Origin.DERIVED);
+
+            pillToggle = hslColor(h, s, 0.11f);
+            origins.put("pillToggle", Origin.DERIVED);
+
+            int tpBase = hslColor(h, Math.min(0.14f, s), 0.96f);
+            AdjustResult tpRes = adjustForContrast(tpBase, new int[]{bgApp, bgCard}, new double[]{7.0, 7.0}, true);
+            textPrimary = tpRes.color;
+            origins.put("textPrimary", Origin.DERIVED);
+            if (!tpRes.passed) failures.add("textPrimary");
+
+            int tsBase = hslColor(h, Math.min(0.16f, s), 0.72f);
+            AdjustResult tsRes = adjustForContrast(tsBase, new int[]{bgCard}, new double[]{4.5}, true);
+            textSecondary = tsRes.color;
+            origins.put("textSecondary", Origin.DERIVED);
+            if (!tsRes.passed) failures.add("textSecondary");
+
+            int tmBase = hslColor(h, Math.min(0.14f, s), 0.56f);
+            AdjustResult tmRes = adjustForContrast(tmBase, new int[]{bgCard}, new double[]{3.5}, true);
+            textMuted = tmRes.color;
+            origins.put("textMuted", Origin.DERIVED);
+            if (!tmRes.passed) failures.add("textMuted");
+
+            accent = accentSrc;
+            origins.put("accent", Origin.PALETTE);
+
+            AdjustResult atRes = adjustForContrast(accent, new int[]{bgCard, bgApp}, new double[]{4.5, 3.0}, true);
+            accentText = atRes.color;
+            origins.put("accentText", atRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            if (!atRes.passed) failures.add("accentText");
+        } else {
+            surfaceRule = "role background";
+            Integer bgObj = palette.getNamedColor("background");
+            bgApp = bgObj != null ? bgObj : WHITE;
+            origins.put("bgApp", Origin.PALETTE);
+
+            bgCard = ColorUtils.blendARGB(bgApp, WHITE, 0.72f);
+            origins.put("bgCard", Origin.DERIVED);
+            if (lightness(bgCard) <= lightness(bgApp)) {
+                bgCard = withLightness(bgCard, Math.min(0.99f, lightness(bgApp) + 0.03f));
+            }
+
+            bgCardSubtle = ColorUtils.blendARGB(bgCard, bgApp, 0.40f);
+            origins.put("bgCardSubtle", Origin.DERIVED);
+
+            bgCardElevated = ColorUtils.blendARGB(bgCard, bgApp, 0.85f);
+            origins.put("bgCardElevated", Origin.DERIVED);
+
+            Integer borderSrc = palette.getNamedColor("neutral");
+            if (borderSrc == null) borderSrc = palette.getNamedColor("tertiary");
+            if (borderSrc == null) {
+                Integer p = palette.getNamedColor("primary");
+                borderSrc = ColorUtils.blendARGB(bgApp, p != null ? p : 0xFF333333, 0.25f);
+            }
+            int borderBase = ColorUtils.blendARGB(borderSrc, bgApp, 0.45f);
+            AdjustResult borderRes = adjustForContrast(borderBase, new int[]{bgCard}, new double[]{1.3}, false);
+            border = borderRes.color;
+            origins.put("border", Origin.DERIVED);
+            if (!borderRes.passed) failures.add("border");
+
+            divider = ColorUtils.blendARGB(bgCard, border, 0.55f);
+            origins.put("divider", Origin.DERIVED);
+
+            bgInput = ColorUtils.blendARGB(bgCard, bgApp, 0.65f);
+            origins.put("bgInput", Origin.DERIVED);
+
+            bgNav = bgCard;
+            origins.put("bgNav", Origin.DERIVED);
+
+            // Matches today's light theme where pill_indicator_bg == pill_toggle_bg
+            pillIndicator = ColorUtils.blendARGB(bgCard, bgApp, 0.78f);
+            origins.put("pillIndicator", Origin.DERIVED);
+            pillToggle = pillIndicator;
+            origins.put("pillToggle", Origin.DERIVED);
+
+            Integer seedColor = palette.getNamedColor("primary");
+            if (seedColor == null) seedColor = palette.getNamedColor("text");
+            if (seedColor == null) seedColor = accentSrc;
+            float h = hue(seedColor);
+            float s = Math.min(0.28f, sat(seedColor));
+
+            Integer textRole = palette.getNamedColor("text");
+            Integer primaryRole = palette.getNamedColor("primary");
+            if (textRole != null) {
+                AdjustResult tpRes = adjustForContrast(textRole, new int[]{bgApp, bgCard}, new double[]{7.0, 7.0}, false);
+                textPrimary = tpRes.color;
+                origins.put("textPrimary", tpRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+                if (!tpRes.passed) failures.add("textPrimary");
+            } else if (primaryRole != null) {
+                AdjustResult tpRes = adjustForContrast(primaryRole, new int[]{bgApp, bgCard}, new double[]{7.0, 7.0}, false);
+                textPrimary = tpRes.color;
+                origins.put("textPrimary", tpRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+                if (!tpRes.passed) failures.add("textPrimary");
+            } else {
+                int tpBase = hslColor(h, s, 0.14f);
+                AdjustResult tpRes = adjustForContrast(tpBase, new int[]{bgApp, bgCard}, new double[]{7.0, 7.0}, false);
+                textPrimary = tpRes.color;
+                origins.put("textPrimary", Origin.DERIVED);
+                if (!tpRes.passed) failures.add("textPrimary");
+            }
+
+            int tsBase = hslColor(h, Math.min(0.22f, s), 0.34f);
+            AdjustResult tsRes = adjustForContrast(tsBase, new int[]{bgCard}, new double[]{4.5}, false);
+            textSecondary = tsRes.color;
+            origins.put("textSecondary", Origin.DERIVED);
+            if (!tsRes.passed) failures.add("textSecondary");
+
+            int tmBase = hslColor(h, Math.min(0.18f, s), 0.45f);
+            AdjustResult tmRes = adjustForContrast(tmBase, new int[]{bgCard}, new double[]{3.5}, false);
+            textMuted = tmRes.color;
+            origins.put("textMuted", Origin.DERIVED);
+            if (!tmRes.passed) failures.add("textMuted");
+
+            accent = accentSrc;
+            origins.put("accent", Origin.PALETTE);
+
+            AdjustResult atRes = adjustForContrast(accent, new int[]{bgCard, bgApp}, new double[]{4.5, 3.0}, false);
+            accentText = atRes.color;
+            origins.put("accentText", atRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            if (!atRes.passed) failures.add("accentText");
+        }
+
+        AdjustResult onFillRes = pickAccentOnFill(accent);
+        int accentOnFill = onFillRes.color;
+        origins.put("accentOnFill", Origin.DERIVED);
+        if (!onFillRes.passed) failures.add("accentOnFill");
+
+        int accentContainer = ColorUtils.blendARGB(bgCard, accent, 0.18f);
+        origins.put("accentContainer", Origin.DERIVED);
+
+        checkSurfaceOrder(mode, bgApp, bgCard, bgCardSubtle, bgCardElevated, failures);
+
+        return new ResolvedPalette(
+                palette, mode, surfaceRule,
+                bgApp, bgCard, bgCardSubtle, bgCardElevated,
+                border, divider, bgInput, bgNav,
+                pillIndicator, pillToggle,
+                textPrimary, textSecondary, textMuted,
+                accent, accentOnFill, accentText, accentContainer,
+                origins, failures, sat(accent)
+        );
+    }
+
+    private static void checkSurfaceOrder(
+            @NonNull Mode mode,
+            @ColorInt int bgApp,
+            @ColorInt int bgCard,
+            @ColorInt int bgCardSubtle,
+            @ColorInt int bgCardElevated,
+            @NonNull List<String> failures
+    ) {
+        float lApp = lightness(bgApp);
+        float lCard = lightness(bgCard);
+        float lSubtle = lightness(bgCardSubtle);
+        float lElevated = lightness(bgCardElevated);
+        if (mode == Mode.DARK) {
+            if (lCard - lApp < 0.0299f || lSubtle - lCard < 0.0299f || lElevated - lSubtle < 0.0299f) {
+                failures.add("surfaceOrder");
+            }
+        } else {
+            if (lCard <= lApp || lCard <= lElevated) {
+                failures.add("surfaceOrder");
+            }
+        }
+    }
+}

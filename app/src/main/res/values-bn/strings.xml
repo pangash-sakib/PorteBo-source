@@ -848,4 +848,11 @@
     <string name="tier_search_recent">সাম্প্রতিক</string>
     <string name="tier_search_categories">ক্যাটাগরি</string>
     <string name="tier_search_no_results">কোনো অ্যাপ পাওয়া যায়নি</string>
+    <!-- Fix 52 stage 1: Palette report -->
+    <string name="palette_report_btn">প্যালেট রিপোর্ট</string>
+    <string name="palette_report_title">প্যালেট রিপোর্ট</string>
+    <string name="palette_report_loading">রিপোর্ট তৈরি হচ্ছে…</string>
+    <string name="palette_report_share_subject">PorteBo প্যালেট রিপোর্ট</string>
+    <string name="palette_report_share_failed">রিপোর্ট ফাইল তৈরি করা যায়নি</string>
+    <string name="palette_report_no_share_app">রিপোর্ট শেয়ার করার অ্যাপ পাওয়া যায়নি</string>
 </resources>

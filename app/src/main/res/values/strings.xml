@@ -849,4 +849,11 @@
     <string name="tier_search_recent">Recent</string>
     <string name="tier_search_categories">Categories</string>
     <string name="tier_search_no_results">No matching apps</string>
+    <!-- Fix 52 stage 1: Palette report -->
+    <string name="palette_report_btn">Palette report</string>
+    <string name="palette_report_title">Palette report</string>
+    <string name="palette_report_loading">Building report…</string>
+    <string name="palette_report_share_subject">PorteBo palette report</string>
+    <string name="palette_report_share_failed">Could not create report file</string>
+    <string name="palette_report_no_share_app">No app found to share the report</string>
 </resources>
