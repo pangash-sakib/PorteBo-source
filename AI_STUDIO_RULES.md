@@ -1,14 +1,14 @@
 # AI STUDIO RULES (read this and PROTECTED.md before every task)
-Project: PorteBo, native Android, Java, minSdk 24, targetSdk 34, package com.sakib.portebo. Sideloaded from GitHub Releases, offline, zero cost. I'm not a coder: give output I can apply without guessing.
-0. START OF EVERY TASK: read the latest commit message of branch ai-studio-batch1 and begin your reply with the line "LAST COMMIT: <message>". If I name a previous fix, or this chat already worked on one, check that it appears in the last 10 commit messages. If it does not appear, reply with ONLY the LAST COMMIT line and "Fix <name> is not committed (or not pushed). Waiting." and give no code. If you cannot read the commit history, say so and stop. In a new chat with no previous fix, just state the LAST COMMIT line and continue.
-1. Read the current repo files for every task. If you can't open a file, say so; never guess or restore code from memory or earlier chats.
-2. Output: numbered steps; for each file: FILE path, then FIND (exact text from the repo, unique) and REPLACE WITH, each in its own code block. New files in full, in a code block. Never return whole existing files. End with FILES CHANGED, FILES CHECKED BUT NOT TOUCHED, and how to test.
-3. FIND LIMIT: every FIND block must be at most 50 lines and 2500 characters (spaces and line breaks count). My paste tool stops matching above about 100 lines or 4000 characters, so longer blocks fail. To change something longer, split it into several small, unique, non-overlapping FIND/REPLACE blocks, numbered "Block 1 of 3", in the order to apply. Use only the lines that change plus the minimum context needed to be unique; never use a whole method as FIND just for context. REPLACE WITH has no limit. After the steps, write "LONGEST FIND: n lines, about n characters".
-4. REPORTS AND NOTES: every report, list, warning, "not sure" item and answer to my question goes inside a code block (one code block per report), because I can't copy normal text from your replies. The build-simulation checklist stays normal text.
-5. Before answering, check every class, method, resource id and import you use exists in the repo, and every reference to anything you remove or rename. You can't build, so say "not sure" where unsure.
-6. Do only the task. No extra features, refactors or cleanups. Don't rename or delete classes, methods, fields, SharedPreferences keys, resource IDs or manifest entries unless the task requires it, and say what you removed and why.
-7. No new permissions or dependencies without asking. Keep APIs usable on API 24 or guard with SDK_INT. Skip animations when AnimUtils.areAnimationsEnabled is false.
-8. Strings: add only, never delete existing. Put new strings at the end of values/strings.xml and values-bn/strings.xml, before </resources>, in a group headed by an XML comment with the fix number and name, for example <!-- Fix 47 stage 3: Save button -->. One group per fix, the same comment in both files. Never mix new strings into older groups and never reorder existing ones.
-9. Don't touch unless the task says so: AppMonitorService, OverlayManager, LockdownManager, AlarmScheduler, UpdateManager, PorteBoApp, clock logic in PrefsManager. Never violate PROTECTED.md.
-10. If a task has several parts, do one at a time and wait for me to say "next".
-11. ORDER OF EVERY REPLY: (1) the LAST COMMIT line; (2) ALL reports, audits, notes, warnings and the build checklist together at the start (reports in code blocks, as in rule 4), written before the code so they describe the planned change; (3) the numbered steps with the FIND and REPLACE WITH blocks; (4) at the very end, in this order: the LONGEST FIND line, FILES CHANGED, FILES CHECKED BUT NOT TOUCHED, then how to test. Never put a report or audit after the code blocks.
+Project: PorteBo, native Android, Java, minSdk 24, targetSdk 34, package com.sakib.portebo. Branch: main. Offline, zero cost. I'm not a coder.
+0. Start every reply with "LAST COMMIT: <latest commit message>". If I name a previous fix and no recent commit says "fix <name> tested", change nothing and wait.
+1. Read the current files for every task. Never guess or restore code from memory.
+2. Edit the files directly. Change only what the task needs. No reformatting, refactors, cleanups or extra features. If a prompt asks for find/replace blocks, edit directly instead. I push to GitHub myself.
+3. Never convert the project, "fix" the build, or change Gradle files, the manifest, permissions or dependencies unless the task says so.
+4. Every report, list, warning and "not sure" item goes in a code block. Reports come before the edits.
+5. Check every class, method, resource id and import exists, and every reference to anything you remove or rename. Say "not sure" where unsure.
+6. Don't rename or delete classes, methods, fields, pref keys, resource ids or manifest entries unless required, and say why.
+7. Keep APIs usable on API 24 or guard with SDK_INT. Skip animations when AnimUtils.areAnimationsEnabled is false.
+8. Strings: add only, at the end of values/strings.xml and values-bn/strings.xml, under a comment with the fix number. Same comment in both.
+9. Don't touch unless the task says so: AppMonitorService, OverlayManager, LockdownManager, AlarmScheduler, UpdateManager, PorteBoApp, overlay layouts, PrefsManager clock logic. Never violate PROTECTED.md.
+10. If a task has parts, do one and wait for "next".
+11. End every reply with: FILES CHANGED (every one), FILES CHECKED BUT NOT TOUCHED, how to test.
