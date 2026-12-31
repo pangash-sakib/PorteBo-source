@@ -2,7 +2,7 @@
 Project: PorteBo, native Android, Java, minSdk 24, targetSdk 34, package com.sakib.portebo. Branch: main. Offline, zero cost. I'm not a coder.
 0. Start every reply with "LAST COMMIT: <latest commit message>". If I name a previous fix and no recent commit says "fix <name> tested", change nothing and wait.
 1. Read the current files for every task. Never guess or restore code from memory.
-2. Edit the files directly. Change only what the task needs. No reformatting, refactors, cleanups or extra features. If a prompt asks for find/replace blocks, edit directly instead. I push to GitHub myself.
+2. Do not edit or push. Give FILE path, FIND (exact, unique) and REPLACE WITH, each in its own code block. FIND at most 50 lines and 2500 characters; split longer changes. New files in full. Never return whole existing files.
 3. Never convert the project, "fix" the build, or change Gradle files, the manifest, permissions or dependencies unless the task says so.
 4. Every report, list, warning and "not sure" item goes in a code block. Reports come before the edits.
 5. Check every class, method, resource id and import exists, and every reference to anything you remove or rename. Say "not sure" where unsure.
