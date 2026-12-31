@@ -46,7 +46,7 @@ public class NotificationsActivity extends PaletteActivity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(ContextCompat.getColor(this, R.color.bg_app));
+        root.setBackgroundColor(ThemeColors.get(this, R.color.bg_app));
         root.setPadding(dp(16), dp(12), dp(16), dp(16));
 
         LinearLayout top = new LinearLayout(this);
@@ -54,14 +54,14 @@ public class NotificationsActivity extends PaletteActivity {
         TextView back = new TextView(this);
         back.setText("‹");
         back.setTextSize(30f);
-        back.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        back.setTextColor(ThemeColors.get(this, R.color.text_primary));
         AnimUtils.attachPress(back);
         back.setOnClickListener(v -> finish());
         top.addView(back, new LinearLayout.LayoutParams(dp(40), dp(44)));
 
         TextView title = new TextView(this);
         title.setText(R.string.notifications_title);
-        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        title.setTextColor(ThemeColors.get(this, R.color.text_primary));
         title.setTextSize(19f);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -77,7 +77,7 @@ public class NotificationsActivity extends PaletteActivity {
         if (items.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText(R.string.notifications_empty);
-            empty.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            empty.setTextColor(ThemeColors.get(this, R.color.text_secondary));
             empty.setGravity(Gravity.CENTER);
             list.addView(empty, new LinearLayout.LayoutParams(-1, dp(220)));
             if (b == null) {
@@ -128,8 +128,8 @@ public class NotificationsActivity extends PaletteActivity {
         card.setRadius(dp(20));
         card.setCardElevation(0f);
         card.setStrokeWidth(dp(1));
-        card.setStrokeColor(ContextCompat.getColor(this, R.color.border_card));
-        card.setCardBackgroundColor(ContextCompat.getColor(this, R.color.bg_card));
+        card.setStrokeColor(ThemeColors.get(this, R.color.border_card));
+        card.setCardBackgroundColor(ThemeColors.get(this, R.color.bg_card));
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -139,7 +139,7 @@ public class NotificationsActivity extends PaletteActivity {
         boolean release = isUpdate(item.id);
         TextView time = new TextView(this);
         time.setText(BengaliDateFormat.format(this, item.date));
-        time.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        time.setTextColor(ThemeColors.get(this, R.color.text_secondary));
         time.setTextSize(11f);
         box.addView(time);
 
@@ -147,7 +147,7 @@ public class NotificationsActivity extends PaletteActivity {
         heading.setText(release
                 ? getString(R.string.update_dialog_title)
                 : item.title);
-        heading.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        heading.setTextColor(ThemeColors.get(this, R.color.text_primary));
         heading.setTextSize(15f);
         heading.setTypeface(null, android.graphics.Typeface.BOLD);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
@@ -170,7 +170,7 @@ public class NotificationsActivity extends PaletteActivity {
                     version(item.id),
                     item.content
             ));
-            details.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            details.setTextColor(ThemeColors.get(this, R.color.text_secondary));
             details.setTextSize(12f);
             LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(-1, -2);
             dLp.topMargin = dp(8);
@@ -183,7 +183,7 @@ public class NotificationsActivity extends PaletteActivity {
 
             TextView statusText = new TextView(this);
             statusText.setVisibility(View.GONE);
-            statusText.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            statusText.setTextColor(ThemeColors.get(this, R.color.text_secondary));
             statusText.setTextSize(12f);
             LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-1, -2);
             sLp.topMargin = dp(8);
@@ -217,7 +217,7 @@ public class NotificationsActivity extends PaletteActivity {
                 action.setTextColor(0xFFFFFFFF);
             } else {
                 ThemePaletteManager.applyNeutralOutline(action, 12);
-                action.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+                action.setTextColor(ThemeColors.get(this, R.color.text_secondary));
             }
             action.setOnClickListener(v -> {
                 action.setEnabled(false);
@@ -310,7 +310,7 @@ public class NotificationsActivity extends PaletteActivity {
             openRelease.setTextSize(12f);
             openRelease.setText(getString(R.string.btn_open_release_page));
             ThemePaletteManager.applyNeutralOutline(openRelease, 12);
-            openRelease.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            openRelease.setTextColor(ThemeColors.get(this, R.color.text_primary));
             AnimUtils.attachPress(action, openRelease);
             openRelease.setOnClickListener(v -> UpdateManager.openReleasePage(this));
             LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-2, dp(38));
@@ -321,7 +321,7 @@ public class NotificationsActivity extends PaletteActivity {
         } else {
             TextView body = new TextView(this);
             body.setText(item.content);
-            body.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            body.setTextColor(ThemeColors.get(this, R.color.text_secondary));
             body.setTextSize(13f);
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
             bp.topMargin = dp(6);

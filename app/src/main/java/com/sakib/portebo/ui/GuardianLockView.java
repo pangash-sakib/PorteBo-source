@@ -468,7 +468,7 @@ public class GuardianLockView extends View {
         if (hasCustomColor) {
             return customColor;
         }
-        int base = ContextCompat.getColor(getContext(), R.color.text_primary);
+        int base = ThemeColors.get(getContext(), R.color.text_primary);
         boolean isDark = (getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         if (isDark && ThemePaletteManager.isEyeComfortEnabled(getContext()) && base == DARK_PRIMARY_TEXT) {

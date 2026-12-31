@@ -9,14 +9,18 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
@@ -24,11 +28,14 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.sakib.portebo.R;
+import com.sakib.portebo.overlay.DebugLog;
 import com.sakib.portebo.util.AnimUtils;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 public final class ThemePaletteManager {
@@ -40,7 +47,51 @@ public final class ThemePaletteManager {
     private static final String KEY_GRAD_END = "app_color_grad_end";
     private static final String KEY_GRAD_ANGLE = "app_color_grad_angle";
     private static final String KEY_EYE_COMFORT = "eye_comfort_enabled";
+    private static final String KEY_PALETTE_ID = "app_palette_id";
     private static final String TAG_EYE_COMFORT_OVERLAY = "portebo_eye_comfort_overlay";
+    private static final double LOW_ACCENT_CONTRAST = 3.0;
+
+    private static PaletteRoleResolver.ResolvedPalette cachedResolvedPalette;
+    private static String cachedPaletteKey;
+
+    private static final Set<Integer> BORDERED_SURFACE_IDS = buildBorderedSurfaceIds();
+
+    private static Set<Integer> buildBorderedSurfaceIds() {
+        Set<Integer> ids = new HashSet<>();
+        ids.add(R.id.tvAppSubTag);
+        ids.add(R.id.floatingNavContainer);
+        ids.add(R.id.tvPrivacyVersionPill);
+        ids.add(R.id.btnSwapGradient);
+        ids.add(R.id.etCustomHex);
+        ids.add(R.id.etDebugLogSearch);
+        ids.add(R.id.etExamSubject);
+        ids.add(R.id.etSchedStartDate);
+        ids.add(R.id.etSchedStartTime);
+        ids.add(R.id.etSchedEndDate);
+        ids.add(R.id.etSchedEndTime);
+        ids.add(R.id.guardianLockContainer);
+        ids.add(R.id.filterToggleContainer);
+        ids.add(R.id.etSearchApps);
+        ids.add(R.id.tvDiagnosticLine);
+        ids.add(R.id.usagePeriodToggle);
+        ids.add(R.id.etRoutineStart);
+        ids.add(R.id.etRoutineEnd);
+        ids.add(R.id.btnSettingsEyeComfort);
+        ids.add(R.id.btnSettingsThemeToggle);
+        ids.add(R.id.tvMessagesChevron);
+        ids.add(R.id.etGreylistWarning);
+        ids.add(R.id.etBlacklistWarning);
+        ids.add(R.id.etDoomscrollQuestion);
+        ids.add(R.id.tvAboutChevron);
+        ids.add(R.id.tvVersionPill);
+        ids.add(R.id.tvAppCategory);
+        ids.add(R.id.tvProtectedBadge);
+        ids.add(R.id.btnMuteApp);
+        ids.add(R.id.pillToggleContainer);
+        ids.add(R.id.layoutQuotaConfig);
+        ids.add(R.id.circleChecklistRow);
+        return ids;
+    }
     private static final long EYE_COMFORT_FADE_MS = 280L;
 
     // PorteBo Dark Theme -> Manus Dark Paper Eye Comfort palette
@@ -58,16 +109,16 @@ public final class ThemePaletteManager {
     private static final int DARK_TIER_GREY = 0xFFF59E0B;
     private static final int DARK_TIER_BLACK = 0xFFEF4444;
 
-    private static final int PAPER_BG_APP = 0xFF191817;
-    private static final int PAPER_BG_CARD = 0xFF222120;
-    private static final int PAPER_BG_SUBTLE = 0xFF2B2927;
-    private static final int PAPER_PILL_INDICATOR = 0xFF35322F;
-    private static final int PAPER_BORDER_CARD = 0xFF3A3835;
-    private static final int PAPER_BG_INPUT = 0xFF272522;
-    private static final int PAPER_PILL_TOGGLE = 0xFF292724;
-    private static final int PAPER_TEXT_PRIMARY = 0xFFF5F3F0;
-    private static final int PAPER_TEXT_SECONDARY = 0xFFCCC7C1;
-    private static final int PAPER_TEXT_MUTED = 0xFFA49D95;
+    static final int PAPER_BG_APP = 0xFF191817;
+    static final int PAPER_BG_CARD = 0xFF222120;
+    static final int PAPER_BG_SUBTLE = 0xFF2B2927;
+    static final int PAPER_PILL_INDICATOR = 0xFF35322F;
+    static final int PAPER_BORDER_CARD = 0xFF3A3835;
+    static final int PAPER_BG_INPUT = 0xFF272522;
+    static final int PAPER_PILL_TOGGLE = 0xFF292724;
+    static final int PAPER_TEXT_PRIMARY = 0xFFF5F3F0;
+    static final int PAPER_TEXT_SECONDARY = 0xFFCCC7C1;
+    static final int PAPER_TEXT_MUTED = 0xFFA49D95;
     private static final int PAPER_TIER_WHITE = 0xFF63C992;
     private static final int PAPER_TIER_GREY = 0xFFF1BD68;
     private static final int PAPER_TIER_BLACK = 0xFFFF8A80;
@@ -142,25 +193,47 @@ public final class ThemePaletteManager {
         final boolean isDark = isDarkTheme(context);
         final boolean isFloatingDialog = window.isFloating();
 
+        final PaletteRoleResolver.ResolvedPalette activePalette = resolveActivePalette(context);
+        final boolean darkPaper = isDark && enabled;
+        final boolean paletteLayout = activePalette != null && !darkPaper;
+
+        if (isFloatingDialog && paletteLayout && decor.getBackground() instanceof GradientDrawable) {
+            GradientDrawable dlgBg = (GradientDrawable) decor.getBackground().mutate();
+            dlgBg.setColor(activePalette.bgCard);
+            dlgBg.setStroke(dpToPx(context, 1), activePalette.border);
+            decor.setBackground(dlgBg);
+        }
+
         if (isDark) {
             boolean wasPaper = Boolean.TRUE.equals(DARK_PAPER_APPLIED.get(decor));
-            if (enabled || wasPaper) {
-                applyDarkPaperToTree(decor, enabled);
-                refreshTrackedViews(decor, enabled);
-                if (enabled) {
+            if (darkPaper || wasPaper || paletteLayout) {
+                long t0 = SystemClock.elapsedRealtime();
+                int[] visited = {0};
+                applyPaletteOrPaperToTree(decor, darkPaper, paletteLayout ? activePalette : null, isDark, visited);
+                long ms = SystemClock.elapsedRealtime() - t0;
+                DebugLog.add("PALETTE walk ms=" + ms + " views=" + visited[0]);
+                refreshTrackedViews(decor, darkPaper);
+                if (darkPaper) {
                     DARK_PAPER_APPLIED.put(decor, Boolean.TRUE);
                 } else {
                     DARK_PAPER_APPLIED.remove(decor);
                 }
-                if (!isFloatingDialog && context instanceof MainActivity && wasPaper != enabled) {
+                if (!isFloatingDialog && context instanceof MainActivity && wasPaper != darkPaper) {
                     ((MainActivity) context).applyTopAndNavColors();
                 }
             }
             if (!isFloatingDialog) {
-                int barColor = enabled ? PAPER_BG_APP : ContextCompat.getColor(context, R.color.bg_app);
+                int barColor = darkPaper ? PAPER_BG_APP : resolveAppBackgroundColor(context);
                 window.setStatusBarColor(barColor);
                 window.setNavigationBarColor(barColor);
             }
+        } else if (paletteLayout) {
+            long t0 = SystemClock.elapsedRealtime();
+            int[] visited = {0};
+            applyPaletteOrPaperToTree(decor, false, activePalette, false, visited);
+            long ms = SystemClock.elapsedRealtime() - t0;
+            DebugLog.add("PALETTE walk ms=" + ms + " views=" + visited[0]);
+            refreshTrackedViews(decor, false);
         }
 
         // Light mode keeps its warm amber filter intact; Dark mode uses a soft warm-paper glaze over Dark Paper
@@ -250,20 +323,59 @@ public final class ThemePaletteManager {
         return ColorUtils.blendARGB(toned, 0xFFF2E6D8, 0.08f);
     }
 
+    static boolean isDarkEyeComfortActive(Context context) {
+        return shouldSoftenDarkAccent(context);
+    }
+
     public static int resolveCardBgColor(Context context) {
-        return shouldSoftenDarkAccent(context) ? PAPER_BG_CARD : ContextCompat.getColor(context, R.color.bg_card);
+        if (shouldSoftenDarkAccent(context)) return PAPER_BG_CARD;
+        PaletteRoleResolver.ResolvedPalette p = resolveActivePalette(context);
+        if (p != null) return p.bgCard;
+        return ContextCompat.getColor(context, R.color.bg_card);
     }
 
     private static int resolveSubtleBgColor(Context context) {
-        return shouldSoftenDarkAccent(context) ? PAPER_BG_SUBTLE : ContextCompat.getColor(context, R.color.bg_card_subtle);
+        if (shouldSoftenDarkAccent(context)) return PAPER_BG_SUBTLE;
+        PaletteRoleResolver.ResolvedPalette p = resolveActivePalette(context);
+        if (p != null) return p.bgCardSubtle;
+        return ContextCompat.getColor(context, R.color.bg_card_subtle);
     }
 
     private static int resolveBorderColor(Context context) {
-        return shouldSoftenDarkAccent(context) ? PAPER_BORDER_CARD : ContextCompat.getColor(context, R.color.border_card);
+        if (shouldSoftenDarkAccent(context)) return PAPER_BORDER_CARD;
+        PaletteRoleResolver.ResolvedPalette p = resolveActivePalette(context);
+        if (p != null) return p.border;
+        return ContextCompat.getColor(context, R.color.border_card);
     }
 
     private static int resolveTextPrimaryColor(Context context) {
-        return shouldSoftenDarkAccent(context) ? PAPER_TEXT_PRIMARY : ContextCompat.getColor(context, R.color.text_primary);
+        if (shouldSoftenDarkAccent(context)) return PAPER_TEXT_PRIMARY;
+        PaletteRoleResolver.ResolvedPalette p = resolveActivePalette(context);
+        if (p != null) return p.textPrimary;
+        return ContextCompat.getColor(context, R.color.text_primary);
+    }
+
+    public static int resolveAccentOnFillColor(Context context) {
+        PaletteRoleResolver.ResolvedPalette p = resolveActivePalette(context);
+        if (p != null && !shouldSoftenDarkAccent(context)) {
+            return p.accentOnFill;
+        }
+        return shouldSoftenDarkAccent(context) ? PAPER_TEXT_PRIMARY : Color.WHITE;
+    }
+
+    public static int resolveAccentTextColor(Context context) {
+        PaletteRoleResolver.ResolvedPalette p = resolveActivePalette(context);
+        if (p != null && !shouldSoftenDarkAccent(context)) {
+            return p.accentText;
+        }
+        return resolvePrimaryColor(context);
+    }
+
+    public static boolean isPaletteAccentLowContrast(Context context) {
+        if (context == null || shouldSoftenDarkAccent(context)) return false;
+        PaletteRoleResolver.ResolvedPalette p = resolveActivePalette(context);
+        if (p == null) return false;
+        return PaletteRoleResolver.contrast(p.accent, p.bgCard) < LOW_ACCENT_CONTRAST;
     }
 
     private static void refreshTrackedViews(ViewGroup decor, boolean toPaper) {
@@ -277,9 +389,17 @@ public final class ThemePaletteManager {
                 applyAccentBackground(v, corner);
                 if (v instanceof TextView) {
                     TextView tv = (TextView) v;
-                    int tc = tv.getCurrentTextColor();
-                    if (tc == Color.WHITE || tc == PAPER_TEXT_PRIMARY) {
-                        tv.setTextColor(toPaper ? PAPER_TEXT_PRIMARY : Color.WHITE);
+                    PaletteRoleResolver.ResolvedPalette active = resolveActivePalette(v.getContext());
+                    if (active != null && !toPaper) {
+                        tv.setTextColor(active.accentOnFill);
+                        if (v instanceof MaterialButton) {
+                            ((MaterialButton) v).setIconTint(ColorStateList.valueOf(active.accentOnFill));
+                        }
+                    } else {
+                        int tc = tv.getCurrentTextColor();
+                        if (tc == Color.WHITE || tc == PAPER_TEXT_PRIMARY) {
+                            tv.setTextColor(toPaper ? PAPER_TEXT_PRIMARY : Color.WHITE);
+                        }
                     }
                 }
             }
@@ -313,7 +433,7 @@ public final class ThemePaletteManager {
         }
         for (TextView tv : textKeys) {
             if (tv != null && isDescendant(decor, tv)) {
-                tv.setTextColor(resolvePrimaryColor(tv.getContext()));
+                tv.setTextColor(resolveAccentTextColor(tv.getContext()));
             }
         }
     }
@@ -328,30 +448,64 @@ public final class ThemePaletteManager {
         return false;
     }
 
-    private static void applyDarkPaperToTree(View view, boolean toPaper) {
+    private static void applyPaletteOrPaperToTree(
+            View view,
+            boolean toPaper,
+            @Nullable PaletteRoleResolver.ResolvedPalette palette,
+            boolean isDark,
+            int[] visited
+    ) {
         if (view == null || TAG_EYE_COMFORT_OVERLAY.equals(view.getTag())) return;
+        visited[0]++;
+        final Context ctx = view.getContext();
         Drawable bg = view.getBackground();
         if (bg instanceof ColorDrawable) {
             int cur = ((ColorDrawable) bg).getColor();
-            int next = mapDarkPaperColor(cur, toPaper);
+            int next = (palette != null)
+                    ? (isThinDivider(view) ? mapDividerColor(cur, palette, isDark) : mapSurfaceColor(cur, palette, isDark))
+                    : mapDarkPaperColor(cur, toPaper);
             if (next != cur) view.setBackgroundColor(next);
         } else if (bg instanceof GradientDrawable && !ACCENT_BG_VIEWS.containsKey(view)) {
             GradientDrawable gd = (GradientDrawable) bg;
             ColorStateList fill = gd.getColor();
             if (fill != null) {
                 int cur = fill.getDefaultColor();
-                int next = (view.getId() == R.id.floatingNavContainer)
-                        ? (toPaper ? PAPER_BG_CARD : DARK_BG_SUBTLE)
-                        : mapDarkPaperColor(cur, toPaper);
-                if (next != cur) {
+                int next;
+                if (palette != null) {
+                    next = (view.getId() == R.id.floatingNavContainer)
+                            ? palette.bgNav
+                            : mapSurfaceColor(cur, palette, isDark);
+                } else {
+                    next = (view.getId() == R.id.floatingNavContainer)
+                            ? (toPaper ? PAPER_BG_CARD : DARK_BG_SUBTLE)
+                            : mapDarkPaperColor(cur, toPaper);
+                }
+                boolean knownBorder = BORDERED_SURFACE_IDS.contains(view.getId());
+                if (next != cur || (palette != null && knownBorder)) {
                     GradientDrawable mutated = (GradientDrawable) gd.mutate();
-                    mutated.setColor(next);
-                    boolean hasBorder = cur != DARK_BG_ELEVATED && cur != PAPER_PILL_INDICATOR;
-                    if (hasBorder) {
-                        mutated.setStroke(dpToPx(view.getContext(), 1),
-                                toPaper ? PAPER_BORDER_CARD : DARK_BORDER_CARD);
+                    if (next != cur) mutated.setColor(next);
+                    if (knownBorder) {
+                        int borderCol = (palette != null)
+                                ? palette.border
+                                : (toPaper ? PAPER_BORDER_CARD : DARK_BORDER_CARD);
+                        mutated.setStroke(dpToPx(ctx, 1), borderCol);
+                    } else if (palette == null && cur != DARK_BG_ELEVATED && cur != PAPER_PILL_INDICATOR) {
+                        mutated.setStroke(dpToPx(ctx, 1), toPaper ? PAPER_BORDER_CARD : DARK_BORDER_CARD);
                     }
                     view.setBackground(mutated);
+                }
+            }
+        }
+        if (view instanceof ProgressBar) {
+            Drawable pd = ((ProgressBar) view).getProgressDrawable();
+            if (pd instanceof LayerDrawable) {
+                Drawable track = ((LayerDrawable) pd).findDrawableByLayerId(android.R.id.background);
+                if (track instanceof GradientDrawable) {
+                    GradientDrawable gdTrack = (GradientDrawable) track.mutate();
+                    int borderCol = (palette != null)
+                            ? palette.border
+                            : (toPaper ? PAPER_BORDER_CARD : DARK_BORDER_CARD);
+                    gdTrack.setColor(borderCol);
                 }
             }
         }
@@ -360,14 +514,20 @@ public final class ThemePaletteManager {
             ColorStateList bgTint = btn.getBackgroundTintList();
             if (bgTint != null) {
                 int cur = bgTint.getDefaultColor();
-                int next = mapDarkPaperColor(cur, toPaper);
+                int next = (palette != null) ? mapSurfaceColor(cur, palette, isDark) : mapDarkPaperColor(cur, toPaper);
                 if (next != cur) btn.setBackgroundTintList(ColorStateList.valueOf(next));
             }
             ColorStateList stroke = btn.getStrokeColor();
             if (stroke != null) {
                 int cur = stroke.getDefaultColor();
-                int next = mapDarkPaperColor(cur, toPaper);
+                int next = (palette != null) ? mapBorderColor(cur, palette, isDark) : mapDarkPaperColor(cur, toPaper);
                 if (next != cur) btn.setStrokeColor(ColorStateList.valueOf(next));
+            }
+            ColorStateList iconTint = btn.getIconTint();
+            if (iconTint != null && palette != null) {
+                int cur = iconTint.getDefaultColor();
+                int next = mapTextColor(cur, palette, isDark);
+                if (next != cur) btn.setIconTint(ColorStateList.valueOf(next));
             }
         }
         if (view instanceof MaterialCardView) {
@@ -375,18 +535,41 @@ public final class ThemePaletteManager {
             ColorStateList bgTint = card.getCardBackgroundColor();
             if (bgTint != null) {
                 int cur = bgTint.getDefaultColor();
-                int next = mapDarkPaperColor(cur, toPaper);
+                int next = (palette != null) ? mapSurfaceColor(cur, palette, isDark) : mapDarkPaperColor(cur, toPaper);
                 if (next != cur) card.setCardBackgroundColor(next);
             }
             int stroke = card.getStrokeColor();
-            int nextStroke = mapDarkPaperColor(stroke, toPaper);
+            int nextStroke = (palette != null) ? mapBorderColor(stroke, palette, isDark) : mapDarkPaperColor(stroke, toPaper);
             if (nextStroke != stroke) card.setStrokeColor(nextStroke);
         }
         if (view instanceof TextView) {
             TextView tv = (TextView) view;
             int cur = tv.getCurrentTextColor();
-            int next = mapDarkPaperColor(cur, toPaper);
+            int next = (palette != null) ? mapTextColor(cur, palette, isDark) : mapDarkPaperColor(cur, toPaper);
             if (next != cur) tv.setTextColor(next);
+            if (palette != null) {
+                ColorStateList hints = tv.getHintTextColors();
+                if (hints != null) {
+                    int hCur = hints.getDefaultColor();
+                    int hNext = mapTextColor(hCur, palette, isDark);
+                    if (hNext != hCur) tv.setHintTextColor(hNext);
+                }
+                ColorStateList cTint = tv.getCompoundDrawableTintList();
+                if (cTint != null) {
+                    int cCur = cTint.getDefaultColor();
+                    int cNext = mapTextColor(cCur, palette, isDark);
+                    if (cNext != cCur) tv.setCompoundDrawableTintList(ColorStateList.valueOf(cNext));
+                }
+            }
+        }
+        if (palette != null && view instanceof ImageView) {
+            ImageView iv = (ImageView) view;
+            ColorStateList tint = iv.getImageTintList();
+            if (tint != null) {
+                int cur = tint.getDefaultColor();
+                int next = mapTextColor(cur, palette, isDark);
+                if (next != cur) iv.setImageTintList(ColorStateList.valueOf(next));
+            }
         }
         if (view instanceof RecyclerView) {
             RecyclerView rv = (RecyclerView) view;
@@ -395,8 +578,17 @@ public final class ThemePaletteManager {
                 rv.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
                     @Override
                     public void onChildViewAttachedToWindow(@NonNull View child) {
-                        Context ctx = child.getContext();
-                        applyDarkPaperToTree(child, isDarkTheme(ctx) && isEyeComfortEnabled(ctx));
+                        Context c = child.getContext();
+                        boolean dark = isDarkTheme(c);
+                        boolean dp = dark && isEyeComfortEnabled(c);
+                        PaletteRoleResolver.ResolvedPalette p = dp ? null : resolveActivePalette(c);
+                        if (dp || p != null) {
+                            long t0 = SystemClock.elapsedRealtime();
+                            int[] childCount = {0};
+                            applyPaletteOrPaperToTree(child, dp, p, dark, childCount);
+                            long ms = SystemClock.elapsedRealtime() - t0;
+                            DebugLog.add("PALETTE walk ms=" + ms + " views=" + childCount[0]);
+                        }
                     }
 
                     @Override
@@ -407,7 +599,76 @@ public final class ThemePaletteManager {
         if (view instanceof ViewGroup) {
             ViewGroup vg = (ViewGroup) view;
             for (int i = 0; i < vg.getChildCount(); i++) {
-                applyDarkPaperToTree(vg.getChildAt(i), toPaper);
+                applyPaletteOrPaperToTree(vg.getChildAt(i), toPaper, palette, isDark, visited);
+            }
+        }
+    }
+
+    private static boolean isThinDivider(View view) {
+        int twoDp = dpToPx(view.getContext(), 2);
+        ViewGroup.LayoutParams lp = view.getLayoutParams();
+        if (lp != null) {
+            if ((lp.height > 0 && lp.height <= twoDp) || (lp.width > 0 && lp.width <= twoDp)) {
+                return true;
+            }
+        }
+        int h = view.getHeight();
+        int w = view.getWidth();
+        return (h > 0 && h <= twoDp) || (w > 0 && w <= twoDp);
+    }
+
+    private static int mapSurfaceColor(int color, PaletteRoleResolver.ResolvedPalette p, boolean isDark) {
+        if (isDark) {
+            switch (color) {
+                case DARK_BG_APP: return p.bgApp;
+                case DARK_BG_CARD: return p.bgCard;
+                case DARK_BG_SUBTLE: return p.bgCardSubtle;
+                case DARK_BG_ELEVATED: return p.bgCardElevated;
+                case DARK_BG_INPUT: return p.bgInput;
+                case DARK_PILL_TOGGLE: return p.pillToggle;
+                default: return color;
+            }
+        } else {
+            switch (color) {
+                case 0xFFF4F6FA: return p.bgApp;
+                case 0xFFFFFFFF: return p.bgCard;
+                case 0xFFF8FAFC: return p.bgCardSubtle;
+                case 0xFFEDF2F7: return p.bgCardElevated;
+                case 0xFFF1F5F9: return p.bgInput;
+                case 0xFFEEF2F6: return p.pillIndicator;
+                default: return color;
+            }
+        }
+    }
+
+    private static int mapBorderColor(int color, PaletteRoleResolver.ResolvedPalette p, boolean isDark) {
+        if (isDark) {
+            return color == DARK_BORDER_CARD ? p.border : color;
+        }
+        return color == 0xFFE2E8F0 ? p.border : color;
+    }
+
+    private static int mapDividerColor(int color, PaletteRoleResolver.ResolvedPalette p, boolean isDark) {
+        if (isDark) {
+            return color == DARK_BG_ELEVATED ? p.divider : mapSurfaceColor(color, p, true);
+        }
+        return color == 0xFFE8EDF3 ? p.divider : mapSurfaceColor(color, p, false);
+    }
+
+    private static int mapTextColor(int color, PaletteRoleResolver.ResolvedPalette p, boolean isDark) {
+        if (isDark) {
+            switch (color) {
+                case DARK_TEXT_PRIMARY: return p.textPrimary;
+                case DARK_TEXT_SECONDARY: return p.textSecondary;
+                case DARK_TEXT_MUTED: return p.textMuted;
+                default: return color;
+            }
+        } else {
+            switch (color) {
+                case 0xFF0F172A: return p.textPrimary;
+                case 0xFF475569: return p.textSecondary;
+                case 0xFF5B6B82: return p.textMuted;
+                default: return color;
             }
         }
     }
@@ -450,8 +711,66 @@ public final class ThemePaletteManager {
         }
     }
 
+    @Nullable
+    public static String getPaletteId(Context context) {
+        if (context == null) return null;
+        String id = prefs(context).getString(KEY_PALETTE_ID, null);
+        if (id == null) return null;
+        String trimmed = id.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    public static boolean isPaletteActive(Context context) {
+        return resolveActivePalette(context) != null;
+    }
+
+    @Nullable
+    public static PaletteRoleResolver.ResolvedPalette resolveActivePalette(Context context) {
+        if (context == null) return null;
+        String id = getPaletteId(context);
+        if (id == null) {
+            cachedPaletteKey = null;
+            cachedResolvedPalette = null;
+            return null;
+        }
+        boolean isDark = isDarkTheme(context);
+        String key = id + ":" + isDark;
+        if (key.equals(cachedPaletteKey) && cachedResolvedPalette != null) {
+            return cachedResolvedPalette;
+        }
+        Palette palette = Palette.byId(id);
+        if (palette == null) {
+            cachedPaletteKey = null;
+            cachedResolvedPalette = null;
+            return null;
+        }
+        PaletteRoleResolver.ResolvedPalette resolved = PaletteRoleResolver.resolve(
+                palette, isDark ? PaletteRoleResolver.Mode.DARK : PaletteRoleResolver.Mode.LIGHT);
+        cachedPaletteKey = key;
+        cachedResolvedPalette = resolved;
+        return resolved;
+    }
+
+    public static void savePaletteId(Context context, @Nullable String paletteId) {
+        if (context == null) return;
+        SharedPreferences.Editor editor = prefs(context).edit();
+        if (paletteId == null || paletteId.trim().isEmpty()) {
+            editor.remove(KEY_PALETTE_ID);
+        } else {
+            editor.putString(KEY_PALETTE_ID, paletteId.trim());
+        }
+        editor.apply();
+        cachedPaletteKey = null;
+        cachedResolvedPalette = null;
+    }
+
+    public static void clearPaletteId(Context context) {
+        savePaletteId(context, null);
+    }
+
     public static boolean isGradientMode(Context context) {
-        return context != null && "gradient".equals(prefs(context).getString(KEY_COLOR_MODE, "solid"));
+        if (context == null || isPaletteActive(context)) return false;
+        return "gradient".equals(prefs(context).getString(KEY_COLOR_MODE, "solid"));
     }
 
     public static String getSolidHex(Context context) {
@@ -488,7 +807,10 @@ public final class ThemePaletteManager {
         prefs(context).edit()
                 .putString(KEY_COLOR_MODE, "solid")
                 .putString(KEY_SOLID_HEX, normalizeHex(hex, "#E50914"))
+                .remove(KEY_PALETTE_ID)
                 .apply();
+        cachedPaletteKey = null;
+        cachedResolvedPalette = null;
     }
 
     public static void saveGradientColor(Context context, String startHex, String endHex, int angle) {
@@ -498,7 +820,10 @@ public final class ThemePaletteManager {
                 .putString(KEY_GRAD_START, normalizeHex(startHex, "#2563EB"))
                 .putString(KEY_GRAD_END, normalizeHex(endHex, "#06B6D4"))
                 .putInt(KEY_GRAD_ANGLE, angle)
+                .remove(KEY_PALETTE_ID)
                 .apply();
+        cachedPaletteKey = null;
+        cachedResolvedPalette = null;
     }
 
     public static String normalizeHex(String raw, String fallback) {
@@ -519,6 +844,8 @@ public final class ThemePaletteManager {
 
     private static int resolveRawPrimaryColor(Context context) {
         if (context == null) return 0xFFE50914;
+        PaletteRoleResolver.ResolvedPalette p = resolveActivePalette(context);
+        if (p != null) return p.accent;
         return isGradientMode(context)
                 ? parseSafeColor(getGradientStartHex(context), 0xFF2563EB)
                 : parseSafeColor(getSolidHex(context), 0xFFE50914);
@@ -526,6 +853,8 @@ public final class ThemePaletteManager {
 
     private static int resolveRawSecondaryGradientColor(Context context) {
         if (context == null) return 0xFF06B6D4;
+        PaletteRoleResolver.ResolvedPalette p = resolveActivePalette(context);
+        if (p != null) return p.accent;
         return isGradientMode(context)
                 ? parseSafeColor(getGradientEndHex(context), 0xFF06B6D4)
                 : resolveRawPrimaryColor(context);
@@ -533,7 +862,10 @@ public final class ThemePaletteManager {
 
     public static int resolveAppBackgroundColor(Context context) {
         if (context == null) return DARK_BG_APP;
-        return shouldSoftenDarkAccent(context) ? PAPER_BG_APP : ContextCompat.getColor(context, R.color.bg_app);
+        if (shouldSoftenDarkAccent(context)) return PAPER_BG_APP;
+        PaletteRoleResolver.ResolvedPalette p = resolveActivePalette(context);
+        if (p != null) return p.bgApp;
+        return ContextCompat.getColor(context, R.color.bg_app);
     }
 
     public static int resolvePrimaryColor(Context context) {
@@ -602,19 +934,32 @@ public final class ThemePaletteManager {
     public static void applyAccentBackground(View view, int cornerDp) {
         if (view == null) return;
         ACCENT_BG_VIEWS.put(view, cornerDp);
+        Context context = view.getContext();
+        GradientDrawable drawable = createAccentDrawable(context, cornerDp);
+        PaletteRoleResolver.ResolvedPalette p = resolveActivePalette(context);
+        boolean paletteMode = p != null && !shouldSoftenDarkAccent(context);
+        if (paletteMode && isPaletteAccentLowContrast(context)) {
+            drawable.setStroke(dpToPx(context, 1), p.accentText);
+        }
         if (view instanceof MaterialButton) {
             MaterialButton btn = (MaterialButton) view;
             btn.setBackgroundTintList(null);
             btn.setStrokeWidth(0);
+            if (paletteMode) {
+                btn.setTextColor(p.accentOnFill);
+                btn.setIconTint(ColorStateList.valueOf(p.accentOnFill));
+            }
+        } else if (paletteMode && view instanceof TextView) {
+            ((TextView) view).setTextColor(p.accentOnFill);
         }
-        view.setBackground(createAccentDrawable(view.getContext(), cornerDp));
+        view.setBackground(drawable);
     }
 
     public static void applyAccentOutline(MaterialButton button, int strokeDp, int cornerDp) {
         if (button == null) return;
         ACCENT_OUTLINE_BUTTONS.put(button, new int[]{strokeDp, cornerDp});
         Context context = button.getContext();
-        int accent = resolvePrimaryColor(context);
+        int accent = resolveAccentTextColor(context);
         button.setBackgroundTintList(ColorStateList.valueOf(resolveSubtleBgColor(context)));
         button.setTextColor(accent);
         button.setIconTint(ColorStateList.valueOf(accent));
@@ -641,7 +986,7 @@ public final class ThemePaletteManager {
         for (TextView tv : views) {
             if (tv != null) {
                 ACCENT_TEXT_VIEWS.put(tv, Boolean.TRUE);
-                tv.setTextColor(resolvePrimaryColor(tv.getContext()));
+                tv.setTextColor(resolveAccentTextColor(tv.getContext()));
             }
         }
     }
@@ -671,10 +1016,8 @@ public final class ThemePaletteManager {
     }
 
     private static void applyDialogButtonColors(AlertDialog dialog, Context context) {
-        int accent = resolvePrimaryColor(context);
-        int secondary = shouldSoftenDarkAccent(context)
-                ? PAPER_TEXT_SECONDARY
-                : ContextCompat.getColor(context, R.color.text_secondary);
+        int accent = resolveAccentTextColor(context);
+        int secondary = ThemeColors.get(context, R.color.text_secondary);
         Button pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         if (pos != null) pos.setTextColor(accent);
         Button neg = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);

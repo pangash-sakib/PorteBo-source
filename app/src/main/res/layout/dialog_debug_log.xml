@@ -50,6 +50,7 @@
         android:layout_marginTop="10dp"
         android:background="@drawable/bg_pill_toggle"
         android:drawableStart="@drawable/ic_search"
+        android:drawableTint="@color/text_secondary"
         android:drawablePadding="8dp"
         android:hint="@string/debug_log_search_hint"
         android:imeOptions="actionSearch"

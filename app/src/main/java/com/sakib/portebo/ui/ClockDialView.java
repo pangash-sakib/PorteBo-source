@@ -316,9 +316,9 @@ public class ClockDialView extends View {
         if (radius <= 0f) return;
 
         int accent = ThemePaletteManager.resolvePrimaryColor(ctx);
-        facePaint.setColor(ContextCompat.getColor(ctx, R.color.bg_card_subtle));
-        borderPaint.setColor(ContextCompat.getColor(ctx, R.color.border_card));
-        outerTextPaint.setColor(ContextCompat.getColor(ctx, R.color.text_primary));
+        facePaint.setColor(ThemeColors.get(ctx, R.color.bg_card_subtle));
+        borderPaint.setColor(ThemeColors.get(ctx, R.color.border_card));
+        outerTextPaint.setColor(ThemeColors.get(ctx, R.color.text_primary));
         handPaint.setColor(accent);
         selectorPaint.setColor(accent);
 

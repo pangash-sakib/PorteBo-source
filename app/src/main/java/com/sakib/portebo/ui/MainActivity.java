@@ -602,7 +602,7 @@ public class MainActivity extends PaletteActivity {
 
         TextView title = new TextView(this);
         title.setText(R.string.update_ready_install_title);
-        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        title.setTextColor(ThemeColors.get(this, R.color.text_primary));
         title.setTextSize(18f);
         title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
@@ -612,7 +612,7 @@ public class MainActivity extends PaletteActivity {
                 ? getString(R.string.update_ready_install_message)
                 : getString(R.string.update_ready_install_message_version,
                         BengaliDateFormat.digits(this, pending.versionName)));
-        message.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        message.setTextColor(ThemeColors.get(this, R.color.text_secondary));
         message.setTextSize(13f);
         message.setLineSpacing(0f, 1.25f);
         LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
@@ -758,7 +758,7 @@ public class MainActivity extends PaletteActivity {
 
         TextView title = new TextView(this);
         title.setText(R.string.setup_complete_title);
-        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        title.setTextColor(ThemeColors.get(this, R.color.text_primary));
         title.setTextSize(18f);
         title.setTypeface(null, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
@@ -766,7 +766,7 @@ public class MainActivity extends PaletteActivity {
 
         TextView message = new TextView(this);
         message.setText(R.string.setup_complete_message);
-        message.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        message.setTextColor(ThemeColors.get(this, R.color.text_secondary));
         message.setTextSize(13f);
         message.setLineSpacing(0f, 1.25f);
         message.setGravity(Gravity.CENTER);
@@ -887,14 +887,14 @@ public class MainActivity extends PaletteActivity {
 
         TextView title = new TextView(this);
         title.setText(R.string.tiers_reminder_title);
-        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        title.setTextColor(ThemeColors.get(this, R.color.text_primary));
         title.setTextSize(18f);
         title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
 
         TextView message = new TextView(this);
         message.setText(R.string.tiers_reminder_message);
-        message.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        message.setTextColor(ThemeColors.get(this, R.color.text_secondary));
         message.setTextSize(13f);
         message.setLineSpacing(0f, 1.25f);
         LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
@@ -979,7 +979,7 @@ public class MainActivity extends PaletteActivity {
 
     private void updateNavColors(int activeIndex) {
         int activeColor = Motion.resolvePillSelectedTextColor(this);
-        int inactiveColor = ContextCompat.getColor(this, R.color.text_secondary);
+        int inactiveColor = ThemeColors.get(this, R.color.text_secondary);
         for (int i = 0; i < navLabels.length; i++) {
             if (navLabels[i] != null) {
                 navLabels[i].setTextColor(i == activeIndex ? activeColor : inactiveColor);
@@ -1342,7 +1342,8 @@ public class MainActivity extends PaletteActivity {
             homeBellSwungThisShow = false;
         }
         refreshGuardianGates();
-        if (createdNew && ThemePaletteManager.isEyeComfortEnabled(this) && !isFinishing() && !isDestroyed()) {
+        if (createdNew && (ThemePaletteManager.isEyeComfortEnabled(this)
+                || ThemePaletteManager.isPaletteActive(this)) && !isFinishing() && !isDestroyed()) {
             ThemePaletteManager.applyEyeComfortOverlay(MainActivity.this, false);
         }
         updateNavColors(index);

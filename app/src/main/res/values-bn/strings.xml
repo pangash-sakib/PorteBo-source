@@ -855,4 +855,8 @@
     <string name="palette_report_share_subject">PorteBo প্যালেট রিপোর্ট</string>
     <string name="palette_report_share_failed">রিপোর্ট ফাইল তৈরি করা যায়নি</string>
     <string name="palette_report_no_share_app">রিপোর্ট শেয়ার করার অ্যাপ পাওয়া যায়নি</string>
+    <!-- Fix 52 stage 2: Try palette -->
+    <string name="try_palette_btn">প্যালেট পরীক্ষা করুন</string>
+    <string name="try_palette_title">প্যালেট পরীক্ষা করুন</string>
+    <string name="try_palette_none">কোনোটি নয় (বর্তমান রঙ)</string>
 </resources>

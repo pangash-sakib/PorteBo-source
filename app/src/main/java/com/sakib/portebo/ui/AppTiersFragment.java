@@ -1434,7 +1434,7 @@ public class AppTiersFragment extends Fragment {
             Motion.configurePillIndicator(filterPillIndicator, ctx, 15, true, 16f, 4f);
         }
         applyTabStyle(all, selectedTier == null, onAccent,
-                ContextCompat.getColor(ctx, R.color.text_primary));
+                ThemeColors.get(ctx, R.color.text_primary));
         applyTabStyle(w, selectedTier == AppItem.Tier.WHITELIST, onAccent,
                 ContextCompat.getColor(ctx, R.color.tier_whitelist));
         applyTabStyle(g, selectedTier == AppItem.Tier.GREYLIST, onAccent,

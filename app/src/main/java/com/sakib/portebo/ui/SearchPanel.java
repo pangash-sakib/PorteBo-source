@@ -178,8 +178,8 @@ public class SearchPanel extends MaterialCardView {
         Context ctx = getContext();
         Context loc = LanguageManager.wrap(ctx);
         accentColor = ThemePaletteManager.resolvePrimaryColor(ctx);
-        setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.bg_card));
-        setStrokeColor(ContextCompat.getColor(ctx, R.color.border_card));
+        setCardBackgroundColor(ThemeColors.get(ctx, R.color.bg_card));
+        setStrokeColor(ThemeColors.get(ctx, R.color.border_card));
         recentHeader.setText(loc.getString(R.string.tier_search_recent));
         categoriesHeader.setText(loc.getString(R.string.tier_search_categories));
         noResultsView.setText(loc.getString(R.string.tier_search_no_results));
@@ -316,9 +316,9 @@ public class SearchPanel extends MaterialCardView {
         } else {
             categoriesSection.setVisibility(View.VISIBLE);
             categoriesContainer.removeAllViews();
-            int chipBg = ContextCompat.getColor(ctx, R.color.bg_card_elevated);
-            int chipStroke = ContextCompat.getColor(ctx, R.color.border_card);
-            int textPrimary = ContextCompat.getColor(ctx, R.color.text_primary);
+            int chipBg = ThemeColors.get(ctx, R.color.bg_card_elevated);
+            int chipStroke = ThemeColors.get(ctx, R.color.border_card);
+            int textPrimary = ThemeColors.get(ctx, R.color.text_primary);
             int padH = ThemePaletteManager.dpToPx(ctx, 12);
             int padV = ThemePaletteManager.dpToPx(ctx, 7);
             int gap = ThemePaletteManager.dpToPx(ctx, 8);
@@ -491,7 +491,7 @@ public class SearchPanel extends MaterialCardView {
         GradientDrawable catBg = new GradientDrawable();
         catBg.setShape(GradientDrawable.RECTANGLE);
         catBg.setCornerRadius(ThemePaletteManager.dpToPx(ctx, 6));
-        catBg.setColor(ContextCompat.getColor(ctx, R.color.bg_card_subtle));
+        catBg.setColor(ThemeColors.get(ctx, R.color.bg_card_subtle));
         cat.setBackground(catBg);
 
         int tierColor;

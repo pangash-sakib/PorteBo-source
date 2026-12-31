@@ -48,7 +48,20 @@ public final class PaletteRoleResolver {
     private static final int PURE_BLACK = 0xFF000000;
 
     public static final float LOW_CHROMA_THRESHOLD = 0.20f;
+    public static final float TEXT_SECONDARY_MUTED_MAX_S = 0.35f;
     private static final float MIN_DARK_SURFACE_STEP = 0.03f;
+
+    @ColorInt
+    private static int capSaturation(@ColorInt int color, float maxSat, boolean[] capped) {
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color | 0xFF000000, hsl);
+        if (hsl[1] > maxSat) {
+            hsl[1] = maxSat;
+            capped[0] = true;
+            return ColorUtils.HSLToColor(hsl) | 0xFF000000;
+        }
+        return color;
+    }
 
     private PaletteRoleResolver() {}
 
@@ -456,16 +469,18 @@ public final class PaletteRoleResolver {
             origins.put("textPrimary", tpRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
             if (!tpRes.passed) failures.add("textPrimary");
 
-            int tsBase = ColorUtils.blendARGB(s4, s5, 0.35f);
+            boolean[] tsCap = {false};
+            int tsBase = capSaturation(ColorUtils.blendARGB(s4, s5, 0.35f), TEXT_SECONDARY_MUTED_MAX_S, tsCap);
             AdjustResult tsRes = adjustForContrast(tsBase, new int[]{bgCard}, new double[]{4.5}, true);
             textSecondary = tsRes.color;
-            origins.put("textSecondary", tsRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            origins.put("textSecondary", (tsCap[0] || tsRes.adjusted) ? Origin.ADJUSTED : Origin.PALETTE);
             if (!tsRes.passed) failures.add("textSecondary");
 
-            int tmBase = ColorUtils.blendARGB(s3, s4, 0.45f);
+            boolean[] tmCap = {false};
+            int tmBase = capSaturation(ColorUtils.blendARGB(s3, s4, 0.45f), TEXT_SECONDARY_MUTED_MAX_S, tmCap);
             AdjustResult tmRes = adjustForContrast(tmBase, new int[]{bgCard}, new double[]{3.5}, true);
             textMuted = tmRes.color;
-            origins.put("textMuted", tmRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            origins.put("textMuted", (tmCap[0] || tmRes.adjusted) ? Origin.ADJUSTED : Origin.PALETTE);
             if (!tmRes.passed) failures.add("textMuted");
 
             accent = s3;
@@ -524,15 +539,18 @@ public final class PaletteRoleResolver {
             origins.put("textPrimary", tpRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
             if (!tpRes.passed) failures.add("textPrimary");
 
-            AdjustResult tsRes = adjustForContrast(s1, new int[]{bgCard}, new double[]{4.5}, false);
+            boolean[] tsCap = {false};
+            int tsBase = capSaturation(s1, TEXT_SECONDARY_MUTED_MAX_S, tsCap);
+            AdjustResult tsRes = adjustForContrast(tsBase, new int[]{bgCard}, new double[]{4.5}, false);
             textSecondary = tsRes.color;
-            origins.put("textSecondary", tsRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            origins.put("textSecondary", (tsCap[0] || tsRes.adjusted) ? Origin.ADJUSTED : Origin.PALETTE);
             if (!tsRes.passed) failures.add("textSecondary");
 
-            int tmBase = ColorUtils.blendARGB(s1, s2, 0.55f);
+            boolean[] tmCap = {false};
+            int tmBase = capSaturation(ColorUtils.blendARGB(s1, s2, 0.55f), TEXT_SECONDARY_MUTED_MAX_S, tmCap);
             AdjustResult tmRes = adjustForContrast(tmBase, new int[]{bgCard}, new double[]{3.5}, false);
             textMuted = tmRes.color;
-            origins.put("textMuted", tmRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
+            origins.put("textMuted", (tmCap[0] || tmRes.adjusted) ? Origin.ADJUSTED : Origin.PALETTE);
             if (!tmRes.passed) failures.add("textMuted");
 
             accent = s3;

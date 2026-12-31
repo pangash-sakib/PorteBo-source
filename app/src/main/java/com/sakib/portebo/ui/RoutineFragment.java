@@ -1160,8 +1160,8 @@ public class RoutineFragment extends Fragment {
         MaterialButton saveBtn = form.findViewById(R.id.btnSaveExam);
 
         int accent = ThemePaletteManager.resolvePrimaryColor(requireContext());
-        int offThumb = ContextCompat.getColor(requireContext(), R.color.text_secondary);
-        int offTrack = ContextCompat.getColor(requireContext(), R.color.border_card);
+        int offThumb = ThemeColors.get(requireContext(), R.color.text_secondary);
+        int offTrack = ThemeColors.get(requireContext(), R.color.border_card);
         int onTrack = ColorUtils.setAlphaComponent(accent, 110);
         final String tzId = TimeZone.getDefault().getID();
 

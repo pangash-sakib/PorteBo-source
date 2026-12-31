@@ -163,10 +163,10 @@ public final class AppTierSortPopover {
 
         boolean isRtl = ViewCompat.getLayoutDirection(host) == ViewCompat.LAYOUT_DIRECTION_RTL;
         int accent = ThemePaletteManager.resolvePrimaryColor(context);
-        int textPrimary = ContextCompat.getColor(context, R.color.text_primary);
-        int textSecondary = ContextCompat.getColor(context, R.color.text_secondary);
-        int textMuted = ContextCompat.getColor(context, R.color.text_muted);
-        int dividerColor = ContextCompat.getColor(context, R.color.divider_subtle);
+        int textPrimary = ThemeColors.get(context, R.color.text_primary);
+        int textSecondary = ThemeColors.get(context, R.color.text_secondary);
+        int textMuted = ThemeColors.get(context, R.color.text_muted);
+        int dividerColor = ThemeColors.get(context, R.color.divider_subtle);
 
         FrameLayout scrim = new FrameLayout(context);
         scrim.setClickable(true);
@@ -176,8 +176,8 @@ public final class AppTierSortPopover {
         scrim.setOnClickListener(v -> dismiss());
 
         MaterialCardView card = new MaterialCardView(context);
-        card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.bg_card));
-        card.setStrokeColor(ContextCompat.getColor(context, R.color.border_card));
+        card.setCardBackgroundColor(ThemeColors.get(context, R.color.bg_card));
+        card.setStrokeColor(ThemeColors.get(context, R.color.border_card));
         card.setStrokeWidth(ThemePaletteManager.dpToPx(context, 1));
         card.setRadius(ThemePaletteManager.dpToPx(context, 16));
         card.setCardElevation(ThemePaletteManager.dpToPx(context, 12));
@@ -341,7 +341,8 @@ public final class AppTierSortPopover {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        if (activity != null && PrefsManager.isDarkMode() && ThemePaletteManager.isEyeComfortEnabled(activity)) {
+        if (activity != null && ((PrefsManager.isDarkMode() && ThemePaletteManager.isEyeComfortEnabled(activity))
+                || ThemePaletteManager.isPaletteActive(activity))) {
             ThemePaletteManager.applyEyeComfortOverlay(activity, false);
         }
 

@@ -33,6 +33,7 @@ import com.sakib.portebo.data.PrefsManager;
 import com.sakib.portebo.model.AppItem;
 import com.sakib.portebo.security.ParentControlManager;
 import com.sakib.portebo.service.AppMonitorService;
+import com.sakib.portebo.ui.ThemeColors;
 import com.sakib.portebo.ui.ThemePaletteManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
@@ -140,8 +141,8 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         if (!AnimUtils.areAnimationsEnabled(c)) return;
 
         final MaterialCardView card = (MaterialCardView) vh.itemView;
-        final int baseStrokeColor = ContextCompat.getColor(c, R.color.border_card);
-        final int baseBgColor = ContextCompat.getColor(c, R.color.bg_card);
+        final int baseStrokeColor = ThemeColors.get(c, R.color.border_card);
+        final int baseBgColor = ThemeColors.get(c, R.color.bg_card);
         final int accent = ThemePaletteManager.resolvePrimaryColor(c);
         final int peakBg = ColorUtils.blendARGB(baseBgColor, accent, 0.14f);
         final int baseStrokePx = ThemePaletteManager.dpToPx(c, 1);
@@ -191,9 +192,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
     }
 
     private void resetCardStyle(@NonNull MaterialCardView card) {
-        card.setStrokeColor(ContextCompat.getColor(c, R.color.border_card));
+        card.setStrokeColor(ThemeColors.get(c, R.color.border_card));
         card.setStrokeWidth(ThemePaletteManager.dpToPx(c, 1));
-        card.setCardBackgroundColor(ContextCompat.getColor(c, R.color.bg_card));
+        card.setCardBackgroundColor(ThemeColors.get(c, R.color.bg_card));
     }
 
     public Map<String, String> getSubtitlesSnapshot() {
@@ -726,7 +727,8 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
         bindCategoryAndSubtitle(h, a);
         IconCache.load(c, a.getPackageName(), h.icon);
 
-        String accentKey = ThemePaletteManager.isGradientMode(c)
+        String accentKey = ThemePaletteManager.getPaletteId(c)
+                + ":" + ThemePaletteManager.isGradientMode(c)
                 + ":" + ThemePaletteManager.resolvePrimaryColor(c)
                 + ":" + ThemePaletteManager.resolveSecondaryGradientColor(c)
                 + ":" + ThemePaletteManager.getGradientAngle(c)
@@ -827,7 +829,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
             h.muteLabel.setTextColor(red);
             h.muteLabel.setText(c.getString(R.string.tier_muted_label));
         } else {
-            int sec = ContextCompat.getColor(c, R.color.text_secondary);
+            int sec = ThemeColors.get(c, R.color.text_secondary);
             h.muteBtn.setBackgroundResource(R.drawable.bg_pill_toggle);
             h.muteIcon.setImageResource(R.drawable.ic_notification_bell);
             h.muteIcon.setColorFilter(sec);
@@ -899,7 +901,7 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
 
     private void color(Holder h, AppItem.Tier t) {
         int onAccent = Motion.resolvePillSelectedTextColor(c);
-        int normal = ContextCompat.getColor(c, R.color.text_secondary);
+        int normal = ThemeColors.get(c, R.color.text_secondary);
         h.white.setTextColor(t == AppItem.Tier.WHITELIST ? onAccent : normal);
         h.grey.setTextColor(t == AppItem.Tier.GREYLIST ? onAccent : normal);
         h.black.setTextColor(t == AppItem.Tier.BLACKLIST ? onAccent : normal);

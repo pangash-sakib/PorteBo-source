@@ -30,7 +30,7 @@ public final class MenuCloseDrawable extends Drawable {
 
     public MenuCloseDrawable(@NonNull Context context) {
         sizePx = ThemePaletteManager.dpToPx(context, 24);
-        baseColor = ContextCompat.getColor(context, R.color.text_primary);
+        baseColor = ThemeColors.get(context, R.color.text_primary);
         resolvedColor = baseColor;
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);

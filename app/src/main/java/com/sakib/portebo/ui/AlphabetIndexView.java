@@ -125,7 +125,7 @@ public class AlphabetIndexView extends View {
     public void refreshTheme() {
         Context c = getContext();
         activeColor = ThemePaletteManager.resolvePrimaryColor(c);
-        textColor = ContextCompat.getColor(c, R.color.text_secondary);
+        textColor = ThemeColors.get(c, R.color.text_secondary);
         thumbColor = ColorUtils.setAlphaComponent(textColor, 95);
         if (bubbleView != null) {
             GradientDrawable bg = new GradientDrawable();

@@ -713,8 +713,7 @@ public class HomeFragment extends Fragment {
         if (!isAdded()) return;
         Context ctx = requireContext();
         int onAccent = Motion.resolvePillSelectedTextColor(ctx);
-        int inactive = ThemePaletteManager.resolveColorForTheme(
-                ctx, ContextCompat.getColor(ctx, R.color.text_secondary));
+        int inactive = ThemeColors.get(ctx, R.color.text_secondary);
         if (tabUsage24h != null) tabUsage24h.setTextColor(activeIndex == 0 ? onAccent : inactive);
         if (tabUsage7d != null) tabUsage7d.setTextColor(activeIndex == 1 ? onAccent : inactive);
         if (tabUsage30d != null) tabUsage30d.setTextColor(activeIndex == 2 ? onAccent : inactive);
@@ -1203,8 +1202,7 @@ public class HomeFragment extends Fragment {
         tv.setPadding(padH, 0, padH, 0);
         tv.setTextSize(12f);
         tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
-        int inactive = ThemePaletteManager.resolveColorForTheme(
-                ctx, ContextCompat.getColor(ctx, R.color.text_secondary));
+        int inactive = ThemeColors.get(ctx, R.color.text_secondary);
         tv.setTextColor(selected ? Motion.resolvePillSelectedTextColor(ctx) : inactive);
         if (selected) {
             tv.setBackground(Motion.createSoftPillDrawable(ctx, 15));

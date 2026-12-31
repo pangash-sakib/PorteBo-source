@@ -856,4 +856,8 @@
     <string name="palette_report_share_subject">PorteBo palette report</string>
     <string name="palette_report_share_failed">Could not create report file</string>
     <string name="palette_report_no_share_app">No app found to share the report</string>
+    <!-- Fix 52 stage 2: Try palette -->
+    <string name="try_palette_btn">Try palette</string>
+    <string name="try_palette_title">Try palette</string>
+    <string name="try_palette_none">None (current colors)</string>
 </resources>

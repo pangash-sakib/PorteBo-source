@@ -254,10 +254,11 @@ public class ChecklistCard extends MaterialCardView {
     }
 
     private void init(@NonNull Context context) {
-        setCardBackgroundColor(ContextCompat.getColor(context, R.color.bg_card));
+        setCardBackgroundColor(ThemeColors.get(context, R.color.bg_card));
         setRadius(context.getResources().getDimension(R.dimen.radius_card));
         setCardElevation(0f);
-        setStrokeColor(ContextCompat.getColor(context, R.color.border_card));
+        if (isAttachedToWindow() && (ThemePaletteManager.isEyeComfortEnabled(ctx)
+                    || ThemePaletteManager.isPaletteActive(ctx))) {
         setStrokeWidth(ThemePaletteManager.dpToPx(context, 1));
 
         LayoutInflater.from(context).inflate(R.layout.view_checklist_card, this, true);
@@ -1236,11 +1237,11 @@ public class ChecklistCard extends MaterialCardView {
     }
 
     private int getTrackColor(@NonNull Context ctx) {
-        return ColorUtils.setAlphaComponent(ContextCompat.getColor(ctx, R.color.text_secondary), 64);
+        return ColorUtils.setAlphaComponent(ThemeColors.get(ctx, R.color.text_secondary), 64);
     }
 
     private int getMutedStrokeColor(@NonNull Context ctx) {
-        return ColorUtils.setAlphaComponent(ContextCompat.getColor(ctx, R.color.text_secondary), 90);
+        return ColorUtils.setAlphaComponent(ThemeColors.get(ctx, R.color.text_secondary), 90);
     }
 
     private int getCardFillColor() {

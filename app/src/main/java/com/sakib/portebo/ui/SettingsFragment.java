@@ -88,7 +88,7 @@ public class SettingsFragment extends Fragment {
     private AnimatedThemeToggleView themeToggle;
     private MaterialButton englishBtn, banglaBtn, chooseColorBtn;
     private MaterialButton allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn;
-    private MaterialButton devDebugBtn, devUsageAccuracyBtn, devAppCategoriesBtn, devPaletteReportBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn;
+    private MaterialButton devDebugBtn, devUsageAccuracyBtn, devAppCategoriesBtn, devPaletteReportBtn, devTryPaletteBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn;
     private MaterialButton sendFeedbackBtn, privacyPolicyBtn, collapseAboutBtn, checkUpdatesBtn, showGettingStartedBtn;
     private ScrollView lastCrashScroll;
     private TextView settingsTitle, settingsSubtitle, themeDesc, langDesc;
@@ -137,7 +137,7 @@ public class SettingsFragment extends Fragment {
         AnimUtils.attachPress(
                 eyeComfortBtn, themeToggle, englishBtn, banglaBtn, chooseColorBtn,
                 allowAccessibilityBtn, allowOverlayBtn, allowMuteBtn, saveWarningsBtn,
-                devDebugBtn, devUsageAccuracyBtn, devAppCategoriesBtn, devPaletteReportBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn,
+                devDebugBtn, devUsageAccuracyBtn, devAppCategoriesBtn, devPaletteReportBtn, devTryPaletteBtn, crashCopyBtn, crashShareBtn, crashClearBtn, devSimulateCrashBtn, devLogoutBtn,
                 collapseAboutBtn, sendFeedbackBtn, privacyPolicyBtn, checkUpdatesBtn, showGettingStartedBtn, versionPill, footerInstagram
         );
         applyBrandingAndCopy();
@@ -215,6 +215,7 @@ public class SettingsFragment extends Fragment {
         devUsageAccuracyBtn = v.findViewById(R.id.btnDevUsageAccuracy);
         devAppCategoriesBtn = v.findViewById(R.id.btnDevAppCategories);
         devPaletteReportBtn = v.findViewById(R.id.btnDevPaletteReport);
+        devTryPaletteBtn = v.findViewById(R.id.btnDevTryPalette);
         lastCrashTitle = v.findViewById(R.id.tvLastCrashTitle);
         lastCrashScroll = v.findViewById(R.id.scrollLastCrash);
         lastCrashContent = v.findViewById(R.id.tvLastCrashContent);
@@ -268,7 +269,7 @@ public class SettingsFragment extends Fragment {
             eyeComfortBtn.setColorFilter(0xFFD97706);
         } else {
             eyeComfortBtn.setBackgroundTintList(null);
-            eyeComfortBtn.setColorFilter(ContextCompat.getColor(requireContext(), R.color.text_secondary));
+            eyeComfortBtn.setColorFilter(ThemeColors.get(requireContext(), R.color.text_secondary));
         }
         eyeComfortBtn.setContentDescription(getString(
                 enabled ? R.string.a11y_eye_comfort_on : R.string.a11y_eye_comfort_off
@@ -461,6 +462,9 @@ public class SettingsFragment extends Fragment {
         if (devPaletteReportBtn != null) {
             devPaletteReportBtn.setOnClickListener(v -> showPaletteReportDialog());
         }
+        if (devTryPaletteBtn != null) {
+            devTryPaletteBtn.setOnClickListener(v -> showTryPaletteDialog());
+        }
         if (lastCrashScroll != null) {
             lastCrashScroll.setOnTouchListener((v, event) -> {
                 int action = event.getActionMasked();
@@ -651,6 +655,9 @@ public class SettingsFragment extends Fragment {
         if (devPaletteReportBtn != null) {
             ThemePaletteManager.applyNeutralOutline(devPaletteReportBtn, 14);
         }
+        if (devTryPaletteBtn != null) {
+            ThemePaletteManager.applyNeutralOutline(devTryPaletteBtn, 14);
+        }
         ThemePaletteManager.applyAccentBackground(crashCopyBtn, 12);
         ThemePaletteManager.applyNeutralOutline(crashShareBtn, 12);
         ThemePaletteManager.applyNeutralOutline(crashClearBtn, 12);
@@ -720,6 +727,9 @@ public class SettingsFragment extends Fragment {
         if (devPaletteReportBtn != null) {
             devPaletteReportBtn.setText(R.string.palette_report_btn);
         }
+        if (devTryPaletteBtn != null) {
+            devTryPaletteBtn.setText(R.string.try_palette_btn);
+        }
         lastCrashTitle.setText(R.string.crash_last_section_title);
         crashCopyBtn.setText(R.string.crash_btn_copy);
         crashShareBtn.setText(R.string.crash_btn_share);
@@ -768,7 +778,7 @@ public class SettingsFragment extends Fragment {
             button.setAlpha(1f);
         } else {
             ThemePaletteManager.applyNeutralOutline(button, 14);
-            button.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
+            button.setTextColor(ThemeColors.get(requireContext(), R.color.text_secondary));
             button.setAlpha(0.85f);
         }
     }
@@ -794,7 +804,7 @@ public class SettingsFragment extends Fragment {
         statusView.setText(granted ? R.string.perm_status_granted : R.string.perm_status_off);
         if (granted) {
             ThemePaletteManager.applyNeutralOutline(btn, 10);
-            btn.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
+            btn.setTextColor(ThemeColors.get(requireContext(), R.color.text_primary));
             btn.setText(R.string.perm_btn_manage);
         } else {
             ThemePaletteManager.applyAccentBackground(btn, 10);
@@ -837,14 +847,14 @@ public class SettingsFragment extends Fragment {
 
         TextView title = new TextView(context);
         title.setText(R.string.restricted_settings_title);
-        title.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        title.setTextColor(ThemeColors.get(context, R.color.text_primary));
         title.setTextSize(18f);
         title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
 
         TextView message = new TextView(context);
         message.setText(R.string.restricted_settings_message);
-        message.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        message.setTextColor(ThemeColors.get(context, R.color.text_secondary));
         message.setTextSize(13f);
         message.setLineSpacing(0f, 1.25f);
         LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
@@ -938,14 +948,14 @@ public class SettingsFragment extends Fragment {
 
         TextView title = new TextView(context);
         title.setText(R.string.acc_start_timeout_title);
-        title.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        title.setTextColor(ThemeColors.get(context, R.color.text_primary));
         title.setTextSize(18f);
         title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
 
         TextView message = new TextView(context);
         message.setText(R.string.acc_start_timeout_message);
-        message.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        message.setTextColor(ThemeColors.get(context, R.color.text_secondary));
         message.setTextSize(13f);
         message.setLineSpacing(0f, 1.25f);
         LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
@@ -1322,8 +1332,8 @@ public class SettingsFragment extends Fragment {
         AnimUtils.attachPress(loadEarlierBtn, share, clear);
 
         int accent = ThemePaletteManager.resolvePrimaryColor(requireContext());
-        int offThumb = ContextCompat.getColor(requireContext(), R.color.text_secondary);
-        int offTrack = ContextCompat.getColor(requireContext(), R.color.border_card);
+        int offThumb = ThemeColors.get(requireContext(), R.color.text_secondary);
+        int offTrack = ThemeColors.get(requireContext(), R.color.border_card);
         int onTrack = ColorUtils.setAlphaComponent(accent, 110);
         verboseSwitch.setChecked(true);
         AnimUtils.animateSwitchColors(verboseSwitch, true, offThumb, accent, offTrack, onTrack, false);
@@ -1730,6 +1740,39 @@ public class SettingsFragment extends Fragment {
                 AppToast.error(requireActivity(), getString(R.string.app_categories_report_no_share_app));
             }
         });
+    }
+
+    private void showTryPaletteDialog() {
+        if (!isAdded() || themeSwitching || languageSwitching) return;
+        Context ctx = requireContext();
+        int count = Palette.ALL.size() + 1;
+        CharSequence[] items = new CharSequence[count];
+        items[0] = getString(R.string.try_palette_none);
+        String activeId = ThemePaletteManager.getPaletteId(ctx);
+        int checked = 0;
+        for (int i = 0; i < Palette.ALL.size(); i++) {
+            Palette p = Palette.ALL.get(i);
+            items[i + 1] = p.name;
+            if (p.id.equals(activeId)) checked = i + 1;
+        }
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(ctx, R.style.ThemeOverlay_PorteBo_Dialog)
+                .setTitle(R.string.try_palette_title)
+                .setSingleChoiceItems(items, checked, (d, which) -> {
+                    d.dismiss();
+                    if (!isAdded() || themeSwitching) return;
+                    if (which == 0) {
+                        ThemePaletteManager.clearPaletteId(ctx);
+                    } else {
+                        ThemePaletteManager.savePaletteId(ctx, Palette.ALL.get(which - 1).id);
+                    }
+                    themeSwitching = true;
+                    recreateHostingWithReveal(devTryPaletteBtn);
+                })
+                .setNegativeButton(R.string.debug_log_btn_close, null)
+                .create();
+        ThemePaletteManager.styleDialog(dialog, ctx);
+        dialog.show();
     }
 
     private void showPaletteReportDialog() {

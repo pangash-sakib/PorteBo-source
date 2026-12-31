@@ -37,6 +37,7 @@ import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 import com.sakib.portebo.R;
+import com.sakib.portebo.ui.ThemeColors;
 import com.sakib.portebo.ui.ThemePaletteManager;
 import java.util.WeakHashMap;
 
@@ -116,6 +117,9 @@ public final class Motion {
     }
 
     public static int resolveOnAccentColor(@NonNull Context context) {
+        if (ThemePaletteManager.isPaletteActive(context)) {
+            return ThemePaletteManager.resolveAccentOnFillColor(context);
+        }
         int c1 = ColorUtils.setAlphaComponent(ThemePaletteManager.resolvePrimaryColor(context), 255);
         int c2 = ThemePaletteManager.isGradientMode(context)
                 ? ColorUtils.setAlphaComponent(ThemePaletteManager.resolveSecondaryGradientColor(context), 255)
@@ -138,12 +142,7 @@ public final class Motion {
     }
 
     public static int resolvePillSelectedTextColor(@NonNull Context context) {
-        boolean isDark = (context.getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        if (isDark && ThemePaletteManager.isEyeComfortEnabled(context)) {
-            return PAPER_TEXT_PRIMARY;
-        }
-        return ContextCompat.getColor(context, R.color.text_primary);
+        return ThemeColors.get(context, R.color.text_primary);
     }
 
     public static PillStretchDrawable createSoftPillDrawable(@NonNull Context context, int cornerDp) {
@@ -165,14 +164,18 @@ public final class Motion {
                 : PillStretchDrawable.SOFT_PILL_ALPHA_STRONG_LIGHT;
         int softAlpha = Math.round(strongRatio * 255f);
         float borderStrokePx = dpToPxF(context, PillStretchDrawable.PILL_STRONG_BORDER_DP);
+        int borderOverride = ThemePaletteManager.isPaletteAccentLowContrast(context)
+                ? ThemePaletteManager.resolveAccentTextColor(context) : 0;
         float cornerPx = dpToPxF(context, cornerDp);
         float underlinePx = dpToPxF(context, PILL_UNDERLINE_HEIGHT_DP);
         float g1 = dpToPxF(context, PILL_GLOW_STEP_1_DP);
         float g2 = dpToPxF(context, PILL_GLOW_STEP_2_DP);
         float g3 = dpToPxF(context, PILL_GLOW_STEP_3_DP);
-        return new PillStretchDrawable(
+        PillStretchDrawable d = new PillStretchDrawable(
                 c1, c2, gradient, orient, softAlpha, cornerPx, underlinePx, g1, g2, g3,
                 fillBounds, false, 0f, 0f, 0f, 0f, 0f, borderStrokePx);
+        d.setPaletteOverrides(borderOverride, 0);
+        return d;
     }
 
     public static void applyAccentGlow(@NonNull View view, int accentColor) {
@@ -222,17 +225,26 @@ public final class Motion {
         float lineThicknessPx = withUnderline ? dpToPxF(context, PillStretchDrawable.LINE_THICKNESS_DP) : underlinePx;
         float minLineWidthPx = withUnderline ? dpToPxF(context, PillStretchDrawable.BEAM_MIN_LINE_WIDTH_DP) : 0f;
         Drawable bg = indicator.getBackground();
+        boolean lowContrast = ThemePaletteManager.isPaletteAccentLowContrast(context);
+        int borderOverride = (!withUnderline && lowContrast)
+                ? ThemePaletteManager.resolveAccentTextColor(context) : 0;
+        int lineOverride = (withUnderline && lowContrast)
+                ? ThemePaletteManager.resolveAccentTextColor(context) : 0;
+        PillStretchDrawable d;
         if (bg instanceof PillStretchDrawable) {
-            ((PillStretchDrawable) bg).updateStyle(
+            d = (PillStretchDrawable) bg;
+            d.updateStyle(
                     c1, c2, gradient, orient, softAlpha, cornerPx, lineThicknessPx, g1, g2, g3,
                     withUnderline, pillInsetPx, containerCornerPx, containerPadHPx,
                     beamBottomAlpha, minLineWidthPx, borderStrokePx);
         } else {
-            indicator.setBackground(new PillStretchDrawable(
+            d = new PillStretchDrawable(
                     c1, c2, gradient, orient, softAlpha, cornerPx, lineThicknessPx, g1, g2, g3,
                     false, withUnderline, pillInsetPx, containerCornerPx, containerPadHPx,
-                    beamBottomAlpha, minLineWidthPx, borderStrokePx));
+                    beamBottomAlpha, minLineWidthPx, borderStrokePx);
+            indicator.setBackground(d);
         }
+        d.setPaletteOverrides(borderOverride, lineOverride);
         indicator.setElevation(0f);
         indicator.setTranslationZ(0f);
         indicator.invalidate();
@@ -558,7 +570,15 @@ public final class Motion {
         private float beamBottomAlpha;
         private float minLineWidthPx;
         private float borderStrokePx;
+        private int borderColorOverride;
+        private int lineColorOverride;
         private int drawableAlpha = 255;
+
+        void setPaletteOverrides(int borderColorOverride, int lineColorOverride) {
+            this.borderColorOverride = borderColorOverride;
+            this.lineColorOverride = lineColorOverride;
+            invalidateSelf();
+        }
         private Shader pillGradShader;
         private Shader lineGradShader;
         private Shader beamVertMaskShader;
@@ -803,9 +823,12 @@ public final class Motion {
                 canvas.drawRoundRect(pillRect, r, r, paint);
 
                 if (borderStrokePx > 0f) {
-                    int borderAlpha = scaleAlpha(Math.round(PILL_STRONG_BORDER_ALPHA * 255f));
+                    int borderAlpha = scaleAlpha(borderColorOverride != 0 ? 255 : Math.round(PILL_STRONG_BORDER_ALPHA * 255f));
                     borderPaint.setStrokeWidth(borderStrokePx);
-                    if (isGradient) {
+                    if (borderColorOverride != 0) {
+                        borderPaint.setShader(null);
+                        borderPaint.setColor(ColorUtils.setAlphaComponent(borderColorOverride, borderAlpha));
+                    } else if (isGradient) {
                         borderPaint.setShader(pillGradShader);
                         borderPaint.setAlpha(borderAlpha);
                     } else {
@@ -890,7 +913,10 @@ public final class Motion {
             }
 
             // 3. Full-strength rounded bottom line (full horizontal gradient across [lineLeft, lineRight])
-            if (isGradient) {
+            if (lineColorOverride != 0) {
+                linePaint.setShader(null);
+                linePaint.setColor(ColorUtils.setAlphaComponent(lineColorOverride, drawAlpha));
+            } else if (isGradient) {
                 mapHorizontalShader(lineGradShader, lineLeft, lineRight);
                 linePaint.setShader(lineGradShader);
                 linePaint.setAlpha(drawAlpha);

@@ -197,7 +197,7 @@ public class UsagePieView extends View {
 
     public static int resolveOthersColor(@NonNull Context context) {
         int textSecondary = ThemePaletteManager.resolveColorForTheme(
-                context, ContextCompat.getColor(context, R.color.text_secondary));
+                context, ThemeColors.get(context, R.color.text_secondary));
         return ColorUtils.setAlphaComponent(textSecondary, Math.round(255f * 0.40f));
     }
 
@@ -244,10 +244,8 @@ public class UsagePieView extends View {
 
     public void refreshTextAndTrackColors() {
         Context ctx = getContext();
-        int textPrimary = ThemePaletteManager.resolveColorForTheme(
-                ctx, ContextCompat.getColor(ctx, R.color.text_primary));
-        int textSecondary = ThemePaletteManager.resolveColorForTheme(
-                ctx, ContextCompat.getColor(ctx, R.color.text_secondary));
+        int textPrimary = ThemeColors.get(ctx, R.color.text_primary);
+        int textSecondary = ThemeColors.get(ctx, R.color.text_secondary);
         centerTimePaint.setColor(textPrimary);
         centerPeriodPaint.setColor(textSecondary);
         centerUpdatedPaint.setColor(ColorUtils.setAlphaComponent(textSecondary, Math.round(255f * 0.75f)));

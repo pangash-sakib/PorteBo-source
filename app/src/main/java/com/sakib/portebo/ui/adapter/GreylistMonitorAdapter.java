@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
 import com.sakib.portebo.model.AppItem;
+import com.sakib.portebo.ui.ThemeColors;
 import com.sakib.portebo.ui.ThemePaletteManager;
 import com.sakib.portebo.util.AnimUtils;
 import com.sakib.portebo.util.BengaliDateFormat;
@@ -189,7 +190,7 @@ public class GreylistMonitorAdapter extends RecyclerView.Adapter<GreylistMonitor
         holder.pbQuota.setMax(PROGRESS_MAX);
         holder.pbQuota.setProgressTintList(ColorStateList.valueOf(statusColor));
         holder.pbQuota.setProgressBackgroundTintList(
-                ColorStateList.valueOf(ContextCompat.getColor(context, R.color.border_card))
+                ColorStateList.valueOf(ThemeColors.get(context, R.color.border_card))
         );
         AnimUtils.animateProgress(holder.pbQuota, progress, PROGRESS_ANIM_MS, animateChange);
     }

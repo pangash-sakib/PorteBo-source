@@ -147,7 +147,7 @@ public final class ColorPickerDialog {
                 TextView lbl = new TextView(context);
                 lbl.setText(gp.labelRes);
                 lbl.setTextSize(10f);
-                lbl.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+                lbl.setTextColor(ThemeColors.get(context, R.color.text_primary));
                 lbl.setGravity(Gravity.CENTER);
                 lbl.setMaxLines(1);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -176,8 +176,8 @@ public final class ColorPickerDialog {
                     ? startHex[0].toUpperCase(Locale.US) + " -> " + endHex[0].toUpperCase(Locale.US)
                     : solidHex[0].toUpperCase(Locale.US));
 
-            int primaryTxt = ContextCompat.getColor(context, R.color.text_primary);
-            int secondaryTxt = ContextCompat.getColor(context, R.color.text_secondary);
+            int primaryTxt = ThemeColors.get(context, R.color.text_primary);
+            int secondaryTxt = ThemeColors.get(context, R.color.text_secondary);
 
             styleModeTab(context, tabSolid, !gradientMode[0], primaryTxt, secondaryTxt);
             styleModeTab(context, tabGrad, gradientMode[0], primaryTxt, secondaryTxt);
@@ -386,8 +386,8 @@ public final class ColorPickerDialog {
             GradientDrawable d = new GradientDrawable();
             d.setShape(GradientDrawable.RECTANGLE);
             d.setCornerRadius(ThemePaletteManager.dpToPx(c, 12));
-            d.setColor(ContextCompat.getColor(c, R.color.bg_card_elevated));
-            d.setStroke(ThemePaletteManager.dpToPx(c, 1), ContextCompat.getColor(c, R.color.border_card));
+            d.setColor(ThemeColors.get(c, R.color.bg_card_elevated));
+            d.setStroke(ThemePaletteManager.dpToPx(c, 1), ThemeColors.get(c, R.color.border_card));
             tab.setBackground(d);
             tab.setTextColor(activeTxt);
         } else {
@@ -409,10 +409,10 @@ public final class ColorPickerDialog {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
         d.setCornerRadius(ThemePaletteManager.dpToPx(c, 12));
-        d.setColor(ContextCompat.getColor(c, selected ? R.color.bg_card_elevated : R.color.bg_card));
+        d.setColor(ThemeColors.get(c, selected ? R.color.bg_card_elevated : R.color.bg_card));
         d.setStroke(
                 ThemePaletteManager.dpToPx(c, selected ? 2 : 1),
-                selected ? accentColor : ContextCompat.getColor(c, R.color.border_card)
+                selected ? accentColor : ThemeColors.get(c, R.color.border_card)
         );
         v.setBackground(d);
     }
@@ -430,7 +430,7 @@ public final class ColorPickerDialog {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
         d.setCornerRadius(ThemePaletteManager.dpToPx(c, 12));
-        int baseBg = ContextCompat.getColor(c, R.color.bg_card);
+        int baseBg = ThemeColors.get(c, R.color.bg_card);
         if (active) {
             d.setColor(Color.argb(34, Color.red(stopColor), Color.green(stopColor), Color.blue(stopColor)));
         } else {
@@ -438,7 +438,7 @@ public final class ColorPickerDialog {
         }
         d.setStroke(
                 ThemePaletteManager.dpToPx(c, active ? 2 : 1),
-                active ? stopColor : ContextCompat.getColor(c, R.color.border_card)
+                active ? stopColor : ThemeColors.get(c, R.color.border_card)
         );
         v.setBackground(d);
     }
@@ -454,8 +454,8 @@ public final class ColorPickerDialog {
             GradientDrawable d = new GradientDrawable();
             d.setShape(GradientDrawable.RECTANGLE);
             d.setCornerRadius(ThemePaletteManager.dpToPx(c, 10));
-            d.setColor(ContextCompat.getColor(c, R.color.bg_card));
-            d.setStroke(ThemePaletteManager.dpToPx(c, 1), ContextCompat.getColor(c, R.color.border_card));
+            d.setColor(ThemeColors.get(c, R.color.bg_card));
+            d.setStroke(ThemePaletteManager.dpToPx(c, 1), ThemeColors.get(c, R.color.border_card));
             btn.setBackground(d);
             btn.setTextColor(mutedTxt);
         }

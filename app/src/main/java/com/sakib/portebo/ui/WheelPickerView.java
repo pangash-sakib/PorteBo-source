@@ -202,16 +202,10 @@ public class WheelPickerView extends FrameLayout {
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         boolean darkPaper = dark && ThemePaletteManager.isEyeComfortEnabled(context);
 
-        primaryTextColor = darkPaper
-                ? PAPER_TEXT_PRIMARY
-                : ContextCompat.getColor(context, R.color.text_primary);
-        secondaryTextColor = darkPaper
-                ? PAPER_TEXT_SECONDARY
-                : ContextCompat.getColor(context, R.color.text_secondary);
+        primaryTextColor = ThemeColors.get(context, R.color.text_primary);
+        secondaryTextColor = ThemeColors.get(context, R.color.text_secondary);
 
-        int borderBase = darkPaper
-                ? PAPER_BORDER_CARD
-                : ContextCompat.getColor(context, R.color.border_card);
+        int borderBase = ThemeColors.get(context, R.color.border_card);
         int accent = ThemePaletteManager.resolvePrimaryColor(context);
 
         int bandFill = ColorUtils.setAlphaComponent(accent, dark ? 36 : 22);

@@ -257,7 +257,7 @@ public final class InfoPopover {
                 ? ColorUtils.blendARGB(cardBgColor, Color.WHITE, DARK_STROKE_WHITE_BLEND)
                 : ColorUtils.blendARGB(
                         cardBgColor,
-                        ContextCompat.getColor(context, R.color.text_primary),
+                        ThemeColors.get(context, R.color.text_primary),
                         LIGHT_STROKE_TEXT_BLEND
                 );
         int strokeW = Math.max(1, ThemePaletteManager.dpToPx(context, 1));
@@ -276,7 +276,7 @@ public final class InfoPopover {
 
         TextView tvTitle = new TextView(context);
         tvTitle.setText(titleRes);
-        tvTitle.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        tvTitle.setTextColor(ThemeColors.get(context, R.color.text_primary));
         tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         tvTitle.setTypeface(tvTitle.getTypeface(), Typeface.BOLD);
         content.addView(tvTitle, new LinearLayout.LayoutParams(
@@ -287,7 +287,7 @@ public final class InfoPopover {
         TextView tvBody = new TextView(context);
         tvBody.setText(bodyRes);
         tvBody.setTextColor(ColorUtils.setAlphaComponent(
-                ContextCompat.getColor(context, R.color.text_primary), BODY_ALPHA));
+                ThemeColors.get(context, R.color.text_primary), BODY_ALPHA));
         tvBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         tvBody.setLineSpacing(0f, 1.22f);
         LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
@@ -400,7 +400,8 @@ public final class InfoPopover {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        if (activity != null && PrefsManager.isDarkMode() && ThemePaletteManager.isEyeComfortEnabled(activity)) {
+        if (activity != null && ((PrefsManager.isDarkMode() && ThemePaletteManager.isEyeComfortEnabled(activity))
+                || ThemePaletteManager.isPaletteActive(activity))) {
             ThemePaletteManager.applyEyeComfortOverlay(activity, false);
         }
 
