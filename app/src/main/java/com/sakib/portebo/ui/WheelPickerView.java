@@ -48,10 +48,6 @@ public class WheelPickerView extends FrameLayout {
     private static final float FLING_VELOCITY_DAMPING = 0.85f;
     private static final int TARGET_VIRTUAL_ROWS = 10000;
 
-    private static final int PAPER_BORDER_CARD = 0xFF3A3835;
-    private static final int PAPER_TEXT_PRIMARY = 0xFFF5F3F0;
-    private static final int PAPER_TEXT_SECONDARY = 0xFFCCC7C1;
-
     private final List<String> items = new ArrayList<>();
     private boolean wrap = false;
     private int rowHeightPx;
@@ -200,7 +196,6 @@ public class WheelPickerView extends FrameLayout {
         if (context == null) return;
         boolean dark = (context.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        boolean darkPaper = dark && ThemePaletteManager.isEyeComfortEnabled(context);
 
         primaryTextColor = ThemeColors.get(context, R.color.text_primary);
         secondaryTextColor = ThemeColors.get(context, R.color.text_secondary);

@@ -128,9 +128,14 @@ public class AlphabetIndexView extends View {
         textColor = ThemeColors.get(c, R.color.text_secondary);
         thumbColor = ColorUtils.setAlphaComponent(textColor, 95);
         if (bubbleView != null) {
+            bubbleView.setTextColor(ThemePaletteManager.isPaletteActive(c)
+                    ? ThemePaletteManager.resolveAccentOnFillColor(c) : 0xFFFFFFFF);
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
             bg.setColor(activeColor);
+            if (ThemePaletteManager.isPaletteAccentLowContrast(c)) {
+                bg.setStroke(ThemePaletteManager.dpToPx(c, 1), ThemePaletteManager.resolveAccentTextColor(c));
+            }
             bubbleView.setBackground(bg);
         }
         invalidate();
@@ -480,15 +485,20 @@ public class AlphabetIndexView extends View {
         int size = ThemePaletteManager.dpToPx(getContext(), 52);
         if (bubbleView == null || bubbleHost != host) {
             hideBubbleImmediate();
-            TextView tv = new TextView(getContext());
+            Context c = getContext();
+            TextView tv = new TextView(c);
             tv.setGravity(Gravity.CENTER);
-            tv.setTextColor(0xFFFFFFFF);
+            tv.setTextColor(ThemePaletteManager.isPaletteActive(c)
+                    ? ThemePaletteManager.resolveAccentOnFillColor(c) : 0xFFFFFFFF);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f);
             tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
-            tv.setElevation(ThemePaletteManager.dpToPx(getContext(), 6));
+            tv.setElevation(ThemePaletteManager.dpToPx(c, 6));
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
             bg.setColor(activeColor);
+            if (ThemePaletteManager.isPaletteAccentLowContrast(c)) {
+                bg.setStroke(ThemePaletteManager.dpToPx(c, 1), ThemePaletteManager.resolveAccentTextColor(c));
+            }
             tv.setBackground(bg);
 
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);

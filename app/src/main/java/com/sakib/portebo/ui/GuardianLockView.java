@@ -41,9 +41,6 @@ public class GuardianLockView extends View {
     private static final float LOCK_BOUNCE_DP = 2.2f;
     private static final long JIGGLE_MS = 320L;
 
-    private static final int DARK_PRIMARY_TEXT = 0xFFF8FAFC;
-    private static final int PAPER_PRIMARY_TEXT = 0xFFF5F3F0;
-
     private static final FloatPropertyCompat<GuardianLockView> LIFT_DP =
             new FloatPropertyCompat<GuardianLockView>("liftDp") {
                 @Override
@@ -468,12 +465,6 @@ public class GuardianLockView extends View {
         if (hasCustomColor) {
             return customColor;
         }
-        int base = ThemeColors.get(getContext(), R.color.text_primary);
-        boolean isDark = (getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        if (isDark && ThemePaletteManager.isEyeComfortEnabled(getContext()) && base == DARK_PRIMARY_TEXT) {
-            return PAPER_PRIMARY_TEXT;
-        }
-        return base;
+        return ThemeColors.get(getContext(), R.color.text_primary);
     }
 }

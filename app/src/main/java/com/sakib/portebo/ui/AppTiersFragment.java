@@ -1433,14 +1433,11 @@ public class AppTiersFragment extends Fragment {
         if (filterPillIndicator != null) {
             Motion.configurePillIndicator(filterPillIndicator, ctx, 15, true, 16f, 4f);
         }
-        applyTabStyle(all, selectedTier == null, onAccent,
-                ThemeColors.get(ctx, R.color.text_primary));
-        applyTabStyle(w, selectedTier == AppItem.Tier.WHITELIST, onAccent,
-                ContextCompat.getColor(ctx, R.color.tier_whitelist));
-        applyTabStyle(g, selectedTier == AppItem.Tier.GREYLIST, onAccent,
-                ContextCompat.getColor(ctx, R.color.tier_greylist));
-        applyTabStyle(b, selectedTier == AppItem.Tier.BLACKLIST, onAccent,
-                ContextCompat.getColor(ctx, R.color.tier_blacklist));
+        int unselected = ThemeColors.get(ctx, R.color.text_secondary);
+        applyTabStyle(all, selectedTier == null, onAccent, unselected);
+        applyTabStyle(w, selectedTier == AppItem.Tier.WHITELIST, onAccent, unselected);
+        applyTabStyle(g, selectedTier == AppItem.Tier.GREYLIST, onAccent, unselected);
+        applyTabStyle(b, selectedTier == AppItem.Tier.BLACKLIST, onAccent, unselected);
         int idx = 0;
         if (selectedTier == AppItem.Tier.WHITELIST) idx = 1;
         else if (selectedTier == AppItem.Tier.GREYLIST) idx = 2;

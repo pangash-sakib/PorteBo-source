@@ -1130,6 +1130,13 @@ public class HomeFragment extends Fragment {
         };
         toggle.setOrientation(LinearLayout.HORIZONTAL);
         toggle.setBackgroundResource(R.drawable.bg_pill_toggle);
+        if (ThemePaletteManager.isPaletteActive(ctx) && !ThemePaletteManager.isDarkEyeComfortActive(ctx)
+                && toggle.getBackground() instanceof GradientDrawable) {
+            GradientDrawable toggleBg = (GradientDrawable) toggle.getBackground().mutate();
+            toggleBg.setColor(ThemeColors.get(ctx, R.color.pill_toggle_bg));
+            toggleBg.setStroke(ThemePaletteManager.dpToPx(ctx, 1), ThemeColors.get(ctx, R.color.border_card));
+            toggle.setBackground(toggleBg);
+        }
         toggle.setPadding(pad, pad, pad, pad);
 
         toggle.addView(optCalendar, new LinearLayout.LayoutParams(

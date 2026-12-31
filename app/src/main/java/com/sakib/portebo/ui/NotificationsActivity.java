@@ -214,7 +214,9 @@ public class NotificationsActivity extends PaletteActivity {
             action.setEnabled(newer);
             if (newer) {
                 ThemePaletteManager.applyAccentBackground(action, 12);
-                action.setTextColor(0xFFFFFFFF);
+                if (!ThemePaletteManager.isPaletteActive(this)) {
+                    action.setTextColor(0xFFFFFFFF);
+                }
             } else {
                 ThemePaletteManager.applyNeutralOutline(action, 12);
                 action.setTextColor(ThemeColors.get(this, R.color.text_secondary));

@@ -1289,7 +1289,9 @@ public class RoutineFragment extends Fragment {
         btn.setText(label);
         if (active) {
             ThemePaletteManager.applyAccentBackground(btn, 10);
-            btn.setTextColor(0xFFFFFFFF);
+            if (!ThemePaletteManager.isPaletteActive(btn.getContext())) {
+                btn.setTextColor(0xFFFFFFFF);
+            }
         } else {
             ThemePaletteManager.applyNeutralOutline(btn, 10);
         }

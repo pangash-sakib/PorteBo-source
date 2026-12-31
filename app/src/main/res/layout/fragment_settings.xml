@@ -337,6 +337,7 @@
 
                 <!-- Row 1: Accessibility -->
                 <LinearLayout
+                    android:id="@+id/rowPermAccessibility"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
@@ -390,6 +391,7 @@
 
                 <!-- Row 2: Overlay -->
                 <LinearLayout
+                    android:id="@+id/rowPermOverlay"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
@@ -443,6 +445,7 @@
 
                 <!-- Row 3: Mute notifications -->
                 <LinearLayout
+                    android:id="@+id/rowPermNotifications"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
@@ -1085,6 +1088,7 @@
 
                     <!-- Tier Guide Card (1 / 2 / 3) -->
                     <LinearLayout
+                        android:id="@+id/cardTierGuide"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"

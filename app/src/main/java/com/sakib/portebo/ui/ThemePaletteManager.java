@@ -10,6 +10,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.os.Build;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.View;
@@ -90,6 +91,14 @@ public final class ThemePaletteManager {
         ids.add(R.id.pillToggleContainer);
         ids.add(R.id.layoutQuotaConfig);
         ids.add(R.id.circleChecklistRow);
+        ids.add(R.id.cpModeToggleContainer);
+        ids.add(R.id.cpBuildGradientCard);
+        ids.add(R.id.cpCustomMixerCard);
+        ids.add(R.id.updateNotesContainer);
+        ids.add(R.id.rowPermAccessibility);
+        ids.add(R.id.rowPermOverlay);
+        ids.add(R.id.rowPermNotifications);
+        ids.add(R.id.cardTierGuide);
         return ids;
     }
     private static final long EYE_COMFORT_FADE_MS = 280L;
@@ -234,6 +243,31 @@ public final class ThemePaletteManager {
             long ms = SystemClock.elapsedRealtime() - t0;
             DebugLog.add("PALETTE walk ms=" + ms + " views=" + visited[0]);
             refreshTrackedViews(decor, false);
+        }
+
+        if (!isFloatingDialog && paletteLayout) {
+            int barColor = activePalette.bgApp;
+            boolean lightBar = ColorUtils.calculateLuminance(barColor) > 0.5;
+            window.setStatusBarColor(barColor);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || !lightBar) {
+                window.setNavigationBarColor(barColor);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                int flags = decor.getSystemUiVisibility();
+                if (lightBar) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                } else {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if (lightBar) {
+                        flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    } else {
+                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                }
+                decor.setSystemUiVisibility(flags);
+            }
         }
 
         // Light mode keeps its warm amber filter intact; Dark mode uses a soft warm-paper glaze over Dark Paper

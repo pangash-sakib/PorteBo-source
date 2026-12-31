@@ -67,7 +67,6 @@ public final class Motion {
     private static final int PILL_GLOW_ALPHA_MID = 41;    // ~16%
     private static final int PILL_GLOW_ALPHA_OUTER = 20;  // ~8%
     private static final float PILL_GLOW_MAX_HEIGHT_FRACTION = 0.28f;
-    private static final int PAPER_TEXT_PRIMARY = 0xFFF5F3F0;
 
     // Spring tokens
     // Damping 0.74 gives ~3.15% overshoot for press-release.

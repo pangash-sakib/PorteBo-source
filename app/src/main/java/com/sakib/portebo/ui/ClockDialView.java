@@ -316,11 +316,16 @@ public class ClockDialView extends View {
         if (radius <= 0f) return;
 
         int accent = ThemePaletteManager.resolvePrimaryColor(ctx);
+        int onAccent = ThemePaletteManager.isPaletteActive(ctx)
+                ? ThemePaletteManager.resolveAccentOnFillColor(ctx)
+                : Color.WHITE;
         facePaint.setColor(ThemeColors.get(ctx, R.color.bg_card_subtle));
         borderPaint.setColor(ThemeColors.get(ctx, R.color.border_card));
         outerTextPaint.setColor(ThemeColors.get(ctx, R.color.text_primary));
         handPaint.setColor(accent);
         selectorPaint.setColor(accent);
+        dotPaint.setColor(onAccent);
+        selectedTextPaint.setColor(onAccent);
 
         canvas.drawCircle(cx, cy, radius, facePaint);
         canvas.drawCircle(cx, cy, radius, borderPaint);
@@ -332,7 +337,13 @@ public class ClockDialView extends View {
 
         canvas.drawLine(cx, cy, selX, selY, handPaint);
         canvas.drawCircle(cx, cy, dp(4f), selectorPaint);
-        canvas.drawCircle(selX, selY, dp(18f) * selectorScale, selectorPaint);
+        float selR = dp(18f) * selectorScale;
+        canvas.drawCircle(selX, selY, selR, selectorPaint);
+        if (ThemePaletteManager.isPaletteAccentLowContrast(ctx)) {
+            borderPaint.setColor(ThemePaletteManager.resolveAccentTextColor(ctx));
+            canvas.drawCircle(selX, selY, selR, borderPaint);
+            borderPaint.setColor(ThemeColors.get(ctx, R.color.border_card));
+        }
 
         int alphaInt = Math.max(0, Math.min(255, Math.round(255f * labelsAlpha)));
         outerTextPaint.setAlpha(alphaInt);

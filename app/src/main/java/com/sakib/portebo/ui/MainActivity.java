@@ -974,6 +974,9 @@ public class MainActivity extends PaletteActivity {
         if (indicator != null) {
             Motion.configurePillIndicator(indicator, this, 22, true, 29f, 4f);
         }
+        if (moreBtn != null && moreBtn.getDrawable() instanceof MenuCloseDrawable) {
+            ((MenuCloseDrawable) moreBtn.getDrawable()).refreshTheme(this);
+        }
         updateNavColors(currentTab);
     }
 

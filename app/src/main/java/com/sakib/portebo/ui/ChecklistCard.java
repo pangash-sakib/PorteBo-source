@@ -454,7 +454,7 @@ public class ChecklistCard extends MaterialCardView {
         }
         if (modernCircle) {
             holder.tickView.setCircleVisible(false);
-            holder.tickView.setColor(Color.WHITE);
+            holder.tickView.setColor(getOnAccentColor(ctx));
         } else {
             holder.tickView.setCircleVisible(true);
             holder.tickView.setColor(ContextCompat.getColor(ctx, R.color.tier_whitelist));
@@ -600,7 +600,7 @@ public class ChecklistCard extends MaterialCardView {
                 holder.circleView.setAlpha(1f);
                 holder.tickView.reset();
                 holder.tickView.setCircleVisible(false);
-                holder.tickView.setColor(Color.WHITE);
+                holder.tickView.setColor(getOnAccentColor(ctx));
                 holder.tickView.setVisibility(View.GONE);
                 holder.labelView.setAlpha(1f);
                 holder.subtextView.setAlpha(1f);
@@ -645,14 +645,14 @@ public class ChecklistCard extends MaterialCardView {
         if (token != dismissToken || !dismissMode) return;
 
         holder.openBtn.setVisibility(View.GONE);
-        holder.circleView.setBackground(createFilledOval(accentColor));
+        holder.circleView.setBackground(createFilledOval(ctx, accentColor));
         holder.circleView.setVisibility(View.VISIBLE);
         holder.circleView.setScaleX(0.8f);
         holder.circleView.setScaleY(0.8f);
         holder.circleView.setAlpha(0f);
         holder.tickView.reset();
         holder.tickView.setCircleVisible(false);
-        holder.tickView.setColor(Color.WHITE);
+        holder.tickView.setColor(getOnAccentColor(ctx));
         holder.tickView.setVisibility(View.GONE);
         holder.labelView.animate().alpha(0.65f).setDuration(STEP_CIRCLE_FILL_MS).setInterpolator(AnimUtils.DECELERATE).start();
         holder.subtextView.animate().alpha(0.65f).setDuration(STEP_CIRCLE_FILL_MS).setInterpolator(AnimUtils.DECELERATE).start();
@@ -859,7 +859,7 @@ public class ChecklistCard extends MaterialCardView {
                     holder.circleView.setAlpha(1f);
                     holder.tickView.reset();
                     holder.tickView.setCircleVisible(false);
-                    holder.tickView.setColor(Color.WHITE);
+                    holder.tickView.setColor(getOnAccentColor(ctx));
                     holder.tickView.setVisibility(View.GONE);
                     holder.openBtn.setVisibility(View.GONE);
                     if (i < segmentProgress.length) {
@@ -999,8 +999,8 @@ public class ChecklistCard extends MaterialCardView {
         RowHolder holder = rowHolders.get(plan.index);
         int accentColor = getAccentColor(ctx);
 
-        // Phase (a): circle fills with scale pop 0.8 -> 1.0, then white tick draws (~470 ms total)
-        holder.circleView.setBackground(createFilledOval(accentColor));
+        // Phase (a): circle fills with scale pop 0.8 -> 1.0, then tick draws (~470 ms total)
+        holder.circleView.setBackground(createFilledOval(ctx, accentColor));
         holder.circleView.setVisibility(View.VISIBLE);
         holder.circleView.setScaleX(0.8f);
         holder.circleView.setScaleY(0.8f);
@@ -1036,7 +1036,7 @@ public class ChecklistCard extends MaterialCardView {
                 holder.shownCompleted = true;
 
                 holder.tickView.setCircleVisible(false);
-                holder.tickView.setColor(Color.WHITE);
+                holder.tickView.setColor(getOnAccentColor(ctx));
                 holder.tickView.setVisibility(View.VISIBLE);
                 if (holder.tickView.isAttachedToWindow()) {
                     holder.tickView.play();
@@ -1177,13 +1177,13 @@ public class ChecklistCard extends MaterialCardView {
         holder.labelView.animate().cancel();
         holder.subtextView.animate().cancel();
         holder.circleView.animate().cancel();
-        holder.circleView.setBackground(createFilledOval(accentColor));
+        holder.circleView.setBackground(createFilledOval(ctx, accentColor));
         holder.circleView.setVisibility(View.VISIBLE);
         holder.circleView.setScaleX(1f);
         holder.circleView.setScaleY(1f);
         holder.circleView.setAlpha(1f);
         holder.tickView.setCircleVisible(false);
-        holder.tickView.setColor(Color.WHITE);
+        holder.tickView.setColor(getOnAccentColor(ctx));
         holder.tickView.setVisibility(View.VISIBLE);
         holder.tickView.showCompleted();
         holder.labelView.setAlpha(0.65f);
@@ -1225,11 +1225,20 @@ public class ChecklistCard extends MaterialCardView {
         circleView.setBackground(ring);
     }
 
-    private GradientDrawable createFilledOval(int fillColor) {
+    private GradientDrawable createFilledOval(@NonNull Context ctx, int fillColor) {
         GradientDrawable fill = new GradientDrawable();
         fill.setShape(GradientDrawable.OVAL);
         fill.setColor(fillColor);
+        if (ThemePaletteManager.isPaletteAccentLowContrast(ctx)) {
+            fill.setStroke(ThemePaletteManager.dpToPx(ctx, 1), ThemePaletteManager.resolveAccentTextColor(ctx));
+        }
         return fill;
+    }
+
+    private int getOnAccentColor(@NonNull Context ctx) {
+        return ThemePaletteManager.isPaletteActive(ctx)
+                ? ThemePaletteManager.resolveAccentOnFillColor(ctx)
+                : Color.WHITE;
     }
 
     private int getAccentColor(@NonNull Context ctx) {

@@ -253,13 +253,17 @@ public final class InfoPopover {
         scrim.setClipToPadding(false);
 
         int cardBgColor = ThemePaletteManager.resolveCardBgColor(context);
-        int cardBorderColor = PrefsManager.isDarkMode()
-                ? ColorUtils.blendARGB(cardBgColor, Color.WHITE, DARK_STROKE_WHITE_BLEND)
-                : ColorUtils.blendARGB(
-                        cardBgColor,
-                        ThemeColors.get(context, R.color.text_primary),
-                        LIGHT_STROKE_TEXT_BLEND
-                );
+        boolean paletteLayout = ThemePaletteManager.isPaletteActive(context)
+                && !ThemePaletteManager.isDarkEyeComfortActive(context);
+        int cardBorderColor = paletteLayout
+                ? ThemeColors.get(context, R.color.border_card)
+                : (PrefsManager.isDarkMode()
+                        ? ColorUtils.blendARGB(cardBgColor, Color.WHITE, DARK_STROKE_WHITE_BLEND)
+                        : ColorUtils.blendARGB(
+                                cardBgColor,
+                                ThemeColors.get(context, R.color.text_primary),
+                                LIGHT_STROKE_TEXT_BLEND
+                        ));
         int strokeW = Math.max(1, ThemePaletteManager.dpToPx(context, 1));
         int cardRadiusPx = ThemePaletteManager.dpToPx(context, 16);
 

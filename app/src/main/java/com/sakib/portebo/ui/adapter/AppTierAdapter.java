@@ -741,6 +741,9 @@ public class AppTierAdapter extends RecyclerView.Adapter<AppTierAdapter.Holder> 
                 GradientDrawable dot = new GradientDrawable();
                 dot.setShape(GradientDrawable.OVAL);
                 dot.setColor(ThemePaletteManager.resolvePrimaryColor(c));
+                if (ThemePaletteManager.isPaletteAccentLowContrast(c)) {
+                    dot.setStroke(ThemePaletteManager.dpToPx(c, 1), ThemePaletteManager.resolveAccentTextColor(c));
+                }
                 h.stagedDot.setBackground(dot);
             }
         }

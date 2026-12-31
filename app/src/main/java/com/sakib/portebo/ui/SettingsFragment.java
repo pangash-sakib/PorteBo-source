@@ -774,7 +774,9 @@ public class SettingsFragment extends Fragment {
     private void styleLangButton(MaterialButton button, boolean selected) {
         if (selected) {
             ThemePaletteManager.applyAccentBackground(button, 14);
-            button.setTextColor(0xFFFFFFFF);
+            if (!ThemePaletteManager.isPaletteActive(button.getContext())) {
+                button.setTextColor(0xFFFFFFFF);
+            }
             button.setAlpha(1f);
         } else {
             ThemePaletteManager.applyNeutralOutline(button, 14);
@@ -808,7 +810,9 @@ public class SettingsFragment extends Fragment {
             btn.setText(R.string.perm_btn_manage);
         } else {
             ThemePaletteManager.applyAccentBackground(btn, 10);
-            btn.setTextColor(0xFFFFFFFF);
+            if (!ThemePaletteManager.isPaletteActive(btn.getContext())) {
+                btn.setTextColor(0xFFFFFFFF);
+            }
             btn.setText(R.string.perm_btn_allow);
         }
     }
@@ -1075,7 +1079,9 @@ public class SettingsFragment extends Fragment {
         ThemePaletteManager.applyNeutralOutline(messengerBtn, 14);
         ThemePaletteManager.applyNeutralOutline(instagramBtn, 14);
         ThemePaletteManager.applyAccentBackground(emailBtn, 14);
-        emailBtn.setTextColor(Color.WHITE);
+        if (!ThemePaletteManager.isPaletteActive(emailBtn.getContext())) {
+            emailBtn.setTextColor(Color.WHITE);
+        }
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_PorteBo_Dialog)
                 .setTitle(R.string.settings_btn_send_feedback)
@@ -1197,7 +1203,9 @@ public class SettingsFragment extends Fragment {
                 : "v" + version;
         tvVersion.setText(verText);
         ThemePaletteManager.applyAccentBackground(tvVersion, 999);
-        tvVersion.setTextColor(Color.WHITE);
+        if (!ThemePaletteManager.isPaletteActive(tvVersion.getContext())) {
+            tvVersion.setTextColor(Color.WHITE);
+        }
         String currentVer = BengaliDateFormat.digits(requireContext(), UpdateManager.getCurrentVersionName(requireContext()));
         tvCurrent.setText(getString(R.string.update_current_version_format, currentVer));
         tvNotesLabel.setText(R.string.update_release_notes_label);

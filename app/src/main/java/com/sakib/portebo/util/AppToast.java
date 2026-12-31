@@ -45,6 +45,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import com.sakib.portebo.R;
 import com.sakib.portebo.ui.LanguageManager;
+import com.sakib.portebo.ui.ThemeColors;
 import com.sakib.portebo.ui.ThemePaletteManager;
 
 public final class AppToast {
@@ -379,6 +380,9 @@ public final class AppToast {
         );
         cardBg.setShape(GradientDrawable.RECTANGLE);
         cardBg.setCornerRadius(cornerRadiusPx);
+        if (palette.cardBorderColor != 0) {
+            cardBg.setStroke(ThemePaletteManager.dpToPx(ctx, 1), palette.cardBorderColor);
+        }
         card.setBackground(cardBg);
         card.setOutlineProvider(new ViewOutlineProvider() {
             @Override
@@ -403,7 +407,7 @@ public final class AppToast {
 
         GradientDrawable haloBg = new GradientDrawable();
         haloBg.setShape(GradientDrawable.OVAL);
-        haloBg.setColor(ColorUtils.setAlphaComponent(Color.WHITE, 51));
+        haloBg.setColor(palette.badgeHaloColor);
         badgeHalo.setBackground(haloBg);
 
         GradientDrawable discBg = new GradientDrawable();
@@ -658,7 +662,13 @@ public final class AppToast {
         boolean isDark = (context.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         boolean darkPaper = isDark && ThemePaletteManager.isEyeComfortEnabled(context);
-        int textPrimary = darkPaper ? PAPER_TEXT_PRIMARY : Color.WHITE;
+        boolean paletteMode = ThemePaletteManager.isPaletteActive(context) && !darkPaper;
+        boolean usePaletteAccent = paletteMode && (type == Type.SUCCESS || type == Type.INFO);
+        int textPrimary = usePaletteAccent
+                ? ThemePaletteManager.resolveAccentOnFillColor(context)
+                : (darkPaper ? PAPER_TEXT_PRIMARY : Color.WHITE);
+        boolean darkInk = ColorUtils.calculateLuminance(textPrimary) < 0.5;
+        int defaultHaloColor = ColorUtils.setAlphaComponent(Color.WHITE, 51);
 
         float[] hsl = new float[3];
         ColorUtils.colorToHSL(baseHue, hsl);
@@ -698,10 +708,17 @@ public final class AppToast {
                     passed = true;
                     break;
                 }
-                if (curL <= minAllowedL + 0.001f) {
-                    break;
+                if (darkInk) {
+                    if (curL >= 0.94f) {
+                        break;
+                    }
+                    curL = Math.min(0.95f, curL + 0.02f);
+                } else {
+                    if (curL <= minAllowedL + 0.001f) {
+                        break;
+                    }
+                    curL = Math.max(minAllowedL, curL - 0.02f);
                 }
-                curL = Math.max(minAllowedL, curL - 0.02f);
             }
         }
 
@@ -709,7 +726,13 @@ public final class AppToast {
         int msgColor = ColorUtils.setAlphaComponent(textPrimary, 230);
 
         if (passed) {
-            int timerColor = ColorUtils.blendARGB(resolvedRight, Color.WHITE, 0.72f);
+            int timerColor = ColorUtils.blendARGB(resolvedRight, usePaletteAccent ? textPrimary : Color.WHITE, 0.72f);
+            int cardBorder = (usePaletteAccent && ThemePaletteManager.isPaletteAccentLowContrast(context))
+                    ? ThemePaletteManager.resolveAccentTextColor(context)
+                    : 0;
+            int haloColor = usePaletteAccent
+                    ? ColorUtils.setAlphaComponent(textPrimary, 51)
+                    : defaultHaloColor;
             return new PaletteSpec(
                     false,
                     resolvedLeft,
@@ -719,7 +742,35 @@ public final class AppToast {
                     glyphDarkHue,
                     timerColor,
                     baseHue,
-                    resolvedLeft
+                    resolvedLeft,
+                    cardBorder,
+                    haloColor
+            );
+        }
+
+        if (paletteMode) {
+            int fbLeft = ThemeColors.get(context, R.color.bg_card_subtle);
+            int fbRight = ThemeColors.get(context, R.color.bg_card_elevated);
+            int fbText = ThemeColors.get(context, R.color.text_primary);
+            int fbMsg = ColorUtils.setAlphaComponent(fbText, 230);
+            int fbBorder = ThemeColors.get(context, R.color.border_card);
+            int stripHue = ColorUtils.calculateContrast(baseHue, fbRight) >= 3.0
+                    ? baseHue
+                    : ((type == Type.SUCCESS || type == Type.INFO)
+                            ? ThemePaletteManager.resolveAccentTextColor(context)
+                            : ColorUtils.blendARGB(baseHue, fbText, 0.35f));
+            return new PaletteSpec(
+                    true,
+                    fbLeft,
+                    fbRight,
+                    fbText,
+                    fbMsg,
+                    glyphDarkHue,
+                    stripHue,
+                    stripHue,
+                    stripHue,
+                    fbBorder,
+                    ColorUtils.setAlphaComponent(fbText, 51)
             );
         }
 
@@ -737,7 +788,9 @@ public final class AppToast {
                 glyphDarkHue,
                 stripHue,
                 stripHue,
-                stripHue
+                stripHue,
+                0,
+                defaultHaloColor
         );
     }
 
@@ -809,6 +862,8 @@ public final class AppToast {
         final int timerStripColor;
         final int accentStripColor;
         final int glowColor;
+        final int cardBorderColor;
+        final int badgeHaloColor;
 
         PaletteSpec(
                 boolean darkCardFallback,
@@ -819,7 +874,9 @@ public final class AppToast {
                 int glyphDarkHue,
                 int timerStripColor,
                 int accentStripColor,
-                int glowColor
+                int glowColor,
+                int cardBorderColor,
+                int badgeHaloColor
         ) {
             this.darkCardFallback = darkCardFallback;
             this.cardLeftColor = cardLeftColor;
@@ -830,6 +887,8 @@ public final class AppToast {
             this.timerStripColor = timerStripColor;
             this.accentStripColor = accentStripColor;
             this.glowColor = glowColor;
+            this.cardBorderColor = cardBorderColor;
+            this.badgeHaloColor = badgeHaloColor;
         }
     }
 

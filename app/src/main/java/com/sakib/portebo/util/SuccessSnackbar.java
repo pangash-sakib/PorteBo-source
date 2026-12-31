@@ -19,11 +19,6 @@ import com.sakib.portebo.ui.ThemePaletteManager;
 import java.lang.ref.WeakReference;
 
 public final class SuccessSnackbar {
-    private static final int PAPER_BG_SUBTLE = 0xFF2B2927;
-    private static final int PAPER_BORDER_CARD = 0xFF3A3835;
-    private static final int PAPER_TEXT_PRIMARY = 0xFFF5F3F0;
-    private static final int PAPER_TIER_WHITE = 0xFF63C992;
-
     @Nullable
     private static WeakReference<Snackbar> activeSnackbarRef;
 

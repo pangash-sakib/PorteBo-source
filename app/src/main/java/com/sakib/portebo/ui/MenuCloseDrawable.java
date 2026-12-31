@@ -36,6 +36,15 @@ public final class MenuCloseDrawable extends Drawable {
         paint.setStrokeCap(Paint.Cap.ROUND);
     }
 
+    public void refreshTheme(@NonNull Context context) {
+        int next = ThemeColors.get(context, R.color.text_primary);
+        if (next != baseColor || (tintList == null && resolvedColor != next)) {
+            baseColor = next;
+            resolvedColor = tintList != null ? tintList.getColorForState(getState(), baseColor) : baseColor;
+            invalidateSelf();
+        }
+    }
+
     public float getProgress() {
         return progress;
     }
