@@ -257,8 +257,7 @@ public class ChecklistCard extends MaterialCardView {
         setCardBackgroundColor(ThemeColors.get(context, R.color.bg_card));
         setRadius(context.getResources().getDimension(R.dimen.radius_card));
         setCardElevation(0f);
-        if (isAttachedToWindow() && (ThemePaletteManager.isEyeComfortEnabled(ctx)
-                    || ThemePaletteManager.isPaletteActive(ctx))) {
+        setStrokeColor(ThemeColors.get(context, R.color.border_card));
         setStrokeWidth(ThemePaletteManager.dpToPx(context, 1));
 
         LayoutInflater.from(context).inflate(R.layout.view_checklist_card, this, true);
@@ -404,7 +403,8 @@ public class ChecklistCard extends MaterialCardView {
                 rowsContainer.addView(row);
                 rowHolders.add(holder);
             }
-            if (isAttachedToWindow() && ThemePaletteManager.isEyeComfortEnabled(ctx)) {
+            if (isAttachedToWindow() && (ThemePaletteManager.isEyeComfortEnabled(ctx)
+                    || ThemePaletteManager.isPaletteActive(ctx))) {
                 Activity activity = unwrapActivity(ctx);
                 if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
                     ThemePaletteManager.applyEyeComfortOverlay(activity, false);
