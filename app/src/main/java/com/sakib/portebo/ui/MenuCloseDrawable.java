@@ -20,7 +20,7 @@ import com.sakib.portebo.util.AnimUtils;
 public final class MenuCloseDrawable extends Drawable {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int sizePx;
-    private final int baseColor;
+    private int baseColor;
     private int resolvedColor;
     private ColorStateList tintList;
     private ColorFilter colorFilter;
