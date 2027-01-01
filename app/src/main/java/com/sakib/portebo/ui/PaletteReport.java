@@ -51,9 +51,13 @@ public final class PaletteReport {
         List<String> allFailures = new ArrayList<>();
         List<String> lowChromaPalettes = new ArrayList<>();
 
-        sb.append("PorteBo Palette Report (Fix 52 stage 1)\n");
+        sb.append("PorteBo Palette Report (Fix 52 stage 2c)\n");
         sb.append("Palettes: ").append(Palette.ALL.size()).append(" (15 RAMP + 5 ROLE)\n");
-        sb.append("DARK_CARD_MAX_L: ").append(String.format(Locale.US, "%.2f", PaletteRoleResolver.DARK_CARD_MAX_L)).append("\n");
+        sb.append(String.format(Locale.US,
+                "Chroma caps: DARK_SURFACE=%.3f LIGHT_SURFACE=%.3f TEXT=%.3f\n",
+                PaletteRoleResolver.DARK_SURFACE_MAX_CHROMA,
+                PaletteRoleResolver.LIGHT_SURFACE_MAX_CHROMA,
+                PaletteRoleResolver.TEXT_MAX_CHROMA));
         sb.append("Shared tokens:\n");
         sb.append("  LIGHT: pillIndicator == pillToggle (matches #EEF2F6)\n");
         sb.append("  DARK:  divider == bgCardElevated (matches #1E293B)\n");
@@ -114,6 +118,27 @@ public final class PaletteReport {
                         PaletteRoleResolver.surfaceLightness(rp.border),
                         satStr,
                         rp.lowChroma ? " [low chroma]" : ""));
+                sb.append(String.format(Locale.US,
+                        "  Chroma: bgApp=%.3f bgCard=%.3f textPrimary=%.3f textSecondary=%.3f textMuted=%.3f\n",
+                        PaletteRoleResolver.chroma(rp.bgApp),
+                        PaletteRoleResolver.chroma(rp.bgCard),
+                        PaletteRoleResolver.chroma(rp.textPrimary),
+                        PaletteRoleResolver.chroma(rp.textSecondary),
+                        PaletteRoleResolver.chroma(rp.textMuted)));
+                sb.append(String.format(Locale.US,
+                        "  Accent source: %s (chroma=%.3f, adjusted=%s)\n",
+                        rp.accentSource,
+                        PaletteRoleResolver.chroma(rp.accent),
+                        rp.accentAdjusted ? "yes" : "no"));
+                if (mode == PaletteRoleResolver.Mode.LIGHT && "midnight_neon".equals(palette.id)) {
+                    sb.append(String.format(Locale.US,
+                            "  accentContainer (%s): textPrimary=%.2f textSecondary=%.2f textMuted=%.2f accentText=%.2f\n",
+                            PaletteRoleResolver.toHex(rp.accentContainer),
+                            PaletteRoleResolver.contrast(rp.textPrimary, rp.accentContainer),
+                            PaletteRoleResolver.contrast(rp.textSecondary, rp.accentContainer),
+                            PaletteRoleResolver.contrast(rp.textMuted, rp.accentContainer),
+                            PaletteRoleResolver.contrast(rp.accentText, rp.accentContainer)));
+                }
 
                 for (Map.Entry<String, Integer> entry : rp.colors.entrySet()) {
                     String role = entry.getKey();
