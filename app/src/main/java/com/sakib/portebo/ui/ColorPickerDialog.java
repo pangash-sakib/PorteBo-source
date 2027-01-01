@@ -124,7 +124,10 @@ public final class ColorPickerDialog {
         final String savedPaletteId = ThemePaletteManager.getPaletteId(context);
         final Palette savedPalette = savedPaletteId != null ? Palette.byId(savedPaletteId) : null;
 
-        final boolean[] gradientMode = {savedPalette == null && ThemePaletteManager.isGradientMode(context)};
+        final boolean initialIsGradient = savedPalette == null && ThemePaletteManager.isGradientMode(context);
+        final boolean[] gradientMode = {initialIsGradient};
+        final boolean[] gradientTouched = {false};
+        final boolean[] paletteTabTouched = {false};
         final String[] solidHex = {ThemePaletteManager.getSolidHex(context)};
         final String[] startHex = {ThemePaletteManager.getGradientStartHex(context)};
         final String[] endHex = {ThemePaletteManager.getGradientEndHex(context)};
@@ -440,6 +443,7 @@ public final class ColorPickerDialog {
             paletteCards.get(i).setOnClickListener(clicked -> {
                 gradientMode[0] = false;
                 customSolidDirty[0] = false;
+                paletteTabTouched[0] = true;
                 if (p == null) {
                     selectedPaletteId[0] = null;
                     defaultCardSelected[0] = true;
@@ -461,11 +465,13 @@ public final class ColorPickerDialog {
                 if (gradientMode[0]) {
                     if (editingEnd[0]) endHex[0] = hex;
                     else startHex[0] = hex;
+                    gradientTouched[0] = true;
                 } else {
                     solidHex[0] = hex;
                     customSolidDirty[0] = true;
                     defaultCardSelected[0] = false;
                     selectedPaletteId[0] = null;
+                    paletteTabTouched[0] = true;
                 }
                 syncSlidersFromActiveHex.run();
                 refreshUi.run();
@@ -478,6 +484,7 @@ public final class ColorPickerDialog {
                 startHex[0] = gp.startHex;
                 endHex[0] = gp.endHex;
                 angle[0] = gp.angle;
+                gradientTouched[0] = true;
                 syncSlidersFromActiveHex.run();
                 refreshUi.run();
             });
@@ -532,12 +539,13 @@ public final class ColorPickerDialog {
             String tmp = startHex[0];
             startHex[0] = endHex[0];
             endHex[0] = tmp;
+            gradientTouched[0] = true;
             syncSlidersFromActiveHex.run();
             refreshUi.run();
         });
-        dirDiag.setOnClickListener(clicked -> { angle[0] = 135; refreshUi.run(); });
-        dirHoriz.setOnClickListener(clicked -> { angle[0] = 90; refreshUi.run(); });
-        dirVert.setOnClickListener(clicked -> { angle[0] = 180; refreshUi.run(); });
+        dirDiag.setOnClickListener(clicked -> { angle[0] = 135; gradientTouched[0] = true; refreshUi.run(); });
+        dirHoriz.setOnClickListener(clicked -> { angle[0] = 90; gradientTouched[0] = true; refreshUi.run(); });
+        dirVert.setOnClickListener(clicked -> { angle[0] = 180; gradientTouched[0] = true; refreshUi.run(); });
 
         SeekBar.OnSeekBarChangeListener sliderListener = new SeekBar.OnSeekBarChangeListener() {
             @Override
@@ -552,11 +560,13 @@ public final class ColorPickerDialog {
                 if (gradientMode[0]) {
                     if (editingEnd[0]) endHex[0] = hex;
                     else startHex[0] = hex;
+                    gradientTouched[0] = true;
                 } else {
                     solidHex[0] = hex;
                     customSolidDirty[0] = true;
                     defaultCardSelected[0] = false;
                     selectedPaletteId[0] = null;
+                    paletteTabTouched[0] = true;
                 }
                 updatingSliders[0] = true;
                 etHex.setText(hex);
@@ -582,11 +592,13 @@ public final class ColorPickerDialog {
                     if (gradientMode[0]) {
                         if (editingEnd[0]) endHex[0] = norm;
                         else startHex[0] = norm;
+                        gradientTouched[0] = true;
                     } else {
                         solidHex[0] = norm;
                         customSolidDirty[0] = true;
                         defaultCardSelected[0] = false;
                         selectedPaletteId[0] = null;
+                        paletteTabTouched[0] = true;
                     }
                     refreshUi.run();
                 }
@@ -598,16 +610,30 @@ public final class ColorPickerDialog {
         cancelBtn.setOnClickListener(clicked -> dialog.dismiss());
         applyBtn.setOnClickListener(clicked -> {
             if (gradientMode[0]) {
-                ThemePaletteManager.saveGradientColor(context, startHex[0], endHex[0], angle[0]);
-            } else if (!customSolidDirty[0] && selectedPaletteId[0] != null) {
-                ThemePaletteManager.savePaletteId(context, selectedPaletteId[0]);
-            } else if (!customSolidDirty[0] && defaultCardSelected[0]) {
-                ThemePaletteManager.saveSolidColor(context, defaultSolidHex);
+                if (gradientTouched[0] || initialIsGradient) {
+                    ThemePaletteManager.saveGradientColor(context, startHex[0], endHex[0], angle[0]);
+                    dialog.dismiss();
+                    if (onApplied != null) onApplied.run();
+                } else {
+                    dialog.dismiss();
+                }
             } else {
-                ThemePaletteManager.saveSolidColor(context, solidHex[0]);
+                if (initialIsGradient && !paletteTabTouched[0]) {
+                    dialog.dismiss();
+                } else if (!customSolidDirty[0] && selectedPaletteId[0] != null) {
+                    ThemePaletteManager.savePaletteId(context, selectedPaletteId[0]);
+                    dialog.dismiss();
+                    if (onApplied != null) onApplied.run();
+                } else if (!customSolidDirty[0] && defaultCardSelected[0]) {
+                    ThemePaletteManager.saveSolidColor(context, defaultSolidHex);
+                    dialog.dismiss();
+                    if (onApplied != null) onApplied.run();
+                } else {
+                    ThemePaletteManager.saveSolidColor(context, solidHex[0]);
+                    dialog.dismiss();
+                    if (onApplied != null) onApplied.run();
+                }
             }
-            dialog.dismiss();
-            if (onApplied != null) onApplied.run();
         });
 
         ivChooseChevron.setRotation(customExpanded[0] ? 180f : 0f);
