@@ -18,10 +18,15 @@ import java.util.Map;
  */
 public final class PaletteRoleResolver {
 
-    // Stage 2c neutral surface and text chroma caps
-    public static final float DARK_SURFACE_MAX_CHROMA = 0.07f;
+    // Stage 2d neutral surface, text chroma caps and accent hue rule
+    public static final float DARK_COOL_HUE_MIN = 195f;
+    public static final float DARK_COOL_HUE_MAX = 265f;
+    public static final float DARK_SURFACE_COOL_MAX_CHROMA = 0.07f;
+    public static final float DARK_SURFACE_OTHER_MAX_CHROMA = 0.03f;
+    public static final float DARK_SURFACE_MAX_CHROMA = DARK_SURFACE_COOL_MAX_CHROMA;
     public static final float LIGHT_SURFACE_MAX_CHROMA = 0.035f;
     public static final float TEXT_MAX_CHROMA = 0.06f;
+    public static final float MAX_ACCENT_HUE_DIFF = 30f;
 
     private static final float DARK_BG_APP_L = 0.07f;
     private static final float DARK_BG_CARD_L = 0.115f;
@@ -230,6 +235,22 @@ public final class PaletteRoleResolver {
         return lightness(color);
     }
 
+    public static float colorHue(@ColorInt int color) {
+        return hue(color);
+    }
+
+    public static float hueDistance(float h1, float h2) {
+        float diff = Math.abs(((h1 - h2) % 360f + 360f) % 360f);
+        return Math.min(diff, 360f - diff);
+    }
+
+    public static float darkSurfaceMaxChroma(float hue) {
+        float normHue = ((hue % 360f) + 360f) % 360f;
+        return (normHue >= DARK_COOL_HUE_MIN && normHue <= DARK_COOL_HUE_MAX)
+                ? DARK_SURFACE_COOL_MAX_CHROMA
+                : DARK_SURFACE_OTHER_MAX_CHROMA;
+    }
+
     private static float hue(@ColorInt int color) {
         float[] hsl = new float[3];
         ColorUtils.colorToHSL(color | 0xFF000000, hsl);
@@ -426,10 +447,11 @@ public final class PaletteRoleResolver {
         return palette.getStop(0);
     }
 
-    @NonNull
-    private static AccentChoice selectModeAccent(@NonNull Palette palette, @ColorInt int bgCard, @NonNull Mode mode) {
-        List<String> names = new ArrayList<>();
-        List<Integer> values = new ArrayList<>();
+    private static void collectAccentCandidates(
+            @NonNull Palette palette,
+            @NonNull List<String> names,
+            @NonNull List<Integer> values
+    ) {
         if (palette.kind == Palette.Kind.RAMP) {
             names.add("stop2");
             values.add(palette.getStop(2));
@@ -447,6 +469,13 @@ public final class PaletteRoleResolver {
                 }
             }
         }
+    }
+
+    @NonNull
+    private static AccentChoice selectModeAccent(@NonNull Palette palette, @ColorInt int bgCard, @NonNull Mode mode) {
+        List<String> names = new ArrayList<>();
+        List<Integer> values = new ArrayList<>();
+        collectAccentCandidates(palette, names, values);
         int bestPassingIdx = -1;
         float bestPassingChroma = -1f;
         int bestAnyIdx = 0;
@@ -472,6 +501,64 @@ public final class PaletteRoleResolver {
     }
 
     @NonNull
+    private static AccentChoice selectLightAccent(@NonNull Palette palette, @ColorInt int lightBgCard) {
+        if ("midnight_neon".equals(palette.id)) {
+            Integer secondary = palette.getNamedColor("secondary");
+            if (secondary != null) {
+                return new AccentChoice(secondary, "secondary", false, contrast(secondary, lightBgCard) >= 3.0);
+            }
+        }
+        return selectModeAccent(palette, lightBgCard, Mode.LIGHT);
+    }
+
+    @NonNull
+    private static AccentChoice darkenForWhiteText(@NonNull AccentChoice choice, @ColorInt int bgCard) {
+        if (contrast(WHITE, choice.color) >= 4.5) {
+            return choice;
+        }
+        AdjustResult res = adjustForContrast(choice.color, new int[]{WHITE}, new double[]{4.5}, false);
+        boolean passed = res.passed && contrast(res.color, bgCard) >= 3.0;
+        return new AccentChoice(res.color, choice.source, choice.adjusted || res.adjusted, passed);
+    }
+
+    @NonNull
+    private static AccentChoice selectConsistentDarkAccent(
+            @NonNull Palette palette,
+            @NonNull AccentChoice lightChoice,
+            @ColorInt int darkBgCard
+    ) {
+        if ("midnight_neon".equals(palette.id)) {
+            Integer tertiary = palette.getNamedColor("tertiary");
+            if (tertiary != null && contrast(tertiary, darkBgCard) >= 3.0) {
+                return new AccentChoice(tertiary, "tertiary", false, true);
+            }
+        }
+        float targetHue = hue(lightChoice.color);
+        List<String> names = new ArrayList<>();
+        List<Integer> values = new ArrayList<>();
+        collectAccentCandidates(palette, names, values);
+        int bestIdx = -1;
+        float bestChroma = -1f;
+        for (int i = 0; i < values.size(); i++) {
+            int c = values.get(i);
+            if (hueDistance(hue(c), targetHue) <= MAX_ACCENT_HUE_DIFF
+                    && contrast(c, darkBgCard) >= 3.0) {
+                float ch = chroma(c);
+                if (ch > bestChroma) {
+                    bestChroma = ch;
+                    bestIdx = i;
+                }
+            }
+        }
+        if (bestIdx >= 0) {
+            return new AccentChoice(values.get(bestIdx), names.get(bestIdx), false, true);
+        }
+        AdjustResult adj = adjustForContrast(
+                lightChoice.color, new int[]{darkBgCard}, new double[]{3.0}, true);
+        return new AccentChoice(adj.color, lightChoice.source, adj.adjusted, adj.passed);
+    }
+
+    @NonNull
     private static ResolvedPalette resolveNeutral(@NonNull Palette palette, @NonNull Mode mode) {
         LinkedHashMap<String, Origin> origins = new LinkedHashMap<>();
         List<String> failures = new ArrayList<>();
@@ -480,8 +567,9 @@ public final class PaletteRoleResolver {
         float h = hue(seed);
         float baseSat = sat(seed);
         boolean isDark = mode == Mode.DARK;
+        float darkMaxChroma = darkSurfaceMaxChroma(h);
         String surfaceRule = isDark
-                ? "neutral dark (maxC=0.070)"
+                ? String.format(Locale.US, "neutral dark (h=%.0f, maxC=%.2f)", h, darkMaxChroma)
                 : "neutral light (maxC=0.035)";
 
         int bgApp, bgCard, bgCardSubtle, bgCardElevated, border, divider;
@@ -489,11 +577,11 @@ public final class PaletteRoleResolver {
         int textPrimary, textSecondary, textMuted;
 
         if (isDark) {
-            bgApp = hslWithMaxChroma(h, baseSat, DARK_BG_APP_L, DARK_SURFACE_MAX_CHROMA);
-            bgCard = hslWithMaxChroma(h, baseSat, DARK_BG_CARD_L, DARK_SURFACE_MAX_CHROMA);
-            bgCardSubtle = hslWithMaxChroma(h, baseSat, DARK_BG_SUBTLE_L, DARK_SURFACE_MAX_CHROMA);
-            bgCardElevated = hslWithMaxChroma(h, baseSat, DARK_BG_ELEVATED_L, DARK_SURFACE_MAX_CHROMA);
-            border = hslWithMaxChroma(h, baseSat, DARK_BORDER_L, DARK_SURFACE_MAX_CHROMA);
+            bgApp = hslWithMaxChroma(h, baseSat, DARK_BG_APP_L, darkMaxChroma);
+            bgCard = hslWithMaxChroma(h, baseSat, DARK_BG_CARD_L, darkMaxChroma);
+            bgCardSubtle = hslWithMaxChroma(h, baseSat, DARK_BG_SUBTLE_L, darkMaxChroma);
+            bgCardElevated = hslWithMaxChroma(h, baseSat, DARK_BG_ELEVATED_L, darkMaxChroma);
+            border = hslWithMaxChroma(h, baseSat, DARK_BORDER_L, darkMaxChroma);
 
             // Matches today's dark theme where divider_subtle == bg_card_elevated
             divider = bgCardElevated;
@@ -566,20 +654,36 @@ public final class PaletteRoleResolver {
         origins.put("textSecondary", Origin.DERIVED);
         origins.put("textMuted", Origin.DERIVED);
 
-        AccentChoice acc = selectModeAccent(palette, bgCard, mode);
+        int lightBgCard = isDark
+                ? hslWithMaxChroma(h, baseSat, LIGHT_BG_CARD_L, LIGHT_SURFACE_MAX_CHROMA)
+                : bgCard;
+        AccentChoice lightBaseAcc = selectLightAccent(palette, lightBgCard);
+        AccentChoice lightFinalAcc = darkenForWhiteText(lightBaseAcc, lightBgCard);
+        AccentChoice acc = isDark
+                ? selectConsistentDarkAccent(palette, lightBaseAcc, bgCard)
+                : lightFinalAcc;
         int accent = acc.color;
         origins.put("accent", acc.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
         if (!acc.passed) failures.add("accent");
+        if (isDark && hueDistance(hue(lightFinalAcc.color), hue(accent)) > MAX_ACCENT_HUE_DIFF) {
+            failures.add("accentHue");
+        }
 
         AdjustResult atRes = adjustForContrast(accent, new int[]{bgCard, bgApp}, new double[]{4.5, 3.0}, isDark);
         int accentText = atRes.color;
         origins.put("accentText", atRes.adjusted ? Origin.ADJUSTED : Origin.PALETTE);
         if (!atRes.passed) failures.add("accentText");
 
-        AdjustResult onFillRes = pickAccentOnFill(accent);
-        int accentOnFill = onFillRes.color;
+        int accentOnFill;
+        if (isDark) {
+            AdjustResult onFillRes = pickAccentOnFill(accent);
+            accentOnFill = onFillRes.color;
+            if (!onFillRes.passed) failures.add("accentOnFill");
+        } else {
+            accentOnFill = WHITE;
+            if (contrast(WHITE, accent) < 4.5) failures.add("accentOnFill");
+        }
         origins.put("accentOnFill", Origin.DERIVED);
-        if (!onFillRes.passed) failures.add("accentOnFill");
 
         int accentContainer;
         if (!isDark && "midnight_neon".equals(palette.id)) {

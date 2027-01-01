@@ -51,11 +51,14 @@ public final class PaletteReport {
         List<String> allFailures = new ArrayList<>();
         List<String> lowChromaPalettes = new ArrayList<>();
 
-        sb.append("PorteBo Palette Report (Fix 52 stage 2c)\n");
+        sb.append("PorteBo Palette Report (Fix 52 stage 2d)\n");
         sb.append("Palettes: ").append(Palette.ALL.size()).append(" (15 RAMP + 5 ROLE)\n");
         sb.append(String.format(Locale.US,
-                "Chroma caps: DARK_SURFACE=%.3f LIGHT_SURFACE=%.3f TEXT=%.3f\n",
-                PaletteRoleResolver.DARK_SURFACE_MAX_CHROMA,
+                "Chroma caps: DARK_COOL(%.0f-%.0f)=%.2f DARK_OTHER=%.2f LIGHT_SURFACE=%.3f TEXT=%.3f\n",
+                PaletteRoleResolver.DARK_COOL_HUE_MIN,
+                PaletteRoleResolver.DARK_COOL_HUE_MAX,
+                PaletteRoleResolver.DARK_SURFACE_COOL_MAX_CHROMA,
+                PaletteRoleResolver.DARK_SURFACE_OTHER_MAX_CHROMA,
                 PaletteRoleResolver.LIGHT_SURFACE_MAX_CHROMA,
                 PaletteRoleResolver.TEXT_MAX_CHROMA));
         sb.append("Shared tokens:\n");
@@ -96,8 +99,12 @@ public final class PaletteReport {
             }
 
             boolean chromaRecorded = false;
+            PaletteRoleResolver.ResolvedPalette lightRp = null;
             for (PaletteRoleResolver.Mode mode : modes) {
                 PaletteRoleResolver.ResolvedPalette rp = PaletteRoleResolver.resolve(palette, mode);
+                if (mode == PaletteRoleResolver.Mode.LIGHT) {
+                    lightRp = rp;
+                }
 
                 String satStr = String.format(Locale.US, "%.2f", rp.accentSaturation);
                 if (!chromaRecorded) {
@@ -125,6 +132,15 @@ public final class PaletteReport {
                         PaletteRoleResolver.chroma(rp.textPrimary),
                         PaletteRoleResolver.chroma(rp.textSecondary),
                         PaletteRoleResolver.chroma(rp.textMuted)));
+                float surfaceHue = PaletteRoleResolver.colorHue(rp.bgApp);
+                float accentHue = PaletteRoleResolver.colorHue(rp.accent);
+                String hueDiffText = (mode == PaletteRoleResolver.Mode.DARK && lightRp != null)
+                        ? String.format(Locale.US, ", dH=%.1f",
+                                PaletteRoleResolver.hueDistance(PaletteRoleResolver.colorHue(lightRp.accent), accentHue))
+                        : "";
+                sb.append(String.format(Locale.US,
+                        "  Hue: surface=%.1f accent=%.1f%s\n",
+                        surfaceHue, accentHue, hueDiffText));
                 sb.append(String.format(Locale.US,
                         "  Accent source: %s (chroma=%.3f, adjusted=%s)\n",
                         rp.accentSource,
