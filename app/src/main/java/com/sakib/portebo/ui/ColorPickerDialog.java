@@ -13,7 +13,10 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -23,8 +26,11 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.graphics.ColorUtils;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.button.MaterialButton;
 import com.sakib.portebo.R;
@@ -46,6 +52,7 @@ public final class ColorPickerDialog {
         View previewBanner = v.findViewById(R.id.layoutColorPreviewBanner);
         TextView previewLabel = v.findViewById(R.id.tvColorPreviewLabel);
         TextView previewHex = v.findViewById(R.id.tvColorPreviewHex);
+        View dialogRoot = v.findViewById(R.id.layoutColorPickerRoot);
         ScrollView scrollView = v.findViewById(R.id.scrollColorPicker);
         View scrollContent = v.findViewById(R.id.layoutColorPickerContent);
         View actionsDivider = v.findViewById(R.id.dividerColorPickerActions);
@@ -54,7 +61,7 @@ public final class ColorPickerDialog {
         TextView tabSolid = v.findViewById(R.id.tabSingleColor);
         TextView tabGrad = v.findViewById(R.id.tabGradientColor);
         LinearLayout palettesPanel = v.findViewById(R.id.layoutPalettesPanel);
-        LinearLayout paletteGrid = v.findViewById(R.id.layoutPaletteGrid);
+        RecyclerView rvPalettes = v.findViewById(R.id.layoutPaletteGrid);
         LinearLayout gradPanel = v.findViewById(R.id.layoutGradientOptions);
         LinearLayout gradPresetsContainer = v.findViewById(R.id.layoutGradientPresetRows);
         View btnChooseYourself = v.findViewById(R.id.btnChooseYourself);
@@ -146,64 +153,102 @@ public final class ColorPickerDialog {
         final boolean[] editingEnd = {false};
         final boolean[] updatingSliders = {false};
 
-        final List<View> paletteCards = new ArrayList<>();
-        final List<ImageView> paletteChecks = new ArrayList<>();
-        final List<TextView> paletteNames = new ArrayList<>();
-        final List<PaletteStripView> paletteStrips = new ArrayList<>();
         final List<Palette> paletteObjects = new ArrayList<>();
         final List<String> paletteIds = new ArrayList<>();
-        final View[] selectedPaletteView = {null};
-
-        final int totalPaletteCards = 1 + Palette.ALL.size();
-        final LayoutInflater inflater = LayoutInflater.from(context);
-        final int cardGap = ThemePaletteManager.dpToPx(context, 4);
-        final int rowGap = ThemePaletteManager.dpToPx(context, 8);
-        for (int i = 0; i < totalPaletteCards; i += 2) {
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-            if (i > 0) rp.topMargin = rowGap;
-            paletteGrid.addView(row, rp);
-            for (int col = 0; col < 2; col++) {
-                int idx = i + col;
-                if (idx >= totalPaletteCards) {
-                    View spacer = new View(context);
-                    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, 1, 1f);
-                    sp.setMargins(cardGap, 0, cardGap, 0);
-                    row.addView(spacer, sp);
-                    continue;
-                }
-                View card = inflater.inflate(R.layout.item_palette_card, row, false);
-                TextView tvName = card.findViewById(R.id.tvPaletteName);
-                ImageView ivCheck = card.findViewById(R.id.ivPaletteCheck);
-                FrameLayout stripContainer = card.findViewById(R.id.paletteStripContainer);
-                Palette p = idx == 0 ? null : Palette.ALL.get(idx - 1);
-                String pid = p == null ? null : p.id;
-                if (p == null) {
-                    tvName.setText(R.string.color_picker_palette_default);
-                } else {
-                    tvName.setText(p.name);
-                }
-                PaletteStripView strip = new PaletteStripView(context);
-                strip.setColors(p == null ? defaultStripColors : p.getStops());
-                stripContainer.addView(strip, new FrameLayout.LayoutParams(-1, -1));
-                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1f);
-                cp.setMargins(cardGap, 0, cardGap, 0);
-                AnimUtils.attachPress(card);
-                paletteCards.add(card);
-                paletteChecks.add(ivCheck);
-                paletteNames.add(tvName);
-                paletteStrips.add(strip);
-                paletteObjects.add(p);
-                paletteIds.add(pid);
-                if (!gradientMode[0] && !customSolidDirty[0]
-                        && ((pid == null && defaultCardSelected[0])
-                        || (pid != null && pid.equals(selectedPaletteId[0])))) {
-                    selectedPaletteView[0] = card;
-                }
-                row.addView(card, cp);
-            }
+        paletteObjects.add(null);
+        paletteIds.add(null);
+        for (Palette p : Palette.ALL) {
+            paletteObjects.add(p);
+            paletteIds.add(p.id);
         }
+        final int initialSelectedPaletteIdx;
+        if (!gradientMode[0] && !customSolidDirty[0]) {
+            if (defaultCardSelected[0]) {
+                initialSelectedPaletteIdx = 0;
+            } else if (selectedPaletteId[0] != null) {
+                int found = paletteIds.indexOf(selectedPaletteId[0]);
+                initialSelectedPaletteIdx = found >= 0 ? found : 0;
+            } else {
+                initialSelectedPaletteIdx = -1;
+            }
+        } else {
+            initialSelectedPaletteIdx = -1;
+        }
+
+        final int paletteColGap = ThemePaletteManager.dpToPx(context, 8);
+        final int paletteHalfRowGap = (ThemePaletteManager.dpToPx(context, 8) + 1) / 2;
+        final int totalPaletteCols = (paletteObjects.size() + 1) / 2;
+        final GridLayoutManager paletteLm = new GridLayoutManager(context, 2, RecyclerView.HORIZONTAL, false);
+        rvPalettes.setLayoutManager(paletteLm);
+        rvPalettes.setNestedScrollingEnabled(false);
+        rvPalettes.setHorizontalFadingEdgeEnabled(true);
+        rvPalettes.setFadingEdgeLength(ThemePaletteManager.dpToPx(context, 24));
+        rvPalettes.addItemDecoration(new RecyclerView.ItemDecoration() {
+            @Override
+            public void getItemOffsets(
+                    @NonNull Rect outRect, @NonNull View view,
+                    @NonNull RecyclerView parent, @NonNull RecyclerView.State state
+            ) {
+                int pos = parent.getChildAdapterPosition(view);
+                if (pos == RecyclerView.NO_POSITION) return;
+                int row = pos % 2;
+                int col = pos / 2;
+                outRect.bottom = row == 0 ? paletteHalfRowGap : 0;
+                outRect.top = row == 1 ? paletteHalfRowGap : 0;
+                outRect.right = col < totalPaletteCols - 1 ? paletteColGap : 0;
+            }
+        });
+        final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        rvPalettes.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+            float downX;
+            float downY;
+            boolean decided;
+
+            @Override
+            public boolean onInterceptTouchEvent(@NonNull RecyclerView rv, @NonNull MotionEvent e) {
+                int action = e.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    downX = e.getX();
+                    downY = e.getY();
+                    decided = false;
+                    if (rv.getParent() != null) rv.getParent().requestDisallowInterceptTouchEvent(true);
+                } else if (action == MotionEvent.ACTION_MOVE && !decided) {
+                    float dx = Math.abs(e.getX() - downX);
+                    float dy = Math.abs(e.getY() - downY);
+                    if (dx > touchSlop || dy > touchSlop) {
+                        decided = true;
+                        if (rv.getParent() != null) rv.getParent().requestDisallowInterceptTouchEvent(dx >= dy);
+                    }
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    if (rv.getParent() != null) rv.getParent().requestDisallowInterceptTouchEvent(false);
+                }
+                return false;
+            }
+        });
+
+        final Runnable[] refreshUiHolder = new Runnable[1];
+        final Runnable[] syncSlidersHolder = new Runnable[1];
+        final PaletteCardAdapter paletteAdapter = new PaletteCardAdapter(
+                context, paletteObjects, defaultStripColors,
+                card -> {
+                    gradientMode[0] = false;
+                    customSolidDirty[0] = false;
+                    paletteTabTouched[0] = true;
+                    if (card == null) {
+                        selectedPaletteId[0] = null;
+                        defaultCardSelected[0] = true;
+                        solidHex[0] = defaultSolidHex;
+                    } else {
+                        selectedPaletteId[0] = card.id;
+                        defaultCardSelected[0] = false;
+                        PaletteRoleResolver.ResolvedPalette rp = PaletteRoleResolver.resolve(card, resolverMode);
+                        solidHex[0] = PaletteRoleResolver.toHex(rp.accent);
+                    }
+                    if (syncSlidersHolder[0] != null) syncSlidersHolder[0].run();
+                    if (refreshUiHolder[0] != null) refreshUiHolder[0].run();
+                });
+        rvPalettes.setAdapter(paletteAdapter);
+                
 
         final List<FrameLayout> solidSwatchTiles = new ArrayList<>();
         final List<ImageView> solidSwatchChecks = new ArrayList<>();
@@ -286,7 +331,7 @@ public final class ColorPickerDialog {
                 PaletteRoleResolver.ResolvedPalette rp = PaletteRoleResolver.resolve(activeDraftPalette, resolverMode);
                 int strokeCol = ColorUtils.calculateContrast(rp.accent, cardBg) < 3.0 ? rp.accentText : 0;
                 GradientDrawable bannerBg = makeSolidRounded(context, rp.accent, 14, strokeCol, strokeCol != 0 ? 2 : 0);
-                GradientDrawable applyBg = makeSolidRounded(context, rp.accent, 4, strokeCol, strokeCol != 0 ? 2 : 0);
+                GradientDrawable applyBg = makeSolidRounded(context, rp.accent, 14, strokeCol, strokeCol != 0 ? 2 : 0);
                 previewBanner.setBackground(bannerBg);
                 applyBtn.setBackground(applyBg);
                 previewLabel.setText(R.string.color_picker_palette_preview);
@@ -298,7 +343,7 @@ public final class ColorPickerDialog {
                 int defCol = ThemePaletteManager.parseSafeColor(defaultSolidHex, 0xFFE50914);
                 int onDef = resolveOnDraftColor(defCol);
                 previewBanner.setBackground(makeSolidRounded(context, defCol, 14, 0, 0));
-                applyBtn.setBackground(makeSolidRounded(context, defCol, 4, 0, 0));
+                applyBtn.setBackground(makeSolidRounded(context, defCol, 14, 0, 0));
                 previewLabel.setText(R.string.color_picker_default_preview);
                 previewHex.setText(defaultSolidHex.toUpperCase(Locale.US));
                 previewLabel.setTextColor(onDef);
@@ -314,7 +359,7 @@ public final class ColorPickerDialog {
                 previewBanner.setBackground(ThemePaletteManager.createDraftDrawable(
                         context, gradientMode[0], solidHex[0], startHex[0], endHex[0], angle[0], 14));
                 applyBtn.setBackground(ThemePaletteManager.createDraftDrawable(
-                        context, gradientMode[0], solidHex[0], startHex[0], endHex[0], angle[0], 4));
+                        context, gradientMode[0], solidHex[0], startHex[0], endHex[0], angle[0], 14));
                 previewLabel.setText(gradientMode[0]
                         ? R.string.color_picker_gradient_preview
                         : R.string.color_picker_preview_label);
@@ -339,28 +384,26 @@ public final class ColorPickerDialog {
             customControls.setVisibility(customExpanded[0] ? View.VISIBLE : View.GONE);
             buildGradCard.setVisibility(gradientMode[0] ? View.VISIBLE : View.GONE);
 
-            int accentForCheck = ThemePaletteManager.resolveAccentTextColor(context);
-            for (int i = 0; i < paletteCards.size(); i++) {
-                String pid = paletteIds.get(i);
-                Palette p = paletteObjects.get(i);
-                boolean selected = !gradientMode[0] && !customSolidDirty[0]
-                        && ((pid == null && defaultCardSelected[0])
-                        || (pid != null && pid.equals(selectedPaletteId[0])));
-                int strokeAccent = accentForCheck;
-                if (selected) {
-                    if (p != null) {
-                        PaletteRoleResolver.ResolvedPalette rp = PaletteRoleResolver.resolve(p, resolverMode);
-                        strokeAccent = ColorUtils.calculateContrast(rp.accent, cardBg) < 3.0
-                                ? rp.accentText : rp.accent;
-                    } else {
-                        strokeAccent = ThemePaletteManager.parseSafeColor(defaultSolidHex, 0xFFE50914);
+            int selectedIdxForAdapter = -1;
+            int selectedStroke = ThemePaletteManager.resolveAccentTextColor(context);
+            if (!gradientMode[0] && !customSolidDirty[0]) {
+                if (defaultCardSelected[0]) {
+                    selectedIdxForAdapter = 0;
+                    selectedStroke = ThemePaletteManager.parseSafeColor(defaultSolidHex, 0xFFE50914);
+                } else if (selectedPaletteId[0] != null) {
+                    selectedIdxForAdapter = paletteIds.indexOf(selectedPaletteId[0]);
+                    if (selectedIdxForAdapter > 0) {
+                        Palette sp = paletteObjects.get(selectedIdxForAdapter);
+                        if (sp != null) {
+                            PaletteRoleResolver.ResolvedPalette rp = PaletteRoleResolver.resolve(sp, resolverMode);
+                            selectedStroke = ColorUtils.calculateContrast(rp.accent, cardBg) < 3.0
+                                    ? rp.accentText : rp.accent;
+                        }
                     }
-                    selectedPaletteView[0] = paletteCards.get(i);
                 }
-                stylePaletteCard(context, paletteCards.get(i), paletteChecks.get(i),
-                        paletteNames.get(i), selected, strokeAccent, cardBg, cardElevated, borderCol, primaryTxt);
-                paletteStrips.get(i).setBorderColor(borderCol);
             }
+            paletteAdapter.updateThemeAndSelection(
+                    selectedIdxForAdapter, selectedStroke, cardBg, cardElevated, borderCol, primaryTxt);
 
             if (gradientMode[0]) {
                 swatchHint.setText(editingEnd[0]
@@ -437,27 +480,8 @@ public final class ColorPickerDialog {
             updatingSliders[0] = false;
         };
 
-        for (int i = 0; i < paletteCards.size(); i++) {
-            final Palette p = paletteObjects.get(i);
-            final String pid = paletteIds.get(i);
-            paletteCards.get(i).setOnClickListener(clicked -> {
-                gradientMode[0] = false;
-                customSolidDirty[0] = false;
-                paletteTabTouched[0] = true;
-                if (p == null) {
-                    selectedPaletteId[0] = null;
-                    defaultCardSelected[0] = true;
-                    solidHex[0] = defaultSolidHex;
-                } else {
-                    selectedPaletteId[0] = pid;
-                    defaultCardSelected[0] = false;
-                    PaletteRoleResolver.ResolvedPalette rp = PaletteRoleResolver.resolve(p, resolverMode);
-                    solidHex[0] = PaletteRoleResolver.toHex(rp.accent);
-                }
-                syncSlidersFromActiveHex.run();
-                refreshUi.run();
-            });
-        }
+        refreshUiHolder[0] = refreshUi;
+        syncSlidersHolder[0] = syncSlidersFromActiveHex;
 
         for (int i = 0; i < solidSwatchTiles.size() && i < ThemePaletteManager.SOLID_PRESETS.length; i++) {
             final String hex = ThemePaletteManager.SOLID_PRESETS[i];
@@ -490,7 +514,6 @@ public final class ColorPickerDialog {
             });
         }
 
-        final Runnable[] adjustScrollHolder = new Runnable[1];
         final Runnable updateModeIndicatorAnimated = () ->
                 moveModeIndicator(modePillIndicator, gradientMode[0] ? tabGrad : tabSolid,
                         AnimUtils.areAnimationsEnabled(context));
@@ -500,14 +523,12 @@ public final class ColorPickerDialog {
             syncSlidersFromActiveHex.run();
             refreshUi.run();
             updateModeIndicatorAnimated.run();
-            if (adjustScrollHolder[0] != null) scrollView.post(adjustScrollHolder[0]);
         });
         tabGrad.setOnClickListener(clicked -> {
             gradientMode[0] = true;
             syncSlidersFromActiveHex.run();
             refreshUi.run();
             updateModeIndicatorAnimated.run();
-            if (adjustScrollHolder[0] != null) scrollView.post(adjustScrollHolder[0]);
         });
         btnChooseYourself.setOnClickListener(clicked -> {
             customExpanded[0] = !customExpanded[0];
@@ -518,12 +539,9 @@ public final class ColorPickerDialog {
                 ivChooseChevron.setRotation(targetRot);
             }
             refreshUi.run();
-            scrollView.post(() -> {
-                if (adjustScrollHolder[0] != null) adjustScrollHolder[0].run();
-                if (customExpanded[0]) {
-                    scrollView.smoothScrollTo(0, btnChooseYourself.getTop());
-                }
-            });
+            if (customExpanded[0]) {
+                scrollView.post(() -> scrollView.smoothScrollTo(0, btnChooseYourself.getTop()));
+            }
         });
         cardStart.setOnClickListener(clicked -> {
             editingEnd[0] = false;
@@ -644,33 +662,80 @@ public final class ColorPickerDialog {
 
         Window window = dialog.getWindow();
         View decor = window != null ? window.getDecorView() : null;
-        Runnable adjustScrollHeight = () -> {
-            if (decor == null || scrollView.getWidth() <= 0) return;
-            Rect visible = new Rect();
-            decor.getWindowVisibleDisplayFrame(visible);
-            int actionsH = actionsRow.getHeight() + actionsDivider.getHeight();
-            if (actionsH <= 0) actionsH = ThemePaletteManager.dpToPx(context, 76);
-            int maxScrollH = Math.max(
-                    ThemePaletteManager.dpToPx(context, 140),
-                    visible.height() - actionsH - ThemePaletteManager.dpToPx(context, 56));
-            int wSpec = View.MeasureSpec.makeMeasureSpec(scrollView.getWidth(), View.MeasureSpec.EXACTLY);
-            int hSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
-            scrollContent.measure(wSpec, hSpec);
-            int naturalH = scrollContent.getMeasuredHeight();
-            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) scrollView.getLayoutParams();
-            int desiredH = naturalH > maxScrollH ? maxScrollH : LinearLayout.LayoutParams.WRAP_CONTENT;
-            if (lp.height != desiredH) {
-                lp.height = desiredH;
-                scrollView.setLayoutParams(lp);
+        final int[] cachedSize = {-1, -1, -1}; // [dialogWidth, visibleHeight, refTotalHeight]
+        final boolean[] initialScrollDone = {false};
+
+        Runnable applyPaletteCardMetrics = () -> {
+            int innerW = scrollContent.getWidth() - scrollContent.getPaddingLeft() - scrollContent.getPaddingRight();
+            if (innerW <= 0) return;
+            int cardW = Math.max(
+                    ThemePaletteManager.dpToPx(context, 92),
+                    Math.round((innerW - 2f * paletteColGap) / 2.33f));
+            int cardH = measureMaxPaletteCardHeight(context, paletteObjects, cardW);
+            paletteAdapter.setCardSize(cardW, cardH);
+            int rvH = (cardH + paletteHalfRowGap) * 2;
+            ViewGroup.LayoutParams rvLp = rvPalettes.getLayoutParams();
+            if (rvLp.height != rvH) {
+                rvLp.height = rvH;
+                rvPalettes.setLayoutParams(rvLp);
+            }
+            if (!initialScrollDone[0] && initialSelectedPaletteIdx >= 0) {
+                initialScrollDone[0] = true;
+                int offsetPx = initialSelectedPaletteIdx <= 1 ? 0 : ThemePaletteManager.dpToPx(context, 16);
+                rvPalettes.post(() -> paletteLm.scrollToPositionWithOffset(initialSelectedPaletteIdx, offsetPx));
             }
         };
-        adjustScrollHolder[0] = adjustScrollHeight;
+
+        Runnable applyFixedDialogHeight = () -> {
+            if (decor == null || dialogRoot.getWidth() <= 0) return;
+            int dialogW = dialogRoot.getWidth();
+            Rect visible = new Rect();
+            decor.getWindowVisibleDisplayFrame(visible);
+            int visibleH = visible.height();
+            if (visibleH <= 0) return;
+            if (dialogW != cachedSize[0] || cachedSize[2] <= 0) {
+                int savedPalVis = palettesPanel.getVisibility();
+                int savedGradVis = gradPanel.getVisibility();
+                int savedCustomVis = customControls.getVisibility();
+                int savedBuildVis = buildGradCard.getVisibility();
+                palettesPanel.setVisibility(View.GONE);
+                gradPanel.setVisibility(View.VISIBLE);
+                customControls.setVisibility(View.GONE);
+                buildGradCard.setVisibility(View.GONE);
+                int wSpec = View.MeasureSpec.makeMeasureSpec(dialogW, View.MeasureSpec.EXACTLY);
+                int hSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+                scrollContent.measure(wSpec, hSpec);
+                actionsDivider.measure(wSpec, hSpec);
+                actionsRow.measure(wSpec, hSpec);
+                cachedSize[2] = scrollContent.getMeasuredHeight()
+                        + actionsDivider.getMeasuredHeight()
+                        + actionsRow.getMeasuredHeight();
+                palettesPanel.setVisibility(savedPalVis);
+                gradPanel.setVisibility(savedGradVis);
+                customControls.setVisibility(savedCustomVis);
+                buildGradCard.setVisibility(savedBuildVis);
+                cachedSize[0] = dialogW;
+            }
+            int maxWinH = Math.max(
+                    ThemePaletteManager.dpToPx(context, 220),
+                    visibleH - ThemePaletteManager.dpToPx(context, 32));
+            int targetH = Math.min(cachedSize[2], maxWinH);
+            ViewGroup.LayoutParams rootLp = dialogRoot.getLayoutParams();
+            if (rootLp != null && (rootLp.height != targetH || visibleH != cachedSize[1])) {
+                cachedSize[1] = visibleH;
+                if (rootLp.height != targetH) {
+                    rootLp.height = targetH;
+                    dialogRoot.setLayoutParams(rootLp);
+                }
+            }
+        };
 
         View.OnLayoutChangeListener layoutListener = (lv, l, t, r, b, ol, ot, or, ob) -> {
             if ((b - t) != (ob - ot) || (r - l) != (or - ol)) {
                 scrollView.post(() -> {
+                    applyPaletteCardMetrics.run();
                     moveModeIndicator(modePillIndicator, gradientMode[0] ? tabGrad : tabSolid, false);
-                    adjustScrollHeight.run();
+                    applyFixedDialogHeight.run();
                 });
             }
         };
@@ -678,20 +743,9 @@ public final class ColorPickerDialog {
             decor.addOnLayoutChangeListener(layoutListener);
             decor.post(() -> {
                 refreshUi.run();
+                applyPaletteCardMetrics.run();
                 moveModeIndicator(modePillIndicator, gradientMode[0] ? tabGrad : tabSolid, false);
-                adjustScrollHeight.run();
-                if (!gradientMode[0] && !customExpanded[0] && selectedPaletteView[0] != null) {
-                    scrollView.post(() -> {
-                        View target = selectedPaletteView[0];
-                        Rect rect = new Rect();
-                        target.getDrawingRect(rect);
-                        scrollView.offsetDescendantRectToMyCoords(target, rect);
-                        int pad = ThemePaletteManager.dpToPx(context, 16);
-                        if (rect.bottom > scrollView.getHeight() || rect.top < 0) {
-                            scrollView.scrollTo(0, Math.max(0, rect.top - pad));
-                        }
-                    });
-                }
+                applyFixedDialogHeight.run();
             });
         }
         dialog.setOnDismissListener(d -> {
@@ -750,6 +804,141 @@ public final class ColorPickerDialog {
 
     private static int resolveOnDraftColor(int bgColor) {
         return ColorUtils.calculateLuminance(bgColor) > 0.42 ? 0xFF0F172A : Color.WHITE;
+    }
+
+    private static int measureMaxPaletteCardHeight(Context c, List<Palette> items, int cardWidth) {
+        View sample = LayoutInflater.from(c).inflate(R.layout.item_palette_card, null, false);
+        TextView tvName = sample.findViewById(R.id.tvPaletteName);
+        ImageView ivCheck = sample.findViewById(R.id.ivPaletteCheck);
+        ivCheck.setVisibility(View.VISIBLE);
+        int wSpec = View.MeasureSpec.makeMeasureSpec(cardWidth, View.MeasureSpec.EXACTLY);
+        int hSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        int maxH = ThemePaletteManager.dpToPx(c, 60);
+        for (Palette p : items) {
+            if (p == null) {
+                tvName.setText(R.string.color_picker_palette_default);
+            } else {
+                tvName.setText(p.name);
+            }
+            sample.measure(wSpec, hSpec);
+            int h = sample.getMeasuredHeight();
+            if (h > maxH) maxH = h;
+        }
+        return maxH;
+    }
+
+    private interface PaletteClickListener {
+        void onPaletteClick(Palette palette);
+    }
+
+    private static final class PaletteCardAdapter extends RecyclerView.Adapter<PaletteCardAdapter.Holder> {
+        private final Context context;
+        private final List<Palette> items;
+        private final int[] defaultStrip;
+        private final PaletteClickListener listener;
+        private int cardWidth;
+        private int cardHeight;
+        private int selectedIndex = -1;
+        private int selectedStroke;
+        private int cardBg;
+        private int cardElevated;
+        private int borderCol;
+        private int primaryTxt;
+        private boolean hasTheme;
+
+        PaletteCardAdapter(
+                Context context, List<Palette> items,
+                int[] defaultStrip, PaletteClickListener listener
+        ) {
+            this.context = context;
+            this.items = items;
+            this.defaultStrip = defaultStrip;
+            this.listener = listener;
+            this.cardWidth = ThemePaletteManager.dpToPx(context, 118);
+            this.cardHeight = ThemePaletteManager.dpToPx(context, 68);
+        }
+
+        void setCardSize(int width, int height) {
+            if (this.cardWidth == width && this.cardHeight == height) return;
+            this.cardWidth = width;
+            this.cardHeight = height;
+            notifyDataSetChanged();
+        }
+
+        void updateThemeAndSelection(
+                int selectedIndex, int selectedStroke,
+                int cardBg, int cardElevated, int borderCol, int primaryTxt
+        ) {
+            if (hasTheme
+                    && this.selectedIndex == selectedIndex
+                    && this.selectedStroke == selectedStroke
+                    && this.cardBg == cardBg
+                    && this.cardElevated == cardElevated
+                    && this.borderCol == borderCol
+                    && this.primaryTxt == primaryTxt) {
+                return;
+            }
+            this.hasTheme = true;
+            this.selectedIndex = selectedIndex;
+            this.selectedStroke = selectedStroke;
+            this.cardBg = cardBg;
+            this.cardElevated = cardElevated;
+            this.borderCol = borderCol;
+            this.primaryTxt = primaryTxt;
+            notifyDataSetChanged();
+        }
+
+        @NonNull
+        @Override
+        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View card = LayoutInflater.from(context).inflate(R.layout.item_palette_card, parent, false);
+            card.setLayoutParams(new RecyclerView.LayoutParams(cardWidth, cardHeight));
+            AnimUtils.attachPress(card);
+            return new Holder(card, context);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull Holder holder, int position) {
+            ViewGroup.LayoutParams lp = holder.itemView.getLayoutParams();
+            if (lp.width != cardWidth || lp.height != cardHeight) {
+                lp.width = cardWidth;
+                lp.height = cardHeight;
+                holder.itemView.setLayoutParams(lp);
+            }
+            Palette p = items.get(position);
+            if (p == null) {
+                holder.name.setText(R.string.color_picker_palette_default);
+                holder.strip.setColors(defaultStrip);
+            } else {
+                holder.name.setText(p.name);
+                holder.strip.setColors(p.getStops());
+            }
+            boolean selected = position == selectedIndex;
+            stylePaletteCard(context, holder.itemView, holder.check, holder.name,
+                    selected, selectedStroke, cardBg, cardElevated, borderCol, primaryTxt);
+            holder.strip.setBorderColor(borderCol);
+            holder.itemView.setOnClickListener(v -> listener.onPaletteClick(p));
+        }
+
+        @Override
+        public int getItemCount() {
+            return items.size();
+        }
+
+        static final class Holder extends RecyclerView.ViewHolder {
+            final TextView name;
+            final ImageView check;
+            final PaletteStripView strip;
+
+            Holder(@NonNull View itemView, Context context) {
+                super(itemView);
+                name = itemView.findViewById(R.id.tvPaletteName);
+                check = itemView.findViewById(R.id.ivPaletteCheck);
+                FrameLayout stripContainer = itemView.findViewById(R.id.paletteStripContainer);
+                strip = new PaletteStripView(context);
+                stripContainer.addView(strip, new FrameLayout.LayoutParams(-1, -1));
+            }
+        }
     }
 
     private static final class PaletteStripView extends View {

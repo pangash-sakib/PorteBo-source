@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/layoutColorPickerRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_dialog_rounded"
@@ -9,7 +10,8 @@
     <ScrollView
         android:id="@+id/scrollColorPicker"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:fillViewport="false">
 
         <LinearLayout
@@ -147,11 +149,14 @@
             android:layout_marginTop="12dp"
             android:orientation="vertical">
 
-            <LinearLayout
+            <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/layoutPaletteGrid"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical" />
+                android:clipToPadding="false"
+                android:fadingEdgeLength="24dp"
+                android:overScrollMode="ifContentScrolls"
+                android:requiresFadingEdge="horizontal" />
         </LinearLayout>
 
         <!-- Gradient Presets Panel -->
@@ -630,41 +635,45 @@
             android:id="@+id/btnColorCancel"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
+            android:ellipsize="end"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:minHeight="44dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"
+            android:maxLines="2"
+            android:minHeight="48dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
             android:text="@string/crash_simulate_dialog_cancel"
             android:textAllCaps="false"
             android:textColor="@color/text_primary"
             android:textSize="13sp"
             android:textStyle="bold"
-            app:cornerRadius="@dimen/radius_dialog_inner_18"
+            app:cornerRadius="14dp"
             app:strokeColor="@color/border_card"
             app:strokeWidth="1dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnColorApply"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:backgroundTint="@null"
+            android:ellipsize="end"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:minHeight="44dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"
+            android:maxLines="2"
+            android:minHeight="48dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
             android:text="@string/btn_apply"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textSize="13sp"
             android:textStyle="bold"
             app:backgroundTint="@null"
-            app:cornerRadius="@dimen/radius_dialog_inner_18" />
+            app:cornerRadius="14dp" />
     </LinearLayout>
 </LinearLayout>
