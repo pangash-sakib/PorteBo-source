@@ -860,4 +860,12 @@
     <string name="try_palette_btn">Try palette</string>
     <string name="try_palette_title">Try palette</string>
     <string name="try_palette_none">None (current colors)</string>
+
+    <!-- Fix 52 stage 3: Palette picker -->
+    <string name="color_picker_tab_palettes">Palettes</string>
+    <string name="color_picker_subtitle_palettes">Pick a theme palette or gradient style</string>
+    <string name="color_picker_palette_default">Default</string>
+    <string name="color_picker_choose_yourself">Choose yourself</string>
+    <string name="color_picker_palette_preview">Palette Preview</string>
+    <string name="color_picker_default_preview">Default Theme</string>
 </resources>

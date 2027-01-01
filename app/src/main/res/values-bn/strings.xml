@@ -859,4 +859,12 @@
     <string name="try_palette_btn">প্যালেট পরীক্ষা করুন</string>
     <string name="try_palette_title">প্যালেট পরীক্ষা করুন</string>
     <string name="try_palette_none">কোনোটি নয় (বর্তমান রঙ)</string>
+
+    <!-- Fix 52 stage 3: Palette picker -->
+    <string name="color_picker_tab_palettes">প্যালেট</string>
+    <string name="color_picker_subtitle_palettes">একটি থিম প্যালেট বা গ্র্যাডিয়েন্ট বেছে নিন</string>
+    <string name="color_picker_palette_default">ডিফল্ট</string>
+    <string name="color_picker_choose_yourself">নিজে বেছে নিন</string>
+    <string name="color_picker_palette_preview">প্যালেট প্রিভিউ</string>
+    <string name="color_picker_default_preview">ডিফল্ট থিম</string>
 </resources>
